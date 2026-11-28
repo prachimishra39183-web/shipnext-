@@ -328,10 +328,7 @@ const deliveredShipments = myShipments.filter(
           </div>
 
          <div className="dashboard-header-actions">
-        <Link to="/wallet" className="wallet-recharge-top-btn">
-  <CreditCard size={17} />
-  <span>Wallet Recharge</span>
-</Link>
+
   <details className="customer-child-dropdown">
     <summary>
       <span> Child Accounts</span>
@@ -437,9 +434,84 @@ const deliveredShipments = myShipments.filter(
 
 </section>
 
+       
+<section className="dashboard-stats">
+  <div className="stat-card">
+    <span>Total Shipments</span>
+    <strong>
+      {loadingDashboardData ? '...' : totalShipments}
+    </strong>
+    <small>All your bookings</small>
+  </div>
+
+  <div className="stat-card">
+    <span>In Transit</span>
+    <strong>
+      {loadingDashboardData ? '...' : inTransitShipments}
+    </strong>
+    <small>Currently on the way</small>
+  </div>
+
+  <div className="stat-card">
+    <span>Delivered</span>
+    <strong>
+      {loadingDashboardData ? '...' : deliveredShipments}
+    </strong>
+    <small>Successfully delivered</small>
+  </div>
+
+  <div className="stat-card" id="wallet">
+    <span>Wallet Balance</span>
+    <strong>
+      {loadingDashboardData
+        ? '...'
+        : `₹${walletBalance.toFixed(2)}`}
+    </strong>
+    <small>Available balance</small>
+    <Link to="/wallet" className="wallet-button">
+      + Add Money
+    </Link>
+  </div>
+</section>
 
 
      
+        <section className="dashboard-panel" id="transactions">
+  <div className="panel-heading">
+    <div>
+      <h2>Recent Transactions</h2>
+      <p>Your latest wallet activity.</p>
+    </div>
+    <a href="/wallet">View All →</a>
+  </div>
+
+  {recentTransactions.length > 0 ? (
+    <div className="recent-transactions-list">
+      {recentTransactions.slice(0, 5).map((transaction) => (
+        <div className="recent-transaction-item" key={transaction.id}>
+          <div>
+            <strong>{transaction.description || 'Wallet Transaction'}</strong>
+            <small>
+              {new Date(transaction.createdAt).toLocaleString()}
+            </small>
+          </div>
+
+          <strong className={
+            transaction.type === 'CREDIT' ? 'transaction-credit' : 'transaction-debit'
+          }>
+            {transaction.type === 'CREDIT' ? '+' : '-'}
+            ₹{Number(transaction.amount).toFixed(2)}
+          </strong>
+        </div>
+      ))}
+    </div>
+  ) : (
+    <div className="empty-state compact">
+      <p>No transactions available yet.</p>
+    </div>
+  )}
+</section>
+
         <footer className="dashboard-footer">
           © {new Date().getFullYear()} ShipNext. All rights reserved.
         </footer>
