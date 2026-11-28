@@ -16675,7 +16675,7 @@ min-height: auto !important;
 }
 
 .sidebar-bottom a {
-  color: #758099;
+  color: red;
   text-decoration: none;
   font-size: 12px;
   font-weight: 600;
@@ -17305,5 +17305,39 @@ min-height: auto !important;
     flex: 1;
     padding: 12px 7px;
     font-size: 11px;
+  }
+}
+.wallet-recharge-top-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 11px 17px;
+  background: linear-gradient(135deg, #3155d9, #7955d9);
+  color: #fff;
+  border-radius: 10px;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 5px 14px rgba(75, 85, 210, 0.20);
+  transition: all 0.25s ease;
+  white-space: nowrap;
+}
+
+.wallet-recharge-top-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(75, 85, 210, 0.28);
+  color: #fff;
+}
+
+@media (max-width: 600px) {
+  .dashboard-header-actions {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .wallet-recharge-top-btn {
+    padding: 9px 12px;
+    font-size: 12px;
   }
 }
