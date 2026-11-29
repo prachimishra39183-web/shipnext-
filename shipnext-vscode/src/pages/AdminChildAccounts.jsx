@@ -1,3 +1,4 @@
+
 import { Link } from 'react-router-dom';
 import { useEffect, useMemo, useState } from 'react';
 import API_URL from '../config/api';
@@ -102,12 +103,12 @@ function AdminChildAccounts() {
     });
   }, [children, search, statusFilter]);
 
-  const updateForm = (event) => {
+  const updateForm = event => {
     const { name, value } = event.target;
     setForm(previous => ({ ...previous, [name]: value }));
   };
 
-  const createChild = async (event) => {
+  const createChild = async event => {
     event.preventDefault();
     setSaving(true);
     setError('');
@@ -171,6 +172,7 @@ function AdminChildAccounts() {
       setChildren(previous =>
         previous.map(item => item.id === child.id ? data.child : item)
       );
+
       setNotice(`${child.branchName} is now ${status.toLowerCase()}.`);
     } catch (err) {
       setError(err.message);
@@ -179,8 +181,9 @@ function AdminChildAccounts() {
     }
   };
 
-  const formatDate = (date) => {
+  const formatDate = date => {
     if (!date) return '—';
+
     return new Date(date).toLocaleDateString('en-IN', {
       day: '2-digit',
       month: 'short',
@@ -190,92 +193,70 @@ function AdminChildAccounts() {
 
   return (
     <main className="child-page">
+
+      {/* Compact page header */}
       <section className="child-hero">
-        <div className="child-hero-content">
-          <div className="child-eyebrow">
-            <Link to="/admin" className="sn-child-back-button">
-  <span>←</span>
-  Back to Dashboard
-</Link>
-            
-          </div>
+        <div className="child-hero-top">
+          <Link to="/admin" className="sn-child-back-button">
+            <span>←</span>
+            Dashboard
+          </Link>
 
-          <h1>
-            Child Account <span>Management</span>
-          </h1>
-
-         
-
-          <button
-            className="child-create-btn"
-            onClick={() => {
-              setError('');
-              setShowModal(true);
-            }}
-          >
-            <span>＋</span> Create Child Account
-          </button>
+          <span className="child-page-label">
+           
+          </span>
         </div>
 
-        <div className="child-hero-art" aria-hidden="true">
-          <div className="child-orbit orbit-one" />
-          <div className="child-orbit orbit-two" />
-          <div className="child-orbit orbit-three" />
-          <div className="child-art-core">SN</div>
-          <div className="child-art-tag tag-top">BRANCH NETWORK</div>
-          <div className="child-art-tag tag-bottom">ONE CENTRAL PLATFORM</div>
+        <div className="child-hero-content">
+          <div>
+            <span className="child-eyebrow"></span>
+            <h1>
+              CHILD  ACCOUNT <span>MANAGEMENT</span>
+            </h1>
+            <p>
+            
+            </p>
+          </div>
+
+          
         </div>
       </section>
 
       {error && <div className="child-alert error-alert">{error}</div>}
       {notice && <div className="child-alert success-alert">{notice}</div>}
 
+      {/* Account statistics */}
       <section className="child-stats">
         <div className="child-stat-card">
-          <div className="stat-icon total-icon">▦</div>
-          <div>
-            <span>Total branches</span>
-            <strong>{stats.total}</strong>
-            <small>Registered child accounts</small>
-          </div>
-          <div className="stat-decoration">01</div>
+          <span className="child-stat-label">Total branches</span>
+          <strong>{stats.total}</strong>
+          <small>Registered child accounts</small>
         </div>
 
         <div className="child-stat-card">
-          <div className="stat-icon active-icon">✓</div>
-          <div>
-            <span>Active branches</span>
-            <strong>{stats.active}</strong>
-            <small>Currently marked active</small>
-          </div>
-          <div className="stat-decoration">02</div>
+          <span className="child-stat-label">Active branches</span>
+          <strong>{stats.active}</strong>
+          <small>Currently active</small>
         </div>
 
         <div className="child-stat-card">
-          <div className="stat-icon inactive-icon">Ⅱ</div>
-          <div>
-            <span>Inactive branches</span>
-            <strong>{stats.inactive}</strong>
-            <small>Awaiting activation</small>
-          </div>
-          <div className="stat-decoration">03</div>
+          <span className="child-stat-label">Inactive branches</span>
+          <strong>{stats.inactive}</strong>
+          <small>Awaiting activation</small>
         </div>
 
         <div className="child-stat-card">
-          <div className="stat-icon suspended-icon">!</div>
-          <div>
-            <span>Suspended branches</span>
-            <strong>{stats.suspended}</strong>
-            <small>Access status suspended</small>
-          </div>
-          <div className="stat-decoration">04</div>
+          <span className="child-stat-label">Suspended branches</span>
+          <strong>{stats.suspended}</strong>
+          <small>Access suspended</small>
         </div>
       </section>
 
+      {/* Branch directory */}
       <section className="child-directory">
         <div className="child-directory-heading">
           <div>
-            <span className="section-kicker">NETWORK DIRECTORY</span>
+            <span className="section-kicker">BRANCH NETWORK</span>
             <h2>Branch accounts</h2>
             <p>View and manage all registered merchant branches.</p>
           </div>
@@ -307,7 +288,12 @@ function AdminChildAccounts() {
             <option value="SUSPENDED">Suspended</option>
           </select>
 
-          <button className="child-refresh" onClick={loadData} title="Refresh">
+          <button
+            type="button"
+            className="child-refresh"
+            onClick={loadData}
+            title="Refresh"
+          >
             ↻
           </button>
         </div>
@@ -315,8 +301,8 @@ function AdminChildAccounts() {
         {loading ? (
           <div className="child-empty">
             <div className="child-loader" />
-            <strong>Loading branch network</strong>
-            <span>Connecting to ShipNext records...</span>
+            <strong>Loading branch accounts...</strong>
+            <span>Connecting to ShipNext records.</span>
           </div>
         ) : filteredChildren.length === 0 ? (
           <div className="child-empty">
@@ -327,8 +313,12 @@ function AdminChildAccounts() {
                 ? 'Create your first child account to start building the branch network.'
                 : 'Try changing your search or status filter.'}
             </span>
+
             {children.length === 0 && (
-              <button onClick={() => setShowModal(true)}>
+              <button
+                type="button"
+                onClick={() => setShowModal(true)}
+              >
                 Create first branch
               </button>
             )}
@@ -377,7 +367,9 @@ function AdminChildAccounts() {
                       </div>
                     </td>
 
-                    <td className="date-cell">{formatDate(child.createdAt)}</td>
+                    <td className="date-cell">
+                      {formatDate(child.createdAt)}
+                    </td>
 
                     <td>
                       <span className={`child-status status-${child.status?.toLowerCase()}`}>
@@ -391,14 +383,19 @@ function AdminChildAccounts() {
                         <select
                           value={child.status}
                           disabled={updatingId === child.id}
-                          onChange={event => changeStatus(child, event.target.value)}
+                          onChange={event =>
+                            changeStatus(child, event.target.value)
+                          }
                           aria-label={`Change status for ${child.branchName}`}
                         >
                           <option value="ACTIVE">Active</option>
                           <option value="INACTIVE">Inactive</option>
                           <option value="SUSPENDED">Suspended</option>
                         </select>
-                        {updatingId === child.id && <span className="updating-text">Saving...</span>}
+
+                        {updatingId === child.id && (
+                          <span className="updating-text">Saving...</span>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -409,10 +406,16 @@ function AdminChildAccounts() {
         )}
       </section>
 
+      {/* Create child account modal */}
       {showModal && (
-        <div className="child-modal-backdrop" onMouseDown={event => {
-          if (event.target === event.currentTarget) setShowModal(false);
-        }}>
+        <div
+          className="child-modal-backdrop"
+          onMouseDown={event => {
+            if (event.target === event.currentTarget) {
+              setShowModal(false);
+            }
+          }}
+        >
           <section className="child-modal">
             <div className="child-modal-header">
               <div>
@@ -420,6 +423,7 @@ function AdminChildAccounts() {
                 <h2>Create child account</h2>
                 <p>Add a branch under an existing parent merchant.</p>
               </div>
+
               <button
                 className="modal-close"
                 onClick={() => setShowModal(false)}
@@ -431,6 +435,7 @@ function AdminChildAccounts() {
 
             <form onSubmit={createChild}>
               <div className="modal-section-title">01 / Parent merchant</div>
+
               <div className="child-form-grid">
                 <label className="full-field">
                   Parent customer account *
@@ -451,62 +456,132 @@ function AdminChildAccounts() {
               </div>
 
               <div className="modal-section-title">02 / Branch identity</div>
+
               <div className="child-form-grid">
                 <label>
                   Account name *
-                  <input name="accountName" value={form.accountName} onChange={updateForm} required />
+                  <input
+                    name="accountName"
+                    value={form.accountName}
+                    onChange={updateForm}
+                    required
+                  />
                 </label>
+
                 <label>
                   Branch / business name *
-                  <input name="branchName" value={form.branchName} onChange={updateForm} required />
+                  <input
+                    name="branchName"
+                    value={form.branchName}
+                    onChange={updateForm}
+                    required
+                  />
                 </label>
+
                 <label>
                   Branch code *
-                  <input name="branchCode" value={form.branchCode} onChange={updateForm} required />
+                  <input
+                    name="branchCode"
+                    value={form.branchCode}
+                    onChange={updateForm}
+                    required
+                  />
                 </label>
+
                 <label>
                   Contact person *
-                  <input name="contactPerson" value={form.contactPerson} onChange={updateForm} required />
+                  <input
+                    name="contactPerson"
+                    value={form.contactPerson}
+                    onChange={updateForm}
+                    required
+                  />
                 </label>
               </div>
 
               <div className="modal-section-title">03 / Contact & address</div>
+
               <div className="child-form-grid">
                 <label>
                   Email address *
-                  <input type="email" name="email" value={form.email} onChange={updateForm} required />
+                  <input
+                    type="email"
+                    name="email"
+                    value={form.email}
+                    onChange={updateForm}
+                    required
+                  />
                 </label>
+
                 <label>
                   Mobile number *
-                  <input name="phone" value={form.phone} onChange={updateForm} required />
+                  <input
+                    name="phone"
+                    value={form.phone}
+                    onChange={updateForm}
+                    required
+                  />
                 </label>
+
                 <label className="full-field">
                   Full address *
-                  <input name="address" value={form.address} onChange={updateForm} required />
+                  <input
+                    name="address"
+                    value={form.address}
+                    onChange={updateForm}
+                    required
+                  />
                 </label>
+
                 <label>
                   City *
                   <input name="city" value={form.city} onChange={updateForm} required />
                 </label>
+
                 <label>
                   State *
                   <input name="state" value={form.state} onChange={updateForm} required />
                 </label>
+
                 <label>
                   PIN code *
-                  <input name="pincode" value={form.pincode} onChange={updateForm} required maxLength={6} />
+                  <input
+                    name="pincode"
+                    value={form.pincode}
+                    onChange={updateForm}
+                    required
+                    maxLength={6}
+                    inputMode="numeric"
+                  />
                 </label>
               </div>
 
               <div className="modal-section-title">04 / Optional operating limits</div>
+
               <div className="child-form-grid">
                 <label>
                   Daily shipment limit
-                  <input type="number" min="1" name="dailyShipmentLimit" value={form.dailyShipmentLimit} onChange={updateForm} placeholder="No limit" />
+                  <input
+                    type="number"
+                    min="1"
+                    name="dailyShipmentLimit"
+                    value={form.dailyShipmentLimit}
+                    onChange={updateForm}
+                    placeholder="No limit"
+                  />
                 </label>
+
                 <label>
                   Daily wallet limit (₹)
-                  <input type="number" min="0" step="0.01" name="dailyWalletLimit" value={form.dailyWalletLimit} onChange={updateForm} placeholder="No limit" />
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    name="dailyWalletLimit"
+                    value={form.dailyWalletLimit}
+                    onChange={updateForm}
+                    placeholder="No limit"
+                  />
                 </label>
               </div>
 
@@ -526,7 +601,12 @@ function AdminChildAccounts() {
                 >
                   Cancel
                 </button>
-                <button type="submit" className="child-submit" disabled={saving}>
+
+                <button
+                  type="submit"
+                  className="child-submit"
+                  disabled={saving}
+                >
                   {saving ? 'Creating...' : 'Create child account →'}
                 </button>
               </div>

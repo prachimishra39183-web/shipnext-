@@ -613,3 +613,22 @@
     line-height: 1.7;
   }
 }
+.sn-forgot-password-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -10px;
+  margin-bottom: 18px;
+}
+
+.sn-forgot-password-row a {
+  color: #3978ed;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: 0.2s ease;
+}
+
+.sn-forgot-password-row a:hover {
+  color: #7654d6;
+  text-decoration: underline;
+}

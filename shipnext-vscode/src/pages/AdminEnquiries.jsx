@@ -119,51 +119,40 @@ function AdminEnquiries() {
      
       <main className="admin-main sn-enquiries-main">
         <header className="sn-enquiries-header">
-           <button
-      type="button"
-      className="sn-back-dashboard"
-      onClick={() => navigate('/admin')}
-    >
-      <ArrowLeft size={16} />
-      <span>Dashboard</span>
-    </button>
-          <div>
-            <span className="sn-enquiries-eyebrow">CUSTOMER RELATIONSHIP CENTER</span>
-            <h1>Customer <span>Enquiries</span></h1>
-            <p>Manage visitor enquiries and keep every conversation moving.</p>
-          </div>
 
-          <button
-            className="sn-enquiries-refresh"
-            type="button"
-            onClick={fetchEnquiries}
-            disabled={loading}
-          >
-            {loading ? 'Refreshing...' : '↻ Refresh Enquiries'}
-          </button>
-        </header>
+  <button
+    className="sn-enquiries-back"
+    type="button"
+    onClick={() => navigate('/admin')}
+  >
+    ← Back to Dashboard
+  </button>
+
+  <div className="sn-enquiries-title">
+    <span className="sn-enquiries-eyebrow">
+      CUSTOMER RELATIONSHIP CENTER
+    </span>
+
+    <h1>Customer <span>Enquiries</span></h1>
+
+    <p>Manage visitor enquiries and keep every conversation moving.</p>
+  </div>
+
+  <button
+    className="sn-enquiries-refresh"
+    type="button"
+    onClick={fetchEnquiries}
+    disabled={loading}
+  >
+    {loading ? 'Refreshing...' : '↻ Refresh Enquiries'}
+  </button>
+
+</header>
 
         {error && (
           <div className="sn-enquiries-error">{error}</div>
         )}
 
-        <section className="sn-enquiries-hero">
-          <div className="sn-enquiries-hero-copy">
-            <span className="sn-enquiries-eyebrow">SHIPNEXT CUSTOMER DESK</span>
-            <h2>Every enquiry is<br /><span>an opportunity.</span></h2>
-            <p>
-              Track incoming customer conversations, review contact details
-              and manage resolution status from one place.
-            </p>
-          </div>
-
-          <div className="sn-enquiries-hero-visual">
-            <div className="sn-enquiries-orbit orbit-one" />
-            <div className="sn-enquiries-orbit orbit-two" />
-            <div className="sn-enquiries-hero-symbol">✉</div>
-            <span>ENQUIRY CENTER</span>
-          </div>
-        </section>
 
         <section className="sn-enquiries-stats">
           <article className="sn-enquiries-stat stat-total">

@@ -313,45 +313,34 @@ const confirmWalletAdjustment = async () => {
     <div className="admin-layout sn-wallet-page">
     
 
-      <main className="admin-main sn-wallet-main">
-        
-        <header className="sn-wallet-header">
-          <button
-      type="button"
-      className="sn-back-dashboard"
-      onClick={() => navigate('/admin')}
-    >
-      <ArrowLeft size={16} />
-      <span>Dashboard</span>
-    </button>
-          <div>
-            
-            <h1>Wallet <span>Management</span></h1>
-            <p>Monitor balances, payment submissions and customer transactions.</p>
-          </div>
-          <div className="sn-wallet-header-right">
-            <span className="sn-wallet-live-dot" />
-            LIVE WALLET OVERVIEW
-          </div>
-        </header>
+    
+       <header className="sn-wallet-header">
+
+  <button
+    className="sn-wallet-back"
+    onClick={() => navigate('/admin')}
+  >
+    ← Back to Dashboard
+  </button>
+
+  <div className="sn-wallet-title">
+    <span className="sn-wallet-eyebrow">FINANCIAL CONTROL CENTER</span>
+    <h1>Wallet <span>Management</span></h1>
+    <p>Monitor balances, payment submissions and customer transactions.</p>
+  </div>
+
+  <div className="sn-wallet-header-right">
+    <span className="sn-wallet-live-dot" />
+    LIVE WALLET OVERVIEW
+  </div>
+
+</header>
 
         {error && (
           <div className="sn-wallet-alert">{error}</div>
         )}
 
-        <section className="sn-wallet-hero">
-          <div className="sn-wallet-hero-copy">
-            <span className="sn-wallet-eyebrow">SHIPNEXT FINANCIAL OVERVIEW</span>
-            <h2>Every transaction.<br /><span>Under control.</span></h2>
-            <p>A unified view of customer wallet activity and submitted recharge payments.</p>
-          </div>
-          <div className="sn-wallet-hero-visual">
-            <div className="sn-wallet-orbit sn-wallet-orbit-one" />
-            <div className="sn-wallet-orbit sn-wallet-orbit-two" />
-            <div className="sn-wallet-hero-symbol">₹</div>
-            <div className="sn-wallet-hero-caption">WALLET NETWORK</div>
-          </div>
-        </section>
+        
 
         <section className="sn-wallet-stats">
           <article className="sn-wallet-stat sn-wallet-stat-primary">
@@ -882,7 +871,7 @@ const confirmWalletAdjustment = async () => {
           <span>SHIPNEXT FINANCIAL OPERATIONS</span>
           <span>WALLET MANAGEMENT CONSOLE</span>
         </footer>
-      </main>
+  
     </div>
   );
 }

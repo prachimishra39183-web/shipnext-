@@ -158,44 +158,32 @@ function AdminShipments() {
      
 
       <main className="admin-main sn-shipments-main">
-        <header className="sn-shipments-heading">
-          <button
-      type="button"
-      className="sn-back-dashboard"
-      onClick={() => navigate('/admin')}
-    >
-      <ArrowLeft size={16} />
-      <span>Dashboard</span>
-    </button>
+       
 
-          <div>
-            <span className="sn-shipments-eyebrow">SHIPNEXT CONTROL CENTER</span>
-            <h1>Shipment Management</h1>
-            <p>Monitor deliveries, manage shipment statuses and track processing schedules.</p>
-          </div>
-
-          <div className="sn-shipments-heading-side">
-            <span className="sn-live-indicator" />
-            <span>Shipment Operations</span>
-          </div>
-        </header>
+        
 
         <section className="sn-shipments-welcome">
-          <div className="sn-welcome-orbit sn-orbit-one" />
-          <div className="sn-welcome-orbit sn-orbit-two" />
-          <div className="sn-welcome-content">
-            <span className="sn-welcome-tag">LOGISTICS OVERVIEW</span>
-            <h2>Complete shipment visibility.</h2>
-            <p>
-              Review every shipment in your network, monitor delivery progress
-              and keep customers informed with timely status updates.
-            </p>
-          </div>
-          <div className="sn-welcome-mark" aria-hidden="true">
-            <div className="sn-mark-ring">
-              <div className="sn-mark-core" />
-            </div>
-          </div>
+        <div className="sn-welcome-orbit sn-orbit-one" />
+<div className="sn-welcome-orbit sn-orbit-two" />
+
+<button
+  className="sn-welcome-back"
+  onClick={() => navigate('/dashboard')}
+>
+  ← Back to Dashboard
+</button>
+
+<div className="sn-welcome-content">
+  <span className="sn-welcome-tag">LOGISTICS OVERVIEW</span>
+  <h2>Shipment Management</h2>
+</div>
+
+<div className="sn-welcome-mark" aria-hidden="true">
+  <div className="sn-mark-ring">
+    <div className="sn-mark-core" />
+  </div>
+</div>
+          
         </section>
 
         <section className="sn-shipment-metrics">

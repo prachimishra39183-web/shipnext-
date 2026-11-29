@@ -2,7 +2,8 @@
 import { useEffect, useState } from 'react';
 import API_URL from '../config/api';
 import './AdminCodRemittance.css';
-
+import { ArrowLeft } from 'lucide-react';
+import { Link } from 'react-router-dom';
 const money = (value) =>
   `₹${Number(value || 0).toLocaleString('en-IN', {
     minimumFractionDigits: 2,
@@ -95,6 +96,10 @@ export default function AdminCodRemittance() {
     <div className="cod-admin-page">
       <div className="cod-admin-header">
         <div>
+            <Link to="/admin" className="sn-back-dashboard">
+  <ArrowLeft size={18} />
+  Back to Dashboard
+</Link>
           <span className="cod-eyebrow">FINANCE MANAGEMENT</span>
           <h1>COD Remittance</h1>
        

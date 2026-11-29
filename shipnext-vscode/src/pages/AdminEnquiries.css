@@ -901,3 +901,259 @@
     font-size: 13px;
   }
 }
+
+/* =====================================================
+   SHIPNEXT — CUSTOMER ENQUIRIES PREMIUM THEME
+   Royal Blue | White | Subtle Purple
+===================================================== */
+
+.sn-enquiries-page {
+  min-height: 100vh !important;
+  width: 100% !important;
+  background: #f4f6fb !important;
+  color: #293954 !important;
+  font-family: "Inter", "Poppins", sans-serif !important;
+}
+
+.sn-enquiries-main {
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  padding: 30px 36px 45px !important;
+  background: #f4f6fb !important;
+}
+
+/* HEADER BANNER */
+
+.sn-enquiries-header {
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 18px !important;
+  min-height: 190px !important;
+  padding: 30px 32px !important;
+  margin-bottom: 28px !important;
+  overflow: hidden !important;
+  isolation: isolate !important;
+  border: none !important;
+  border-radius: 20px !important;
+  background:
+    radial-gradient(circle at 85% 10%, rgba(255,255,255,.20), transparent 28%),
+    radial-gradient(circle at 75% 110%, rgba(190,170,255,.24), transparent 35%),
+    linear-gradient(115deg, #2464bd 0%, #347fd8 55%, #6659bd 100%) !important;
+  box-shadow: 0 12px 30px rgba(39,91,170,.17) !important;
+}
+
+/* Decorative circles */
+
+.sn-enquiries-header::before,
+.sn-enquiries-header::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  border: 1px solid rgba(255,255,255,.17);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.sn-enquiries-header::before {
+  width: 260px;
+  height: 260px;
+  right: 12%;
+  top: -175px;
+}
+
+.sn-enquiries-header::after {
+  width: 190px;
+  height: 190px;
+  right: 4%;
+  bottom: -135px;
+}
+
+/* BACK TO DASHBOARD */
+
+.sn-enquiries-back {
+  position: relative !important;
+  z-index: 3 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 9px !important;
+  flex-shrink: 0 !important;
+  padding: 11px 16px !important;
+  border: 1px solid rgba(255,255,255,.4) !important;
+  border-radius: 10px !important;
+  background: rgba(255,255,255,.15) !important;
+  color: #fff !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  backdrop-filter: blur(8px);
+  transition: all .25s ease !important;
+}
+
+.sn-enquiries-back:hover {
+  background: #fff !important;
+  color: #2868bd !important;
+  transform: translateY(-2px) !important;
+  box-shadow: 0 6px 16px rgba(15,38,90,.15) !important;
+}
+
+/* CENTERED TITLE */
+
+.sn-enquiries-title {
+  position: absolute !important;
+  left: 50% !important;
+  top: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  width: 60% !important;
+  text-align: center !important;
+  z-index: 2 !important;
+}
+
+.sn-enquiries-eyebrow {
+  display: block !important;
+  margin-bottom: 9px !important;
+  color: #e5eaff !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  letter-spacing: 2.5px !important;
+}
+
+.sn-enquiries-title h1 {
+  margin: 0 0 9px !important;
+  color: #fff !important;
+  font-family: "Poppins", sans-serif !important;
+  font-size: clamp(29px, 3vw, 39px) !important;
+  font-weight: 800 !important;
+  letter-spacing: -1.2px !important;
+  line-height: 1.2 !important;
+  text-shadow: 0 2px 12px rgba(15,40,90,.15) !important;
+}
+
+.sn-enquiries-title h1 span {
+  color: #eee7ff !important;
+}
+
+.sn-enquiries-title p {
+  margin: 0 !important;
+  color: rgba(255,255,255,.87) !important;
+  font-size: 13px !important;
+  line-height: 1.6 !important;
+}
+
+/* REFRESH BUTTON */
+
+.sn-enquiries-refresh {
+  position: relative !important;
+  z-index: 3 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  flex-shrink: 0 !important;
+  padding: 12px 17px !important;
+  border: 1px solid rgba(255,255,255,.4) !important;
+  border-radius: 10px !important;
+  background: #fff !important;
+  color: #2866bd !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  cursor: pointer !important;
+  transition: all .25s ease !important;
+  box-shadow: 0 4px 12px rgba(15,38,90,.10) !important;
+}
+
+.sn-enquiries-refresh:hover:not(:disabled) {
+  background: #f0edff !important;
+  color: #6253b5 !important;
+  transform: translateY(-2px) !important;
+}
+
+.sn-enquiries-refresh:disabled {
+  opacity: .65 !important;
+  cursor: not-allowed !important;
+}
+
+/* WHITE CONTENT PANELS */
+
+.sn-enquiries-main .sn-enquiries-card,
+.sn-enquiries-main .sn-enquiries-panel,
+.sn-enquiries-main .sn-enquiries-table-wrapper {
+  background: #fff !important;
+  border: 1px solid #e5eaf2 !important;
+  border-radius: 15px !important;
+  box-shadow: 0 5px 20px rgba(34,57,100,.045) !important;
+}
+
+/* TYPOGRAPHY */
+
+.sn-enquiries-main h2,
+.sn-enquiries-main h3 {
+  color: #263f70;
+  font-family: "Poppins", sans-serif;
+  font-weight: 700;
+}
+
+/* RESPONSIVE */
+
+@media (max-width: 900px) {
+  .sn-enquiries-main {
+    padding: 22px 20px 35px !important;
+  }
+
+  .sn-enquiries-header {
+    min-height: 175px !important;
+    padding: 24px 20px !important;
+  }
+
+  .sn-enquiries-title {
+    width: 55% !important;
+  }
+
+  .sn-enquiries-refresh {
+    padding: 10px 12px !important;
+    font-size: 11px !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .sn-enquiries-main {
+    padding: 15px 12px 28px !important;
+  }
+
+  .sn-enquiries-header {
+    min-height: 235px !important;
+    padding: 15px !important;
+    flex-wrap: wrap !important;
+    align-content: space-between !important;
+    border-radius: 15px !important;
+  }
+
+  .sn-enquiries-back {
+    padding: 9px 11px !important;
+    font-size: 11px !important;
+  }
+
+  .sn-enquiries-refresh {
+    padding: 9px 11px !important;
+    font-size: 10px !important;
+  }
+
+  .sn-enquiries-title {
+    position: static !important;
+    transform: none !important;
+    width: 100% !important;
+    order: 3 !important;
+    text-align: center !important;
+  }
+
+  .sn-enquiries-title h1 {
+    font-size: 27px !important;
+  }
+
+  .sn-enquiries-title p {
+    font-size: 11px !important;
+  }
+}

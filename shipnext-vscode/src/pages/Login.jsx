@@ -209,7 +209,11 @@ function Login() {
                   required
                 />
               </div>
-
+                 <div className="sn-forgot-password-row">
+  <a href="mailto:YOUR_SUPPORT_EMAIL?subject=ShipNext%20Password%20Reset%20Request">
+    Forgot Password?
+  </a>
+</div>
               {error && (
                 <div className="sn-login-error">{error}</div>
               )}

@@ -42,6 +42,8 @@ function ShippingRateCalculator() {
   const [serviceabilityError, setServiceabilityError] = useState('');
   const [rateError, setRateError] = useState('');
   const [rateResult, setRateResult] = useState(null);
+  const [shipmentValue, setShipmentValue] = useState('500');
+const [rateResults, setRateResults] = useState([]);
 
   // Only serviceable surface couriers can be selected.
   // Air modes always use Skyking.
@@ -63,6 +65,7 @@ function ShippingRateCalculator() {
     setRateResult(null);
     setRateError('');
     setServiceabilityError('');
+    setRateResults([]);
   };
 
   const handlePincodeChange = (setter) => (e) => {
@@ -199,85 +202,120 @@ function ShippingRateCalculator() {
   };
 
   // CALCULATE SHIPPING RATE
-  const calculateRate = async (e) => {
-    e.preventDefault();
+ // CALCULATE ALL SERVICEABLE COURIER RATES
+const calculateRate = async (e) => {
+  e.preventDefault();
 
-    if (calculatingRate || checkingServiceability) return;
+  if (calculatingRate || checkingServiceability) return;
 
-    setRateError('');
-    setRateResult(null);
+  setRateError('');
+  setRateResults([]);
 
-    try {
-      if (!hasCheckedServiceability) {
-        throw new Error('Please check PIN serviceability first.');
-      }
-
-      if (!availableModes.includes(rateMode)) {
-        throw new Error(
-          'This shipping mode is not available for these PIN codes.'
-        );
-      }
-
-      if (
-        !Number.isFinite(Number(shipmentWeight)) ||
-        Number(shipmentWeight) < 0.5
-      ) {
-        throw new Error('Minimum shipment weight is 0.5 kg.');
-      }
-
-      // Air modes must always use Skyking.
-      if (rateMode.includes('AIR')) {
-        setSelectedCourier('SKYKING');
-      } else if (
-        !serviceableSurfaceCouriers.includes(selectedCourier)
-      ) {
-        throw new Error('Please select an available surface courier.');
-      }
-
-      setCalculatingRate(true);
-
-      const courier = rateMode.includes('AIR')
-        ? 'SKYKING'
-        : selectedCourier;
-
-      const response = await fetch(
-        `${API_URL}/api/serviceability/quote`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            pickupPincode: pickupPincode.trim(),
-            deliveryPincode: deliveryPincode.trim(),
-            weight: Number(shipmentWeight),
-            mode: rateMode,
-            courier,
-          }),
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok || !data.success) {
-        throw new Error(
-          data.message || 'Unable to calculate shipping charges.'
-        );
-      }
-
-      if (data.total === undefined || !Number.isFinite(Number(data.total))) {
-        throw new Error('Invalid shipping-rate response received.');
-      }
-
-      setRateResult(data);
-    } catch (error) {
-      setRateError(
-        error.message || 'Unable to calculate shipping charges.'
-      );
-    } finally {
-      setCalculatingRate(false);
+  try {
+    if (!hasCheckedServiceability) {
+      throw new Error('Please check PIN serviceability first.');
     }
-  };
+
+    const weight = Number(shipmentWeight);
+    const value = Number(shipmentValue);
+
+    if (!Number.isFinite(weight) || weight < 0.5) {
+      throw new Error('Minimum shipment weight is 0.5 kg.');
+    }
+
+    if (!Number.isFinite(value) || value <= 0) {
+      throw new Error('Please enter a valid shipment value.');
+    }
+
+    setCalculatingRate(true);
+
+    // Build all eligible courier + mode combinations.
+    const quoteRequests = [];
+
+    availableModes.forEach((mode) => {
+      let eligibleCouriers = [];
+
+      if (mode.includes('AIR')) {
+        // Air shipments: Skyking only.
+        eligibleCouriers = ['SKYKING'];
+      } else {
+        // Surface shipments: serviceable surface partners only.
+        eligibleCouriers = serviceableSurfaceCouriers;
+      }
+
+      eligibleCouriers.forEach((courier) => {
+        quoteRequests.push({ mode, courier });
+      });
+    });
+
+    if (quoteRequests.length === 0) {
+      throw new Error('No serviceable courier options are available.');
+    }
+
+    // Request all quotes together.
+    const responses = await Promise.allSettled(
+      quoteRequests.map(async ({ mode, courier }) => {
+        const response = await fetch(
+          `${API_URL}/api/serviceability/quote`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              pickupPincode: pickupPincode.trim(),
+              deliveryPincode: deliveryPincode.trim(),
+              weight,
+              shipmentValue: value,
+              mode,
+              courier,
+            }),
+          }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || 'Quote unavailable');
+        }
+
+        if (
+          data.total === undefined ||
+          !Number.isFinite(Number(data.total))
+        ) {
+          throw new Error('Invalid rate received');
+        }
+
+        return {
+          ...data,
+          courier,
+          mode,
+          total: Number(data.total),
+        };
+      })
+    );
+
+    // Keep only successful quotes.
+    const successfulQuotes = responses
+      .filter((result) => result.status === 'fulfilled')
+      .map((result) => result.value)
+      .sort((a, b) => a.total - b.total);
+
+    setRateResults(successfulQuotes);
+
+    if (successfulQuotes.length === 0) {
+      throw new Error(
+        'Rates could not be calculated for the available courier partners.'
+      );
+    }
+  } catch (error) {
+    setRateError(
+      error.message || 'Unable to calculate shipping charges.'
+    );
+  } finally {
+    setCalculatingRate(false);
+  }
+};
 
   const formatMoney = (amount) =>
     `₹${Number(amount || 0).toLocaleString('en-IN', {
@@ -435,183 +473,157 @@ function ShippingRateCalculator() {
         </>
       )}
 
-      {/* RATE CALCULATION */}
-      {hasCheckedServiceability && availableModes.length > 0 && (
-        <form onSubmit={calculateRate} className="sn-rate-form">
-          <h3>Calculate Shipping Charges</h3>
+         {/* RATE CALCULATION */}
 
-          <div className="sn-calc-field">
-            <label htmlFor="calc-weight">
-              Shipment Weight (kg)
-            </label>
-            <input
-              id="calc-weight"
-              type="number"
-              min="0.5"
-              step="0.01"
-              value={shipmentWeight}
-              onChange={(e) => {
-                setShipmentWeight(e.target.value);
-                setRateResult(null);
-                setRateError('');
-              }}
-              required
-            />
-            <small>Minimum shipment weight: 0.5 kg</small>
-          </div>
+{hasCheckedServiceability && availableModes.length > 0 && (
+  <form onSubmit={calculateRate} className="sn-rate-form">
 
-          <div className="sn-calc-field">
-            <label htmlFor="calc-mode">Shipping Mode</label>
-            <select
-              id="calc-mode"
-              value={rateMode}
-              onChange={(e) => {
-                const nextMode = e.target.value;
+    <div className="sn-rate-form-heading">
+      <span className="sn-eyebrow">SHIPMENT DETAILS</span>
+      <h3>Calculate Your Shipping Rates</h3>
+      <p>Compare available courier rates for your shipment.</p>
+    </div>
 
-                setRateMode(nextMode);
-                setRateResult(null);
-                setRateError('');
+    <div className="sn-calc-pin-grid">
 
-                setSelectedCourier(
-                  nextMode.includes('AIR')
-                    ? 'SKYKING'
-                    : serviceableSurfaceCouriers[0] || ''
-                );
-              }}
-              required
-            >
-              {availableModes.map((mode) => (
-                <option key={mode} value={mode}>
-                  {modeNames[mode] || mode}
-                  {mode === assignedMode ? ' · Recommended' : ''}
-                </option>
-              ))}
-            </select>
-          </div>
+      <div className="sn-calc-field">
+        <label htmlFor="calc-weight">
+          Package Weight (kg)
+        </label>
 
-          {rateMode.includes('AIR') ? (
-            <div className="sn-calc-field">
-              <label>Courier Partner</label>
-              <input value="Skyking" disabled />
-              <small>
-                Skyking is the designated courier for Air shipments.
-              </small>
+        <input
+          id="calc-weight"
+          type="number"
+          min="0.5"
+          step="0.01"
+          value={shipmentWeight}
+          onChange={(e) => {
+            setShipmentWeight(e.target.value);
+            setRateResults([]);
+            setRateError('');
+          }}
+          required
+        />
+
+        <small>Minimum chargeable weight is 0.5 kg</small>
+      </div>
+
+      <div className="sn-calc-field">
+        <label htmlFor="calc-value">
+          Shipment Value (₹)
+        </label>
+
+        <input
+          id="calc-value"
+          type="number"
+          min="1"
+          value={shipmentValue}
+          onChange={(e) => {
+            setShipmentValue(e.target.value);
+            setRateResults([]);
+            setRateError('');
+          }}
+          required
+        />
+      </div>
+
+    </div>
+
+    <button
+      type="submit"
+      className="sn-calculate-btn"
+      disabled={
+        calculatingRate ||
+        checkingServiceability ||
+        Number(shipmentWeight) < 0.5 ||
+        Number(shipmentValue) <= 0
+      }
+    >
+      {calculatingRate
+        ? 'Comparing Courier Rates...'
+        : 'Calculate Rates'}
+
+      {!calculatingRate && <span>→</span>}
+    </button>
+
+  </form>
+)}
+
+        
+        {/* ALL COURIER RATE RESULTS */}
+
+{rateResults.length > 0 && (
+  <div className="sn-rate-results-section">
+
+    <div className="sn-rate-results-heading">
+      <div>
+        <span className="sn-eyebrow">SHIPNEXT RATE COMPARISON</span>
+        <h3>Serviceable Courier Partners</h3>
+        <p>
+          {rateResults.length} available shipping options
+        </p>
+      </div>
+
+      <span className="sn-rate-count">
+        {rateResults.length} RATES
+      </span>
+    </div>
+
+    <div className="sn-rate-results-list">
+
+      {rateResults.map((rate, index) => (
+        <div
+          className="sn-rate-option"
+          key={`${rate.courier}-${rate.mode}`}
+        >
+
+          <div className="sn-rate-option-left">
+
+            <div className="sn-rate-courier-icon">
+              {getCourierName(rate.courier).charAt(0)}
             </div>
-          ) : (
-            <div className="sn-calc-field">
-              <label htmlFor="calc-courier">
-                Surface Courier Partner
-              </label>
 
-              {serviceableSurfaceCouriers.length > 0 ? (
-                <select
-                  id="calc-courier"
-                  value={selectedCourier}
-                  onChange={(e) => {
-                    setSelectedCourier(e.target.value);
-                    setRateResult(null);
-                    setRateError('');
-                  }}
-                  required
-                >
-                  {serviceableSurfaceCouriers.map((courier) => (
-                    <option key={courier} value={courier}>
-                      {getCourierName(courier)}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  value="No surface courier available"
-                  disabled
-                />
+            <div className="sn-rate-courier-details">
+
+              <strong>
+                {getCourierName(rate.courier)} {modeNames[rate.mode]}
+              </strong>
+
+              <span className="sn-rate-mode-label">
+                {modeNames[rate.mode]}
+              </span>
+
+              {rate.estimatedDeliveryDays != null && (
+                <small>
+                  EDD within {rate.estimatedDeliveryDays} days
+                </small>
               )}
+
+              {rate.edd && (
+                <small>{rate.edd}</small>
+              )}
+
             </div>
-          )}
 
-          <button
-            type="submit"
-            className="sn-calculate-btn"
-            disabled={
-              calculatingRate ||
-              checkingServiceability ||
-              !shipmentWeight ||
-              Number(shipmentWeight) < 0.5 ||
-              (
-                !rateMode.includes('AIR') &&
-                !serviceableSurfaceCouriers.includes(selectedCourier)
-              )
-            }
-          >
-            {calculatingRate
-              ? 'Calculating Charges...'
-              : 'Calculate Shipping Charges'}
-            {!calculatingRate && <span>→</span>}
-          </button>
-        </form>
-      )}
-
-      {rateError && (
-        <div className="sn-calc-error">
-          {rateError}
-        </div>
-      )}
-
-      {/* RATE RESULT */}
-      {rateResult && (
-        <div className="sn-rate-result">
-          <div className="sn-rate-result-heading">
-            <span>YOUR ESTIMATED SHIPPING CHARGE</span>
-            <strong>{formatMoney(rateResult.total)}</strong>
           </div>
 
-          <div className="sn-rate-result-details">
-            <p>
-              Shipping Mode
-              <strong>
-                {modeNames[rateResult.mode || rateMode] || rateMode}
-              </strong>
-            </p>
-
-            <p>
-              Courier Partner
-              <strong>
-                {getCourierName(
-                  rateMode.includes('AIR') ? 'SKYKING' : selectedCourier
-                )}
-              </strong>
-            </p>
-
-            <p>
-              Chargeable Weight
-              <strong>
-                {rateResult.weight ?? shipmentWeight} kg
-              </strong>
-            </p>
-
-            {rateResult.base !== undefined && (
-              <p>
-                First 500g
-                <strong>{formatMoney(rateResult.base)}</strong>
-              </p>
-            )}
-
-            {rateResult.additionalCharge !== undefined && (
-              <p>
-                Additional Weight Charges
-                <strong>
-                  {formatMoney(rateResult.additionalCharge)}
-                </strong>
-              </p>
-            )}
+          <div className="sn-rate-option-price">
+            <strong>{formatMoney(rate.total)}</strong>
+            <span>Estimated charge</span>
           </div>
 
-          <small>
-            Estimated tariff. Final charges may vary after shipment
-            verification and applicable fees.
-          </small>
         </div>
-      )}
+      ))}
+
+    </div>
+
+    <div className="sn-rate-results-footer">
+      Rates are estimates and may change after shipment verification
+      and applicable charges.
+    </div>
+
+  </div>
+)}
     </div>
   );
 }

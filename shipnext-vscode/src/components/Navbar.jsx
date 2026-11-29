@@ -64,8 +64,13 @@ const platformGroups = [
 
 function Navbar() {
   const [activeMenu, setActiveMenu] = useState(null);
+const [mobileOpen, setMobileOpen] = useState(false);
 
-  const closeMenu = () => setActiveMenu(null);
+const closeMenu = () => {
+  setActiveMenu(null);
+  setMobileOpen(false);
+};
+
 
   const renderGroups = (groups) => (
     <div className="mega-menu-grid">
@@ -108,15 +113,28 @@ function Navbar() {
           className="logo-image"
         />
       </Link>
-
-      <nav className="main-navigation">
+         <button
+  type="button"
+  className={`mobile-menu-toggle ${mobileOpen ? 'open' : ''}`}
+  aria-label="Toggle navigation menu"
+  aria-expanded={mobileOpen}
+  onClick={() => {
+    setMobileOpen(!mobileOpen);
+    setActiveMenu(null);
+  }}
+>
+  <span />
+  <span />
+  <span />
+</button>
+      <nav className={`main-navigation ${mobileOpen ? 'mobile-open' : ''}`}>
         <button
           type="button"
           className={`nav-menu-trigger ${activeMenu === 'products' ? 'active' : ''}`}
           aria-expanded={activeMenu === 'products'}
-          onClick={() =>
-            setActiveMenu(activeMenu === 'products' ? null : 'products')
-          }
+         onClick={() =>
+  setActiveMenu(activeMenu === 'products' ? null : 'products')
+}
           onMouseEnter={() => setActiveMenu('products')}
         >
           Products <span className="nav-chevron"></span>
@@ -127,8 +145,8 @@ function Navbar() {
           className={`nav-menu-trigger ${activeMenu === 'platform' ? 'active' : ''}`}
           aria-expanded={activeMenu === 'platform'}
           onClick={() =>
-            setActiveMenu(activeMenu === 'platform' ? null : 'platform')
-          }
+  setActiveMenu(activeMenu === 'platform' ? null : 'platform')
+}
           onMouseEnter={() => setActiveMenu('platform')}
         >
           Platform <span className="nav-chevron"></span>
@@ -149,7 +167,7 @@ function Navbar() {
         
       </nav>
 
-      <div className="nav-actions">
+      <div className={`nav-actions ${mobileOpen ? 'mobile-actions-open' : ''}`}>
         <Link to="/login" className="login-link" onClick={closeMenu}>
           Login
         </Link>

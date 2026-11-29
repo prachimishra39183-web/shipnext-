@@ -79,7 +79,7 @@
   padding: 10px 15px;
   border: 1px solid #dce5f5;
   border-radius: 9px;
-  background: #ffffff;
+  background: #000000;
   color: #35549a;
   font-size: 12px;
   font-weight: 750;
@@ -991,5 +991,371 @@
 @media (max-width: 768px) {
   .sn-shipments-page .sn-shipments-main {
     padding: 20px 14px !important;
+  }
+}
+/* =====================================================
+   SHIPNEXT — PREMIUM SHIPMENT MANAGEMENT OVERRIDE
+   Theme: Royal Blue | White | Subtle Purple
+===================================================== */
+
+.sn-shipments-page {
+  min-height: 100vh !important;
+  width: 100% !important;
+  max-width: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: #f4f6fb !important;
+  color: #263653 !important;
+  font-family: "Inter", "Poppins", sans-serif !important;
+}
+
+.sn-shipments-main {
+  width: 100% !important;
+  max-width: none !important;
+  padding: 30px 36px 45px !important;
+  background: #f4f6fb !important;
+}
+
+/* ---------- PREMIUM HEADER ---------- */
+
+.sn-shipments-heading {
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 25px !important;
+  min-height: 190px !important;
+  padding: 30px 34px !important;
+  margin-bottom: 28px !important;
+  overflow: hidden !important;
+  isolation: isolate !important;
+  border: none !important;
+  border-radius: 20px !important;
+  background:
+    radial-gradient(circle at 85% 15%, rgba(255,255,255,0.20), transparent 25%),
+    radial-gradient(circle at 75% 110%, rgba(185,160,255,0.28), transparent 35%),
+    linear-gradient(115deg, #2463bd 0%, #347fdb 52%, #6257bd 100%) !important;
+  box-shadow: 0 13px 32px rgba(39, 91, 170, 0.18) !important;
+}
+
+/* Decorative header circles */
+.sn-shipments-heading::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 250px;
+  height: 250px;
+  right: 13%;
+  top: -155px;
+  border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 50%;
+}
+
+.sn-shipments-heading::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 180px;
+  height: 180px;
+  right: 5%;
+  bottom: -125px;
+  border: 1px solid rgba(255,255,255,0.18);
+  border-radius: 50%;
+}
+
+/* Back button */
+.sn-back-dashboard {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 9px !important;
+  flex-shrink: 0 !important;
+  padding: 11px 16px !important;
+  border: 1px solid rgba(255,255,255,0.35) !important;
+  border-radius: 10px !important;
+  background: rgba(255,255,255,0.16) !important;
+  color: #ffffff !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  backdrop-filter: blur(8px);
+  cursor: pointer !important;
+  transition: all 0.25s ease !important;
+}
+
+.sn-back-dashboard:hover {
+  background: #ffffff !important;
+  color: #2866bd !important;
+  border-color: #ffffff !important;
+  transform: translateY(-2px) !important;
+  box-shadow: 0 6px 16px rgba(15, 38, 90, 0.16) !important;
+}
+
+/* Heading text */
+.sn-shipments-heading > div:nth-of-type(1) {
+  flex: 1 !important;
+  min-width: 0 !important;
+}
+
+.sn-shipments-eyebrow {
+  display: inline-block !important;
+  margin-bottom: 5px !important;
+  color: #e5eaff !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  letter-spacing: 2.2px !important;
+  text-transform: uppercase !important;
+}
+
+.sn-shipments-heading h1 {
+  margin: 8px 0 7px !important;
+  color: #ffffff !important;
+  font-family: "Poppins", "Inter", sans-serif !important;
+  font-size: clamp(28px, 3vw, 39px) !important;
+  font-weight: 800 !important;
+  letter-spacing: -1.2px !important;
+  line-height: 1.2 !important;
+  text-shadow: 0 2px 12px rgba(17, 42, 100, 0.15) !important;
+}
+
+.sn-shipments-heading h1 span {
+  color: #eee6ff !important;
+}
+
+.sn-shipments-heading p {
+  margin: 0 !important;
+  color: rgba(255,255,255,0.86) !important;
+  font-size: 13px !important;
+  font-weight: 450 !important;
+  line-height: 1.7 !important;
+}
+
+/* Live status pill */
+.sn-shipments-heading-side {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  flex-shrink: 0 !important;
+  padding: 12px 17px !important;
+  border: 1px solid rgba(255,255,255,0.3) !important;
+  border-radius: 30px !important;
+  background: rgba(255,255,255,0.16) !important;
+  color: #ffffff !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.9px !important;
+  backdrop-filter: blur(8px);
+}
+
+.sn-live-indicator {
+  width: 8px !important;
+  height: 8px !important;
+  border-radius: 50% !important;
+  background: #8df5c0 !important;
+  box-shadow: 0 0 0 4px rgba(141,245,192,0.17) !important;
+}
+
+/* ---------- GENERAL WHITE PANELS ---------- */
+
+.sn-shipments-main .sn-shipments-table-panel,
+.sn-shipments-main .sn-shipments-table-wrapper {
+  background: #ffffff !important;
+  border: 1px solid #e5eaf2 !important;
+  border-radius: 15px !important;
+  box-shadow: 0 5px 20px rgba(34, 57, 100, 0.045) !important;
+}
+
+.sn-shipments-main .sn-shipments-table-panel {
+  padding: 22px !important;
+}
+
+/* ---------- TABLE ---------- */
+
+.sn-shipments-main .sn-shipments-table-wrapper {
+  overflow-x: auto !important;
+}
+
+.sn-shipments-main .sn-shipments-table {
+  width: 100% !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  background: #ffffff !important;
+}
+
+.sn-shipments-main .sn-shipments-table thead th {
+  padding: 15px 14px !important;
+  background: #edf3ff !important;
+  color: #285da9 !important;
+  border-bottom: 1px solid #dce6f6 !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.55px !important;
+  text-transform: uppercase !important;
+  white-space: nowrap !important;
+}
+
+.sn-shipments-main .sn-shipments-table tbody td {
+  padding: 15px 14px !important;
+  color: #46546c !important;
+  background: #ffffff !important;
+  border-bottom: 1px solid #edf0f5 !important;
+  font-size: 12px !important;
+  vertical-align: middle !important;
+}
+
+.sn-shipments-main .sn-shipments-table tbody tr {
+  transition: background 0.2s ease !important;
+}
+
+.sn-shipments-main .sn-shipments-table tbody tr:hover td {
+  background: #f7f9ff !important;
+}
+
+/* ---------- BUTTONS ---------- */
+
+.sn-shipments-main button {
+  font-family: "Inter", "Poppins", sans-serif !important;
+  transition: all 0.2s ease !important;
+}
+
+.sn-shipments-main button:not(:disabled):hover {
+  transform: translateY(-1px);
+}
+
+/* ---------- RESPONSIVE ---------- */
+
+@media (max-width: 900px) {
+  .sn-shipments-main {
+    padding: 22px 20px 35px !important;
+  }
+
+  .sn-shipments-heading {
+    min-height: 165px !important;
+    padding: 25px 22px !important;
+    gap: 15px !important;
+  }
+
+  .sn-shipments-heading h1 {
+    font-size: 30px !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .sn-shipments-main {
+    padding: 16px 12px 28px !important;
+  }
+
+  .sn-shipments-heading {
+    flex-wrap: wrap !important;
+    min-height: auto !important;
+    padding: 22px 18px !important;
+    border-radius: 15px !important;
+  }
+
+  .sn-shipments-heading > div:nth-of-type(1) {
+    flex-basis: 100% !important;
+    order: 2;
+  }
+
+  .sn-back-dashboard {
+    order: 1;
+  }
+
+  .sn-shipments-heading-side {
+    order: 3;
+    margin-left: auto;
+  }
+
+  .sn-shipments-heading h1 {
+    font-size: 27px !important;
+  }
+
+  .sn-shipments-heading p {
+    font-size: 12px !important;
+  }
+
+  .sn-shipments-main .sn-shipments-table-panel {
+    padding: 13px !important;
+  }
+}
+/* Centered Shipment Management Header */
+
+.sn-welcome-content {
+  position: absolute !important;
+  left: 50% !important;
+  top: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  width: 70% !important;
+  text-align: center !important;
+  z-index: 3 !important;
+}
+
+.sn-welcome-content h2 {
+  text-align: center !important;
+  color: #ffffff !important;
+  font-family: "Poppins", sans-serif !important;
+  font-size: clamp(27px, 3vw, 38px) !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.8px !important;
+  margin: 10px 0 0 !important;
+}
+
+.sn-welcome-tag {
+  display: block !important;
+  text-align: center !important;
+  color: #e5eaff !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  letter-spacing: 2.5px !important;
+}
+
+/* Back to Dashboard — Left */
+
+.sn-welcome-back {
+  position: absolute !important;
+  left: 25px !important;
+  top: 25px !important;
+  z-index: 5 !important;
+  padding: 11px 17px !important;
+  border: 1px solid rgba(255,255,255,0.4) !important;
+  border-radius: 10px !important;
+  background: rgba(255,255,255,0.16) !important;
+  color: #ffffff !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  backdrop-filter: blur(8px);
+  transition: 0.25s ease !important;
+}
+
+.sn-welcome-back:hover {
+  background: #ffffff !important;
+  color: #2866bd !important;
+  transform: translateY(-2px) !important;
+}
+
+/* Keep decorative mark on right */
+
+.sn-welcome-mark {
+  position: absolute !important;
+  right: 35px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  z-index: 2 !important;
+}
+
+@media (max-width: 600px) {
+  .sn-welcome-back {
+    left: 14px !important;
+    top: 14px !important;
+    padding: 9px 12px !important;
+    font-size: 11px !important;
+  }
+
+  .sn-welcome-content {
+    width: 95% !important;
+  }
+
+  .sn-welcome-mark {
+    display: none !important;
   }
 }

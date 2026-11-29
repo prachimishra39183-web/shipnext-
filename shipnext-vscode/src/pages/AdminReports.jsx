@@ -1,6 +1,7 @@
 
 import API_URL from '../config/api';
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import './AdminReports.css';
 
 const reportTypes = [
@@ -184,35 +185,15 @@ function AdminReports() {
 
   return (
     <div className="admin-layout sn-reports-page">
-      <aside className="admin-sidebar sn-reports-sidebar">
-        <div className="sn-reports-brand">
-          <img src="/logo.jpeg" alt="ShipNext Logo" />
-          <span>ADMINISTRATION</span>
-        </div>
-
-        <p className="admin-menu-title">MAIN MENU</p>
-        <a href="/admin">Dashboard</a>
-        <a href="/admin/customers">Customers</a>
-        <a href="/admin/shipments">Shipments</a>
-        <a href="/admin/bookings">Bookings</a>
-        <a href="/admin/wallet">Wallet Management</a>
-        <a href="/admin/enquiries">Enquiries</a>
-        <a href="/admin/support">Support Tickets</a>
-        <a href="/admin/reports" className="admin-active">Reports & Analytics</a>
-
-        <p className="admin-menu-title">ACCOUNT</p>
-        <a href="/">View Website</a>
-        <a href="/login">Logout</a>
-
-        <div className="sn-reports-sidebar-footer">
-          <span>SHIPNEXT</span>
-          <small>LOGISTICS MANAGEMENT</small>
-        </div>
-      </aside>
+ 
 
       <main className="admin-main sn-reports-main">
         <header className="sn-reports-header">
           <div>
+            <Link to="/dashboard" className="sn-track-back">
+    <span>←</span> Back to Dashboard
+  </Link>
+
             <span className="sn-reports-eyebrow">BUSINESS INTELLIGENCE</span>
             <h1>Reports <span>& Analytics</span></h1>
             <p>Monitor business performance and generate detailed operational reports.</p>
@@ -224,18 +205,10 @@ function AdminReports() {
           </div>
         </header>
 
-        <section className="sn-reports-overview">
-          <div>
-            <span className="sn-reports-section-label">REPORTING CENTER</span>
-            <h2>Business Intelligence Hub</h2>
-            <p>Choose a reporting period and select the data you want to analyse.</p>
-          </div>
-         
-        </section>
-
         <section className="sn-reports-panel">
           <div className="sn-reports-panel-heading">
             <div>
+               
               <span className="sn-reports-section-label">01 / TIME RANGE</span>
               <h2>Select Report Period</h2>
             </div>
