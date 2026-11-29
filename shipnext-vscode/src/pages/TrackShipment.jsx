@@ -81,26 +81,18 @@ console.log(
 
   return (
     <main className="sn-track-page">
-      <header className="sn-track-header">
-        <Link to="/" className="sn-track-brand">
-         
-        </Link>
-
-        <Link to="/dashboard" className="sn-track-back">
-          Back to Dashboard
-        </Link>
-      </header>
+      
 
       <section className="sn-track-hero">
+        <Link to="/dashboard" className="sn-track-back">
+  ← Back to Dashboard
+</Link>
+    
         <div className="sn-track-eyebrow">
           SHIPNEXT DELIVERY NETWORK
         </div>
 
-        <h1>
-          Every shipment.
-          <span> One clear view.</span>
-        </h1>
-
+       
         <p>
           Track your shipment using its ShipNext tracking ID
           and view the latest recorded shipment information.

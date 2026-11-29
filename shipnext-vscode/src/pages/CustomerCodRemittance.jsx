@@ -1,7 +1,8 @@
 
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate} from 'react-router-dom';
 import API_URL from '../config/api';
+
 import './CustomerCodRemittance.css';
 
 const money = (value) =>
@@ -11,6 +12,7 @@ const money = (value) =>
   })}`;
 
 export default function CustomerCodRemittance() {
+  const navigate = useNavigate();
   const [shipments, setShipments] = useState([]);
   const [summary, setSummary] = useState({});
   const [loading, setLoading] = useState(true);
@@ -52,12 +54,14 @@ export default function CustomerCodRemittance() {
       
 <div className="customer-cod-header">
 
-  <Link to="/dashboard" className="sn-track-back">
-    <span>←</span> Back to Dashboard
-  </Link>
+  <button
+    className="customer-cod-back"
+    onClick={() => navigate('/dashboard')}
+  >
+    ← Back to Dashboard
+  </button>
 
   <div className="customer-cod-title">
-    <span>PAYMENTS & SETTLEMENTS</span>
     <h1>COD Remittance</h1>
     <p>Track your cash-on-delivery collections and settlements.</p>
   </div>
@@ -65,6 +69,7 @@ export default function CustomerCodRemittance() {
   <button onClick={fetchRecords}>↻ Refresh</button>
 
 </div>
+
 
       
       {error && <div className="customer-cod-error">{error}</div>}

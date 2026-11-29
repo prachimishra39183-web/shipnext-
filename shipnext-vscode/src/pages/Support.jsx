@@ -157,36 +157,22 @@ function Support() {
 
   return (
     <div className="sn-support-page">
-      <header className="sn-support-header">
-        <Link to="/dashboard" className="sn-support-brand">
-          
-        </Link>
+    <header className="sn-support-header">
 
-        <Link to="/dashboard" className="sn-support-back">
-          Back to Dashboard
-        </Link>
-      </header>
 
+
+  <div className="sn-support-heading">
+    <h1>Customer Support</h1>
+    <p>We're here to help you with your shipping needs.</p>
+  </div>
+
+  <Link to="/dashboard" className="sn-support-back">
+    ← Back to Dashboard
+  </Link>
+
+</header>
       <main className="sn-support-container">
-        <section className="sn-support-hero">
-          <div>
-            <span className="sn-support-eyebrow">
-              SHIPNEXT CUSTOMER CARE
-            </span>
-            <h1>We're here to <span>help.</span></h1>
-            <p>
-              One place for shipment assistance, account queries
-              and complete support ticket management.
-            </p>
-          </div>
-
-          <div className="sn-support-hero-art">
-            <div className="sn-support-orbit orbit-one" />
-            <div className="sn-support-orbit orbit-two" />
-            <div className="sn-support-art-core">SN</div>
-            <span className="sn-support-art-label">SUPPORT DESK</span>
-          </div>
-        </section>
+   
 
         <section className="sn-support-stats">
           <div className="sn-support-stat">

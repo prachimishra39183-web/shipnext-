@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -64,13 +63,8 @@ const platformGroups = [
 
 function Navbar() {
   const [activeMenu, setActiveMenu] = useState(null);
-const [mobileOpen, setMobileOpen] = useState(false);
 
-const closeMenu = () => {
-  setActiveMenu(null);
-  setMobileOpen(false);
-};
-
+  const closeMenu = () => setActiveMenu(null);
 
   const renderGroups = (groups) => (
     <div className="mega-menu-grid">
@@ -113,28 +107,15 @@ const closeMenu = () => {
           className="logo-image"
         />
       </Link>
-         <button
-  type="button"
-  className={`mobile-menu-toggle ${mobileOpen ? 'open' : ''}`}
-  aria-label="Toggle navigation menu"
-  aria-expanded={mobileOpen}
-  onClick={() => {
-    setMobileOpen(!mobileOpen);
-    setActiveMenu(null);
-  }}
->
-  <span />
-  <span />
-  <span />
-</button>
-      <nav className={`main-navigation ${mobileOpen ? 'mobile-open' : ''}`}>
+
+      <nav className="main-navigation">
         <button
           type="button"
           className={`nav-menu-trigger ${activeMenu === 'products' ? 'active' : ''}`}
           aria-expanded={activeMenu === 'products'}
-         onClick={() =>
-  setActiveMenu(activeMenu === 'products' ? null : 'products')
-}
+          onClick={() =>
+            setActiveMenu(activeMenu === 'products' ? null : 'products')
+          }
           onMouseEnter={() => setActiveMenu('products')}
         >
           Products <span className="nav-chevron"></span>
@@ -145,8 +126,8 @@ const closeMenu = () => {
           className={`nav-menu-trigger ${activeMenu === 'platform' ? 'active' : ''}`}
           aria-expanded={activeMenu === 'platform'}
           onClick={() =>
-  setActiveMenu(activeMenu === 'platform' ? null : 'platform')
-}
+            setActiveMenu(activeMenu === 'platform' ? null : 'platform')
+          }
           onMouseEnter={() => setActiveMenu('platform')}
         >
           Platform <span className="nav-chevron"></span>
@@ -167,7 +148,7 @@ const closeMenu = () => {
         
       </nav>
 
-      <div className={`nav-actions ${mobileOpen ? 'mobile-actions-open' : ''}`}>
+      <div className="nav-actions">
         <Link to="/login" className="login-link" onClick={closeMenu}>
           Login
         </Link>
@@ -220,3 +201,4 @@ const closeMenu = () => {
 }
 
 export default Navbar;
+

@@ -1,9 +1,15 @@
 import {
-  ChevronDown,
-  FileText,
-  CreditCard,
+  LayoutDashboard,
+  Package,
+  WalletCards,
+  Headset,
   UserRound,
-  Package
+  Settings,
+  FileText,
+  ChevronDown,
+  ArrowLeft,
+  LogOut,
+  CreditCard
 } from 'lucide-react';
 
 import { useEffect, useState } from 'react';
@@ -290,73 +296,102 @@ const deliveredShipments = myShipments.filter(
 ).length;
   return (
     <div className="dashboard">
-     <aside className="sidebar">
+     <aside className="sn-customer-sidebar">
 
-  <img
-    src="/logo.jpeg"
-    alt="ShipNext Logo"
-    className="logo-image"
-  />
-
-  <p className="sidebar-label">MAIN MENU</p>
-
-  <nav className="sidebar-nav">
-    <a href="#overview" className="active">Dashboard</a>
-
-    <Link to="/shipments">My Shipments</Link>
-
-    {/* PAYMENTS MENU */}
-    <div className="sidebar-menu-group">
-   <button
-  type="button"
-  className="sidebar-menu-toggle"
-  onClick={() => setPaymentsOpen(!paymentsOpen)}
->
-  <span>Payments</span>
-
-  <svg
-    width="18"
-    height="18"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2.5"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    style={{
-      transform: paymentsOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-      transition: 'transform 0.25s ease',
-      marginLeft: '8px'
-    }}
-  >
-    <path d="m6 9 6 6 6-6" />
-  </svg>
-</button>
-
-      {paymentsOpen && (
-        <div className="sidebar-submenu">
-          <Link to="/settlement">Settlement</Link>
-          <Link to="/wallet">Wallet</Link>
-          <Link to="/billing">
-  <FileText size={18} />
-  <span>Billing</span>
-</Link>
-        </div>
-      )}
-    </div>
-
-    <Link to="/cod-remittance">COD Remittance</Link>
-    <Link to="/support">Support Tickets</Link>
-    <Link to="/profile">My Profile</Link>
-    <Link to="/settings">Settings</Link>
-  </nav>
-
-  <div className="sidebar-bottom">
-    <Link to="/">← Back to Website</Link>
+  <div className="sn-customer-sidebar-brand">
+    <img
+      src="/logo.jpeg"
+      alt="ShipNext Logo"
+      className="sn-customer-sidebar-logo"
+    />
   </div>
 
-  <button className="customer-logout-btn" onClick={handleLogout}>
-    <span>↪</span> Logout
+  <p className="sn-customer-sidebar-label">MAIN MENU</p>
+
+  <nav className="sn-customer-sidebar-nav">
+
+    <a href="#overview" className="sn-customer-nav-link active">
+      <LayoutDashboard size={19} />
+      <span>Dashboard</span>
+    </a>
+
+    <Link to="/shipments" className="sn-customer-nav-link">
+      <Package size={19} />
+      <span>My Shipments</span>
+    </Link>
+
+    <div className="sn-customer-menu-group">
+
+      <button
+        type="button"
+        className="sn-customer-menu-toggle"
+        onClick={() => setPaymentsOpen(!paymentsOpen)}
+      >
+        <span className="sn-customer-menu-title">
+          <WalletCards size={19} />
+          Payments
+        </span>
+
+        <ChevronDown
+          size={17}
+          className={paymentsOpen ? 'rotated' : ''}
+        />
+      </button>
+
+      {paymentsOpen && (
+        <div className="sn-customer-submenu">
+          <Link to="/settlement">
+            Settlement
+          </Link>
+
+          <Link to="/wallet">
+            Wallet
+          </Link>
+
+          <Link to="/billing">
+            <FileText size={17} />
+            Billing
+          </Link>
+        </div>
+      )}
+
+    </div>
+
+    <Link to="/cod-remittance" className="sn-customer-nav-link">
+      <WalletCards size={19} />
+      <span>COD Remittance</span>
+    </Link>
+
+    <Link to="/support" className="sn-customer-nav-link">
+      <Headset size={19} />
+      <span>Support Tickets</span>
+    </Link>
+
+    <Link to="/profile" className="sn-customer-nav-link">
+      <UserRound size={19} />
+      <span>My Profile</span>
+    </Link>
+
+    <Link to="/settings" className="sn-customer-nav-link">
+      <Settings size={19} />
+      <span>Settings</span>
+    </Link>
+
+  </nav>
+
+  <div className="sn-customer-sidebar-bottom">
+    <Link to="/">
+      <ArrowLeft size={17} />
+      Back to Website
+    </Link>
+  </div>
+
+  <button
+    className="sn-customer-logout-btn"
+    onClick={handleLogout}
+  >
+    <LogOut size={18} />
+    Logout
   </button>
 
 </aside>

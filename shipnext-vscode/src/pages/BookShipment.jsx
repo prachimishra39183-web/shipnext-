@@ -1,6 +1,6 @@
 
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import API_URL from '../config/api';
 import './BookShipment.css';
 
@@ -122,9 +122,24 @@ const Select = ({
 );
 
 function BookShipment() {
-  const navigate = useNavigate();
+ const navigate = useNavigate();
+const location = useLocation();
 
-  const [formData, setFormData] = useState(initialData);
+const calculatorData = location.state || {};
+const fromRateCalculator =
+  calculatorData.fromRateCalculator === true;
+
+const [formData, setFormData] = useState(() => ({
+  ...initialData,
+  pickupPincode: calculatorData.pickupPincode || '',
+  deliveryPincode: calculatorData.deliveryPincode || '',
+  weight: calculatorData.weight || '',
+  productValue: calculatorData.shipmentValue || '',
+}));
+  const [pickupLocations, setPickupLocations] = useState([]);
+const [selectedPickupId, setSelectedPickupId] = useState('');
+const [pickupLoading, setPickupLoading] = useState(false);
+const [pickupError, setPickupError] = useState('');
   const [alternateEnabled, setAlternateEnabled] = useState(false);
   const [sameRto, setSameRto] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -141,8 +156,13 @@ function BookShipment() {
   const [deliveryLocation, setDeliveryLocation] = useState(null);
 
   // SHIPPING RATE CALCULATOR
-  const [rateMode, setRateMode] = useState('EXPRESS_AIR');
-  const [selectedCourier, setSelectedCourier] = useState('SKYKING');
+ const [rateMode, setRateMode] = useState(
+  calculatorData.selectedMode || 'EXPRESS_AIR'
+);
+
+const [selectedCourier, setSelectedCourier] = useState(
+  calculatorData.selectedCourier || 'SKYKING'
+);
   const [shipmentWeight, setShipmentWeight] = useState('0.5');
   const [rateResult, setRateResult] = useState(null);
   const [rateError, setRateError] = useState('');
@@ -176,7 +196,78 @@ const [bookingTab, setBookingTab] = useState('single');
       [name]: value,
     }));
   };
+const applyPickupLocation = (location) => {
+  if (!location) return;
 
+  setSelectedPickupId(String(location.id));
+
+  setFormData(prev => ({
+    ...prev,
+    pickupName: location.contactName || '',
+    pickupPhone: location.phone || '',
+    pickupAddress: [
+      location.address,
+      location.landmark
+    ].filter(Boolean).join(', '),
+    pickupCity: [location.city, location.state]
+      .filter(Boolean).join(', '),
+    pickupPincode: location.pincode || '',
+  }));
+
+  setCourierResults([]);
+  setAvailableModes([]);
+  setAssignedMode('');
+  setRateResult(null);
+  setRateError('');
+  setServiceabilityError('');
+  setHasCheckedServiceability(false);
+};
+
+useEffect(() => {
+  const loadPickupLocations = async () => {
+    try {
+      setPickupLoading(true);
+      setPickupError('');
+
+      const token = sessionStorage.getItem('shipnextToken');
+
+      const response = await fetch(
+        `${API_URL}/api/pickup-locations`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(
+          data.message || 'Unable to load pickup locations.'
+        );
+      }
+
+      const locations = data.locations || [];
+
+      setPickupLocations(locations);
+
+      const defaultLocation =
+        locations.find(location => location.isDefault) ||
+        locations[0];
+
+      if (defaultLocation) {
+        applyPickupLocation(defaultLocation);
+      }
+    } catch (error) {
+      setPickupError(error.message);
+    } finally {
+      setPickupLoading(false);
+    }
+  };
+
+  loadPickupLocations();
+}, []);
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -655,27 +746,18 @@ const [bookingTab, setBookingTab] = useState('single');
 
   return (
     <div className="sn-wizard-page">
-      <header className="sn-wizard-header">
-        <Link to="/dashboard">
-          <img src="/logo.jpeg" alt="ShipNext" />
-        </Link>
-        <Link to="/dashboard">← Dashboard</Link>
-      </header>
+    
 
       <main className="sn-wizard-container">
 
                   {/* PAGE HEADER */}
 <div className="sn-wizard-top">
   <div>
-    <span className="sn-wizard-eyebrow">SHIP WITH SHIPNEXT</span>
-    <h1>
-      {bookingTab === 'single' ? 'Create Shipment' : 'Bulk Booking'}
-    </h1>
-    <p>
-      {bookingTab === 'single'
-        ? 'Enter your shipment details below to create an order.'
-        : 'Upload multiple shipment details and create orders together.'}
-    </p>
+       <header className="sn-wizard-header">
+        
+        <Link to="/dashboard">← Dashboard</Link>
+      </header>
+    
   </div>
 
    <div className="sn-booking-tabs">
@@ -704,66 +786,58 @@ const [bookingTab, setBookingTab] = useState('single');
     {/* SINGLE ORDER TAB */}
     {bookingTab === 'single' && (
       <>
-        <div className="sn-wizard-panel-heading">
-          <div>
-            <h2>Single Order</h2>
-            <p>Complete all sections to prepare your shipment.</p>
-          </div>
-        </div>
+        
 
         <div className="sn-wizard-content">
 
           {/* 1. PIN CODE SERVICEABILITY */}
-              
-              <section className="sn-booking-section">
-                <div className="sn-booking-section-title">
-                  <span>01</span>
-                  <div>
-                    <h2>PIN Code Serviceability & Shipping Charges</h2>
-                    <p>Check your route and calculate the shipping charges.</p>
-                  </div>
-                </div>
 
-                <div className="sn-wizard-grid">
-                  <Field
-                    {...fieldProps}
-                    label="Pickup PIN Code"
-                    name="pickupPincode"
-                    placeholder="6-digit pickup PIN"
-                    inputMode="numeric"
-                    maxLength={6}
-                  />
+{!fromRateCalculator && (
+  <section className="sn-booking-section">
+    <div className="sn-wizard-grid">
 
-                  <Field
-                    {...fieldProps}
-                    label="Delivery PIN Code"
-                    name="deliveryPincode"
-                    placeholder="6-digit delivery PIN"
-                    inputMode="numeric"
-                    maxLength={6}
-                  />
+      <Field
+        {...fieldProps}
+        label="Pickup PIN Code"
+        name="pickupPincode"
+        placeholder="6-digit pickup PIN"
+        inputMode="numeric"
+        maxLength={6}
+      />
 
-                  <div className="sn-wizard-full">
-                    <button
-                      type="button"
-                      className="sn-wizard-primary"
-                      onClick={handleServiceabilityCheck}
-                      disabled={checkingServiceability}
-                    >
-                      {checkingServiceability
-                        ? 'Checking PIN Codes...'
-                        : 'Check Serviceability →'}
-                    </button>
-                  </div>
+      <Field
+        {...fieldProps}
+        label="Delivery PIN Code"
+        name="deliveryPincode"
+        placeholder="6-digit delivery PIN"
+        inputMode="numeric"
+        maxLength={6}
+      />
 
-                  {serviceabilityError && (
-                    <div className="sn-wizard-error sn-wizard-full">
-                      {serviceabilityError}
-                    </div>
-                  )}
+      <div className="sn-wizard-full">
+        <button
+          type="button"
+          className="sn-wizard-primary"
+          onClick={handleServiceabilityCheck}
+          disabled={checkingServiceability}
+        >
+          {checkingServiceability
+            ? 'Checking PIN Codes...'
+            : 'Check Serviceability →'}
+        </button>
+      </div>
 
-                  {hasCheckedServiceability && (
-                    <>
+      {serviceabilityError && (
+        <div className="sn-wizard-error sn-wizard-full">
+          {serviceabilityError}
+        </div>
+      )}
+
+      {hasCheckedServiceability && (
+        <>
+
+
+                  
                       <div className="sn-wizard-full sn-booking-location-grid">
                         <div className="sn-booking-location-card">
                           <strong>Pickup Location</strong>
@@ -983,9 +1057,43 @@ const [bookingTab, setBookingTab] = useState('single');
                         )}
                       </div>
                     </>
-                  )}
+              )}
                 </div>
               </section>
+    )}
+              {fromRateCalculator && (
+  <section className="sn-booking-section">
+    <div className="sn-booking-serviceability">
+      <h3>Shipping Rate Already Calculated</h3>
+      <p>
+        Your PIN codes have already been checked using the
+        Shipping Rate Calculator.
+      </p>
+
+      <div className="sn-booking-location-grid">
+        <div className="sn-booking-location-card">
+          <strong>Pickup PIN</strong>
+          <p>{formData.pickupPincode}</p>
+        </div>
+
+        <div className="sn-booking-location-card">
+          <strong>Delivery PIN</strong>
+          <p>{formData.deliveryPincode}</p>
+        </div>
+      </div>
+
+      <div className="sn-booking-rate-result">
+        <span>SELECTED SHIPPING OPTION</span>
+        <h3>
+          {courierNames[selectedCourier] || selectedCourier}
+        </h3>
+        <p>{modeNames[rateMode] || rateMode}</p>
+        <h2>₹{Number(calculatorData.estimatedRate || 0).toFixed(2)}</h2>
+        <p>Weight: {formData.weight} kg</p>
+      </div>
+    </div>
+  </section>
+)}
 
               {/* 2. PICKUP ADDRESS */}
               <section className="sn-booking-section">
@@ -1029,6 +1137,51 @@ const [bookingTab, setBookingTab] = useState('single');
                     required={false}
                   />
                 </div>
+                <div className="sn-wizard-field sn-wizard-full">
+  <label htmlFor="savedPickupLocation">
+    Select Saved Pickup Location
+  </label>
+
+  <select
+    id="savedPickupLocation"
+    value={selectedPickupId}
+    onChange={(e) => {
+      const location = pickupLocations.find(
+        item => String(item.id) === e.target.value
+      );
+
+      if (location) {
+        applyPickupLocation(location);
+      }
+    }}
+    disabled={pickupLoading || pickupLocations.length === 0}
+  >
+    <option value="">
+      {pickupLoading
+        ? 'Loading pickup addresses...'
+        : pickupLocations.length === 0
+          ? 'No saved pickup addresses'
+          : 'Select a pickup address'}
+    </option>
+
+    {pickupLocations.map(location => (
+      <option key={location.id} value={String(location.id)}>
+        {location.locationName}
+        {location.isDefault ? ' (Default)' : ''}
+        {' - '}
+        {location.pincode}
+      </option>
+    ))}
+  </select>
+
+  {pickupError && (
+    <p className="sn-field-error">{pickupError}</p>
+  )}
+
+  <small>
+    Your default pickup address is automatically selected from Settings.
+  </small>
+</div>
               </section>
 
               {/* 3. DELIVERY DETAILS */}

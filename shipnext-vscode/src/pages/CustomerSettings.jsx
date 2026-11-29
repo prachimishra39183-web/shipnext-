@@ -148,13 +148,12 @@ const [pickupForm, setPickupForm] = useState(emptyPickupForm);
     setInvoiceLoading(false);
   }
 };
-
 const handleInvoiceChange = (e) => {
   const { name, value, type, checked } = e.target;
 
-  setInvoiceSettings((prev) => ({
+  setInvoiceSettings(prev => ({
     ...prev,
-    [name]: type === 'checkbox' ? checked : value,
+    [name]: type === 'checkbox' ? checked : value
   }));
 };
 const getLabelSettings = async () => {
@@ -1064,17 +1063,21 @@ const deletePickup = async (id) => {
 
           <div className={`invoice-live-preview invoice-${invoiceSettings.templateStyle.toLowerCase()}`}>
             <div className="invoice-preview-header">
-              {invoiceSettings.showLogo && form.companyLogoUrl && (
-                <img src={form.companyLogoUrl} alt="Company logo" />
-              )}
-              <h2>{invoiceSettings.invoiceTitle || 'TAX INVOICE'}</h2>
-             <img
-  src="/logo.jpeg"
-  alt="ShipNext"
-  className="settings-brand-logo"
-/> 
-            </div>
+  <div className="invoice-preview-brand">
+    {invoiceSettings.showLogo && (
+      <img
+        src={form.companyLogoUrl || '/logo.jpeg'}
+        alt="Company Logo"
+        className="invoice-preview-logo"
+      />
+    )}
+  </div>
 
+  <div className="invoice-preview-brand-text">
+    <h2>{invoiceSettings.invoiceTitle || 'TAX INVOICE'}</h2>
+    <span>SHIPNEXT INVOICE</span>
+  </div>
+</div>
             <hr />
 
             <h4>{form.companyName || 'Your Company Name'}</h4>
@@ -1207,19 +1210,30 @@ const deletePickup = async (id) => {
           </div>
 
           <div className={`label-live-preview label-${labelSettings.orientation.toLowerCase()}`}>
-            <div className="label-preview-brand">
-              {labelSettings.showLogo && form.companyLogoUrl && (
-                <img src={form.companyLogoUrl} alt="Company logo" />
-              )}
-              {labelSettings.showCompanyName && (
-                <strong>{form.companyName || 'YOUR COMPANY'}</strong>
-              )}
-            </div>
+            
 
-            <div className="label-preview-heading">
-              <strong>SHIPMENT LABEL</strong>
-              {labelSettings.showPaymentMode && <span>PREPAID</span>}
-            </div>
+            <div className="label-preview-top">
+  <div className="label-preview-brand">
+    {labelSettings.showLogo && (
+      <img
+        src={form.companyLogoUrl || '/logo.jpeg'}
+        alt="Company logo"
+        className="label-preview-logo"
+      />
+    )}
+
+    {labelSettings.showCompanyName && (
+      <strong>{form.companyName || 'YOUR COMPANY'}</strong>
+    )}
+  </div>
+
+  <div className="label-preview-heading">
+    <strong>SHIPMENT LABEL</strong>
+    {labelSettings.showPaymentMode && (
+      <span>PREPAID</span>
+    )}
+  </div>
+</div>
 
             <div className="label-preview-address">
               <small>SHIP FROM</small>

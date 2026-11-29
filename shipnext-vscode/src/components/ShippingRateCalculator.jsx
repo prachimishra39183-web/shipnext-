@@ -1,5 +1,7 @@
 
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight } from 'lucide-react';
 import API_URL from '../config/api';
 
 const modeNames = {
@@ -423,53 +425,6 @@ const calculateRate = async (e) => {
             PIN serviceability checked successfully
           </div>
 
-          {/* COURIER AVAILABILITY */}
-          <div className="sn-calc-couriers">
-            <h3>Courier Availability</h3>
-
-            <div className="sn-calc-courier-grid">
-              {courierResults.map((item) => (
-                <div
-                  className="sn-calc-courier-item"
-                  key={item.courier}
-                >
-                  <strong>{getCourierName(item.courier)}</strong>
-                  <span
-                    className={
-                      item.serviceable ? 'available' : 'unavailable'
-                    }
-                  >
-                    {item.serviceable
-                      ? '✓ Available'
-                      : '✕ Unavailable'}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* AVAILABLE MODES */}
-          <div className="sn-calc-modes">
-            <h3>Available Shipping Modes</h3>
-
-            {availableModes.length > 0 ? (
-              <div className="sn-booking-mode-grid">
-                {availableModes.map((mode) => (
-                  <div
-                    className="sn-booking-mode-card"
-                    key={mode}
-                  >
-                    <span>{modeNames[mode] || mode}</span>
-                    {assignedMode === mode && (
-                      <small>Recommended</small>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p>No shipping modes are available for these PIN codes.</p>
-            )}
-          </div>
         </>
       )}
 
@@ -611,7 +566,25 @@ const calculateRate = async (e) => {
             <strong>{formatMoney(rate.total)}</strong>
             <span>Estimated charge</span>
           </div>
-
+          <div className="sn-rate-option-action">
+ <Link
+  to="/book-shipment"
+  state={{
+    fromRateCalculator: true,
+    pickupPincode,
+    deliveryPincode,
+    weight: shipmentWeight,
+    shipmentValue,
+    selectedCourier: rate.courier,
+    selectedMode: rate.mode,
+    estimatedRate: rate.total,
+  }}
+  className="sn-rate-book-btn"
+>
+  Book Shipment
+  <ArrowRight size={16} />
+</Link>
+</div>
         </div>
       ))}
 

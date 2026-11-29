@@ -47,15 +47,13 @@
   width: 100%;
   min-height: 76px;
   padding: 12px 5%;
-  background: var(--sn-white);
-  border-bottom: 1px solid var(--sn-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
   position: sticky;
   top: 0;
   z-index: 100;
-  box-shadow: 0 2px 12px rgba(16, 42, 86, 0.035);
+  
 }
 
 .sn-wizard-header img {
@@ -1106,5 +1104,172 @@
     flex: 1;
     min-width: 0;
     padding: 12px 8px;
+  }
+}
+
+/* ==========================================
+   SHIPNEXT - CLEAN FULL-WIDTH BOOKING PAGE
+   Remove individual section card appearance
+========================================== */
+
+/* Expand booking workspace */
+
+.sn-wizard-container {
+  width: 100% !important;
+  max-width: 1500px !important;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 35px;
+  padding-right: 35px;
+}
+
+.sn-wizard-layout {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+.sn-wizard-panel {
+  width: 100% !important;
+  max-width: 100% !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+
+/* Main form content */
+
+.sn-wizard-content {
+  width: 100% !important;
+  max-width: 100% !important;
+  padding: 0 !important;
+}
+
+/* Flatten all seven booking sections */
+
+.sn-booking-section {
+  width: 100% !important;
+  max-width: 100% !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 28px 5px !important;
+  margin: 0 !important;
+  border-bottom: 1px solid #dce5f5 !important;
+}
+
+/* Section headings */
+
+.sn-booking-section-title {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  margin-bottom: 25px;
+}
+
+.sn-booking-section-title > span {
+  width: 43px;
+  height: 43px;
+  min-width: 43px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #e7efff, #eee9ff);
+  color: #4c5ed5;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.sn-booking-section-title h2 {
+  color: #263b70;
+  font-size: 19px;
+  font-weight: 750;
+  margin: 0 0 5px;
+}
+
+.sn-booking-section-title p {
+  color: #77829d;
+  font-size: 13px;
+  margin: 0;
+}
+
+/* Full-width field layout */
+
+.sn-wizard-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 25px;
+}
+
+.sn-wizard-full {
+  grid-column: 1 / -1;
+}
+
+/* Inputs */
+
+.sn-wizard-field input,
+.sn-wizard-field select,
+.sn-wizard-field textarea {
+  width: 100%;
+  border: 1px solid #dce3f1;
+  border-radius: 9px;
+  background: #ffffff;
+  padding: 12px 14px;
+  color: #263653;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.sn-wizard-field input:focus,
+.sn-wizard-field select:focus,
+.sn-wizard-field textarea:focus {
+  border-color: #6478e8;
+  box-shadow: 0 0 0 3px rgba(100, 120, 232, 0.10);
+}
+
+/* Booking action area */
+
+.sn-wizard-actions {
+  width: 100%;
+  display: flex;
+  justify-content: flex-end;
+  padding: 28px 5px 40px;
+  border-top: 1px solid #dce5f5;
+}
+
+.sn-wizard-next {
+  min-width: 230px;
+  border-radius: 10px;
+  background: linear-gradient(110deg, #3267ed, #7152d6);
+  box-shadow: 0 6px 16px rgba(70, 89, 210, 0.18);
+}
+
+/* Responsive */
+
+@media (max-width: 700px) {
+  .sn-wizard-container {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .sn-wizard-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .sn-booking-section {
+    padding: 23px 0 !important;
+  }
+
+  .sn-wizard-actions {
+    justify-content: stretch;
+  }
+
+  .sn-wizard-next {
+    width: 100%;
   }
 }
