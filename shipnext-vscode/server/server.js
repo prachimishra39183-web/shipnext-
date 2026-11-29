@@ -32,6 +32,7 @@ const adminCustomerAnalyticsRoutes = require('./routes/adminCustomerAnalytics');
 const adminDeliveryHistoryRoutes = require('./routes/adminDeliveryHistory');
 const skykingRoutes = require('./routes/skyking');
 const rtoRoutes = require('./routes/rto');
+const rateMasterRoutes = require('./routes/rateMaster');
 // Middleware
 app.use(cors());
 app.use(express.json({
@@ -68,6 +69,7 @@ app.use('/api/admin/customer-analytics', adminCustomerAnalyticsRoutes);
 app.use('/api/admin/delivery-history', adminDeliveryHistoryRoutes);
 app.use('/api/skyking', skykingRoutes);
 app.use('/api/rto', rtoRoutes);
+app.use('/api/admin/rate-master', rateMasterRoutes);
 // Health check
 app.get('/api/health', (req, res) => {
   res.json({

@@ -14,9 +14,11 @@ const {
 const {
   getShippingZone,
 } = require('../utils/shippingZone');
+
 const {
   checkServiceability: checkShadowfaxServiceability,
 } = require('../integrations/shadowfax');
+
 const router = express.Router();
 
 const VALID_MODES = [
@@ -32,24 +34,47 @@ const COURIERS = [
   'BLUEDART',
 ];
 
+const ALLOWED_COURIERS = [
+  ...COURIERS,
+  'SHADOWFAX',
+];
+
 function validPincode(pin) {
   return /^\d{6}$/.test(String(pin || '').trim());
 }
+
+// Normalize courier names between blockage records and serviceability data.
+function getBlockageCourierKey(courier) {
+  return courier === 'BLUEDART' ? 'BLUE_DART' : courier;
+}
+
+// Fetch all blockage records for the requested PIN codes.
 async function getBlockedPincodes(pincodes) {
-  const blocked = await prisma.blockedPincode.findMany({
+  return prisma.blockedPincode.findMany({
     where: {
       pincode: { in: pincodes },
     },
     select: {
       pincode: true,
+      courierPartner: true,
       reason: true,
     },
   });
+}
 
-  return new Map(
-    blocked.map((item) => [item.pincode, item])
+// Return only blockage records applicable to the selected courier.
+function getCourierBlockages(blockedRecords, pincodes, courier) {
+  const courierKey = getBlockageCourierKey(courier);
+
+  return blockedRecords.filter((item) =>
+    pincodes.includes(item.pincode) &&
+    (
+      item.courierPartner === 'ALL' ||
+      item.courierPartner === courierKey
+    )
   );
 }
+
 async function getPincodeLocations(pincodes) {
   const records = await prisma.courierPincodeServiceability.findMany({
     where: {
@@ -79,6 +104,7 @@ async function getPincodeLocations(pincodes) {
     deliveryLocation: locationMap.get(pincodes[1]) || null,
   };
 }
+
 function getSkykingStatus(record) {
   return record?.serviceabilityStatus || 'Serviceable';
 }
@@ -94,14 +120,35 @@ function isCourierPinUsable(record, courier) {
 }
 
 function isPartiallyServiceable(record, courier) {
-  return courier === 'SKYKING' &&
-    getSkykingStatus(record) === 'Partially Serviceable';
+  return (
+    courier === 'SKYKING' &&
+    getSkykingStatus(record) === 'Partially Serviceable'
+  );
 }
-// PUBLIC: Check PIN-code availability for all courier partners
+
+function hasShadowfaxTier(response, pin, tier) {
+  if (!Array.isArray(response)) return false;
+
+  const result = response.find(
+    (item) => String(item.code) === String(pin)
+  );
+
+  return result?.services?.includes(tier) || false;
+}
+
+// =====================================================
+// PUBLIC: Check PIN-code availability for all couriers
+// =====================================================
+
 router.post('/couriers/check', async (req, res) => {
   try {
-    const pickupPincode = String(req.body.pickupPincode || '').trim();
-    const deliveryPincode = String(req.body.deliveryPincode || '').trim();
+    const pickupPincode = String(
+      req.body.pickupPincode || ''
+    ).trim();
+
+    const deliveryPincode = String(
+      req.body.deliveryPincode || ''
+    ).trim();
 
     if (
       !validPincode(pickupPincode) ||
@@ -112,29 +159,19 @@ router.post('/couriers/check', async (req, res) => {
         message: 'Enter valid six-digit pickup and delivery PIN codes.',
       });
     }
-   const { pickupLocation, deliveryLocation } =
-  await getPincodeLocations([pickupPincode, deliveryPincode]);
 
-const blockedPincodes = await getBlockedPincodes([
-  pickupPincode,
-  deliveryPincode,
-]);
-if (blockedPincodes.size > 0) {
-  return res.json({
-    success: true,
-    blocked: true,
-    serviceable: false,
-    pickupPincode,
-    deliveryPincode,
-    pickupLocation,
-deliveryLocation,
-    blockedPincodes: Array.from(blockedPincodes.values()),
-    courierResults: [],
-    message: 'Service is unavailable for one or more entered PIN codes.',
-  });
-}
+    const { pickupLocation, deliveryLocation } =
+      await getPincodeLocations([
+        pickupPincode,
+        deliveryPincode,
+      ]);
+
+    const blockedRecords = await getBlockedPincodes([
+      pickupPincode,
+      deliveryPincode,
+    ]);
+
     const records = await prisma.courierPincodeServiceability.findMany({
-      
       where: {
         courier: { in: COURIERS },
         pincode: { in: [pickupPincode, deliveryPincode] },
@@ -147,158 +184,244 @@ deliveryLocation,
         record,
       ])
     );
-    
-const courierResults = COURIERS.map((courier) => {
-  const pickup = recordMap.get(`${courier}:${pickupPincode}`);
-  const delivery = recordMap.get(`${courier}:${deliveryPincode}`);
 
-  const pickupUsable = isCourierPinUsable(pickup, courier);
-  const deliveryUsable = isCourierPinUsable(delivery, courier);
+    const courierResults = COURIERS.map((courier) => {
+      const pickup = recordMap.get(
+        `${courier}:${pickupPincode}`
+      );
 
-  return {
-    courier,
-    serviceable: pickupUsable && deliveryUsable,
+      const delivery = recordMap.get(
+        `${courier}:${deliveryPincode}`
+      );
 
-    partiallyServiceable:
-      isPartiallyServiceable(pickup, courier) ||
-      isPartiallyServiceable(delivery, courier),
+      const pickupUsable = isCourierPinUsable(
+        pickup,
+        courier
+      );
 
-    pickup: pickup
-      ? {
-          available: pickupUsable,
-          serviceabilityStatus:
-            courier === 'SKYKING' ? getSkykingStatus(pickup) : null,
-          district: pickup.district,
-          stateCode: pickup.stateCode,
-          prepaid: pickup.prepaid,
-          reversePickup: pickup.reversePickup,
-          repl: pickup.repl,
-          cod: pickup.cod,
-          cash: pickup.cash,
-        }
-      : { available: false },
+      const deliveryUsable = isCourierPinUsable(
+        delivery,
+        courier
+      );
 
-    delivery: delivery
-      ? {
-          available: deliveryUsable,
-          serviceabilityStatus:
-            courier === 'SKYKING' ? getSkykingStatus(delivery) : null,
-          district: delivery.district,
-          stateCode: delivery.stateCode,
-          prepaid: delivery.prepaid,
-          reversePickup: delivery.reversePickup,
-          repl: delivery.repl,
-          cod: delivery.cod,
-          cash: delivery.cash,
-        }
-      : { available: false },
-  };
-});
+      const courierBlocked = getCourierBlockages(
+        blockedRecords,
+        [pickupPincode, deliveryPincode],
+        courier
+      );
 
-// Add live Shadowfax result
-try {
-  const [pickupResponse, returnResponse, deliveryResponse] =
-    await Promise.all([
-      checkShadowfaxServiceability(pickupPincode, 'seller_pickup'),
-      checkShadowfaxServiceability(pickupPincode, 'seller_delivery'),
-      checkShadowfaxServiceability(deliveryPincode, 'customer_delivery'),
-    ]);
+      return {
+        courier,
 
-  const hasTier = (response, pin, tier) => {
-    if (!Array.isArray(response)) return false;
+        serviceable:
+          courierBlocked.length === 0 &&
+          pickupUsable &&
+          deliveryUsable,
 
-    const result = response.find(
-      item => String(item.code) === String(pin)
-    );
+        blocked: courierBlocked.length > 0,
+        blockedPincodes: courierBlocked,
 
-    return result?.services?.includes(tier) || false;
-  };
+        partiallyServiceable:
+          isPartiallyServiceable(pickup, courier) ||
+          isPartiallyServiceable(delivery, courier),
 
-  const regularPickup = hasTier(
-    pickupResponse, pickupPincode, 'Marketplace'
-  );
-  const regularReturn = hasTier(
-    returnResponse, pickupPincode, 'RTS'
-  );
-  const regularDelivery = hasTier(
-    deliveryResponse, deliveryPincode, 'Regular'
-  );
+        pickup: pickup
+          ? {
+              available: pickupUsable,
+              serviceabilityStatus:
+                courier === 'SKYKING'
+                  ? getSkykingStatus(pickup)
+                  : null,
+              district: pickup.district,
+              stateCode: pickup.stateCode,
+              prepaid: pickup.prepaid,
+              reversePickup: pickup.reversePickup,
+              repl: pickup.repl,
+              cod: pickup.cod,
+              cash: pickup.cash,
+            }
+          : { available: false },
 
-  const surfacePickup = hasTier(
-    pickupResponse, pickupPincode, 'Surface_Mkt'
-  );
-  const surfaceReturn = hasTier(
-    returnResponse, pickupPincode, 'Surface_RTS'
-  );
-  const surfaceDelivery = hasTier(
-    deliveryResponse, deliveryPincode, 'Surface'
-  );
+        delivery: delivery
+          ? {
+              available: deliveryUsable,
+              serviceabilityStatus:
+                courier === 'SKYKING'
+                  ? getSkykingStatus(delivery)
+                  : null,
+              district: delivery.district,
+              stateCode: delivery.stateCode,
+              prepaid: delivery.prepaid,
+              reversePickup: delivery.reversePickup,
+              repl: delivery.repl,
+              cod: delivery.cod,
+              cash: delivery.cash,
+            }
+          : { available: false },
+      };
+    });
 
-  const availableModes = [];
+    // Shadowfax live serviceability
+    try {
+      const [
+        pickupResponse,
+        returnResponse,
+        deliveryResponse,
+      ] = await Promise.all([
+        checkShadowfaxServiceability(
+          pickupPincode,
+          'seller_pickup'
+        ),
+        checkShadowfaxServiceability(
+          pickupPincode,
+          'seller_delivery'
+        ),
+        checkShadowfaxServiceability(
+          deliveryPincode,
+          'customer_delivery'
+        ),
+      ]);
 
-  if (regularPickup && regularReturn && regularDelivery) {
-    availableModes.push('REGULAR');
-  }
+      const regularPickup = hasShadowfaxTier(
+        pickupResponse,
+        pickupPincode,
+        'Marketplace'
+      );
 
-  if (surfacePickup && surfaceReturn && surfaceDelivery) {
-    availableModes.push('SURFACE');
-  }
+      const regularReturn = hasShadowfaxTier(
+        returnResponse,
+        pickupPincode,
+        'RTS'
+      );
 
-  const pickupAvailable = regularPickup || surfacePickup;
-  const returnAvailable = regularReturn || surfaceReturn;
-  const deliveryAvailable = regularDelivery || surfaceDelivery;
+      const regularDelivery = hasShadowfaxTier(
+        deliveryResponse,
+        deliveryPincode,
+        'Regular'
+      );
 
-  courierResults.push({
-    courier: 'SHADOWFAX',
-    serviceable: availableModes.length > 0,
-    partiallyServiceable:
-      pickupAvailable || returnAvailable || deliveryAvailable,
+      const surfacePickup = hasShadowfaxTier(
+        pickupResponse,
+        pickupPincode,
+        'Surface_Mkt'
+      );
 
-    pickup: {
-      available: pickupAvailable,
-      regular: regularPickup,
-      surface: surfacePickup,
-    },
+      const surfaceReturn = hasShadowfaxTier(
+        returnResponse,
+        pickupPincode,
+        'Surface_RTS'
+      );
 
-    sellerReturn: {
-      available: returnAvailable,
-      regular: regularReturn,
-      surface: surfaceReturn,
-    },
+      const surfaceDelivery = hasShadowfaxTier(
+        deliveryResponse,
+        deliveryPincode,
+        'Surface'
+      );
 
-    delivery: {
-      available: deliveryAvailable,
-      regular: regularDelivery,
-      surface: surfaceDelivery,
-    },
+      const availableModes = [];
 
-    availableModes,
-    checkStatus: 'COMPLETED',
-  });
+      if (
+        regularPickup &&
+        regularReturn &&
+        regularDelivery
+      ) {
+        availableModes.push('REGULAR');
+      }
 
-} catch (error) {
-  console.error('Shadowfax serviceability error:', error.message);
+      if (
+        surfacePickup &&
+        surfaceReturn &&
+        surfaceDelivery
+      ) {
+        availableModes.push('SURFACE');
+      }
 
-  courierResults.push({
-    courier: 'SHADOWFAX',
-    serviceable: false,
-    partiallyServiceable: false,
-    pickup: { available: false },
-    sellerReturn: { available: false },
-    delivery: { available: false },
-    availableModes: [],
-    checkStatus: 'UNAVAILABLE',
-  });
-}
-return res.json({
-  success: true,
-  pickupPincode,
-  deliveryPincode,
-  courierResults,
-  pickupLocation,
-deliveryLocation,
-  message: 'Courier PIN-code check completed.',
-});
+      const shadowfaxBlocked = getCourierBlockages(
+        blockedRecords,
+        [pickupPincode, deliveryPincode],
+        'SHADOWFAX'
+      );
+
+      const pickupAvailable =
+        regularPickup || surfacePickup;
+
+      const returnAvailable =
+        regularReturn || surfaceReturn;
+
+      const deliveryAvailable =
+        regularDelivery || surfaceDelivery;
+
+      courierResults.push({
+        courier: 'SHADOWFAX',
+
+        serviceable:
+          availableModes.length > 0 &&
+          shadowfaxBlocked.length === 0,
+
+        blocked: shadowfaxBlocked.length > 0,
+        blockedPincodes: shadowfaxBlocked,
+
+        partiallyServiceable:
+          pickupAvailable ||
+          returnAvailable ||
+          deliveryAvailable,
+
+        pickup: {
+          available: pickupAvailable,
+          regular: regularPickup,
+          surface: surfacePickup,
+        },
+
+        sellerReturn: {
+          available: returnAvailable,
+          regular: regularReturn,
+          surface: surfaceReturn,
+        },
+
+        delivery: {
+          available: deliveryAvailable,
+          regular: regularDelivery,
+          surface: surfaceDelivery,
+        },
+
+        availableModes,
+        checkStatus: 'COMPLETED',
+      });
+    } catch (error) {
+      console.error(
+        'Shadowfax serviceability error:',
+        error.message
+      );
+
+      const shadowfaxBlocked = getCourierBlockages(
+        blockedRecords,
+        [pickupPincode, deliveryPincode],
+        'SHADOWFAX'
+      );
+
+      courierResults.push({
+        courier: 'SHADOWFAX',
+        serviceable: false,
+        blocked: shadowfaxBlocked.length > 0,
+        blockedPincodes: shadowfaxBlocked,
+        partiallyServiceable: false,
+        pickup: { available: false },
+        sellerReturn: { available: false },
+        delivery: { available: false },
+        availableModes: [],
+        checkStatus: 'UNAVAILABLE',
+      });
+    }
+
+    return res.json({
+      success: true,
+      pickupPincode,
+      deliveryPincode,
+      courierResults,
+      pickupLocation,
+      deliveryLocation,
+      message: 'Courier PIN-code check completed.',
+    });
   } catch (error) {
     console.error('Courier PIN-code check error:', error);
 
@@ -309,11 +432,19 @@ deliveryLocation,
   }
 });
 
-// PUBLIC: Check serviceability and available modes for all couriers
+// =====================================================
+// PUBLIC: Check serviceability and available modes
+// =====================================================
+
 router.post('/check', async (req, res) => {
   try {
-    const pickupPincode = String(req.body.pickupPincode || '').trim();
-    const deliveryPincode = String(req.body.deliveryPincode || '').trim();
+    const pickupPincode = String(
+      req.body.pickupPincode || ''
+    ).trim();
+
+    const deliveryPincode = String(
+      req.body.deliveryPincode || ''
+    ).trim();
 
     if (
       !validPincode(pickupPincode) ||
@@ -324,27 +455,17 @@ router.post('/check', async (req, res) => {
         message: 'Enter valid six-digit pickup and delivery PIN codes.',
       });
     }
-     const { pickupLocation, deliveryLocation } =
-  await getPincodeLocations([pickupPincode, deliveryPincode]);
-    const blockedPincodes = await getBlockedPincodes([
+
+    const { pickupLocation, deliveryLocation } =
+      await getPincodeLocations([
+        pickupPincode,
+        deliveryPincode,
+      ]);
+
+    const blockedRecords = await getBlockedPincodes([
       pickupPincode,
       deliveryPincode,
     ]);
-
-    if (blockedPincodes.size > 0) {
-      return res.json({
-        success: true,
-        blocked: true,
-        serviceable: false,
-        pickupPincode,
-        deliveryPincode,
-        pickupLocation,
-deliveryLocation,
-        blockedPincodes: Array.from(blockedPincodes.values()),
-        courierResults: [],
-        message: 'Service is unavailable for one or more entered PIN codes.',
-      });
-    }
 
     const records = await prisma.courierPincodeServiceability.findMany({
       where: {
@@ -355,44 +476,74 @@ deliveryLocation,
 
     const courierResults = COURIERS.map((courier) => {
       const pickup = records.find(
-        item => item.courier === courier && item.pincode === pickupPincode
+        (item) =>
+          item.courier === courier &&
+          item.pincode === pickupPincode
       );
 
       const delivery = records.find(
-        item => item.courier === courier && item.pincode === deliveryPincode
+        (item) =>
+          item.courier === courier &&
+          item.pincode === deliveryPincode
       );
 
-      const pickupAvailable = isCourierPinUsable(pickup, courier);
-      const deliveryAvailable = isCourierPinUsable(delivery, courier);
+      const pickupAvailable = isCourierPinUsable(
+        pickup,
+        courier
+      );
 
-     const surfaceServiceable = pickupAvailable && deliveryAvailable;
+      const deliveryAvailable = isCourierPinUsable(
+        delivery,
+        courier
+      );
 
-// Air shipments are Skyking-only.
-// Skyking must have First Mile pickup and Last Mile delivery.
-const airServiceable =
-  courier === 'SKYKING' &&
-  surfaceServiceable &&
-  pickup?.firstMile === true &&
-  delivery?.lastMile === true;
+      const courierBlocked = getCourierBlockages(
+        blockedRecords,
+        [pickupPincode, deliveryPincode],
+        courier
+      );
 
-const availableModes = [];
+      const surfaceServiceable =
+        pickupAvailable && deliveryAvailable;
 
-if (airServiceable) {
-  availableModes.push('EXPRESS_AIR', 'NORMAL_AIR');
-}
+      // Air shipments are Skyking-only.
+      // Skyking requires First Mile pickup and Last Mile delivery.
+      const airServiceable =
+        courier === 'SKYKING' &&
+        surfaceServiceable &&
+        pickup?.firstMile === true &&
+        delivery?.lastMile === true;
 
-if (surfaceServiceable) {
-  availableModes.push('EXPRESS_SURFACE', 'NORMAL_SURFACE');
-}
+      const availableModes = [];
+
+      if (courierBlocked.length === 0) {
+        if (airServiceable) {
+          availableModes.push(
+            'EXPRESS_AIR',
+            'NORMAL_AIR'
+          );
+        }
+
+        if (surfaceServiceable) {
+          availableModes.push(
+            'EXPRESS_SURFACE',
+            'NORMAL_SURFACE'
+          );
+        }
+      }
 
       return {
         courier,
         serviceable: availableModes.length > 0,
+        blocked: courierBlocked.length > 0,
+        blockedPincodes: courierBlocked,
         availableModes,
+
         pickup: {
           available: pickupAvailable,
           firstMile: pickup?.firstMile ?? null,
         },
+
         delivery: {
           available: deliveryAvailable,
           lastMile: delivery?.lastMile ?? null,
@@ -400,69 +551,114 @@ if (surfaceServiceable) {
       };
     });
 
-    // Check Shadowfax live serviceability
+    // Shadowfax live serviceability
     try {
-      const [pickupResponse, returnResponse, deliveryResponse] =
-        await Promise.all([
-          checkShadowfaxServiceability(pickupPincode, 'seller_pickup'),
-          checkShadowfaxServiceability(pickupPincode, 'seller_delivery'),
-          checkShadowfaxServiceability(deliveryPincode, 'customer_delivery'),
-        ]);
-
-      const hasTier = (response, pin, tier) => {
-        if (!Array.isArray(response)) return false;
-
-        const result = response.find(
-          item => String(item.code) === String(pin)
-        );
-
-        return result?.services?.includes(tier) || false;
-      };
+      const [
+        pickupResponse,
+        returnResponse,
+        deliveryResponse,
+      ] = await Promise.all([
+        checkShadowfaxServiceability(
+          pickupPincode,
+          'seller_pickup'
+        ),
+        checkShadowfaxServiceability(
+          pickupPincode,
+          'seller_delivery'
+        ),
+        checkShadowfaxServiceability(
+          deliveryPincode,
+          'customer_delivery'
+        ),
+      ]);
 
       const regularAvailable =
-        hasTier(pickupResponse, pickupPincode, 'Marketplace') &&
-        hasTier(returnResponse, pickupPincode, 'RTS') &&
-        hasTier(deliveryResponse, deliveryPincode, 'Regular');
+        hasShadowfaxTier(
+          pickupResponse,
+          pickupPincode,
+          'Marketplace'
+        ) &&
+        hasShadowfaxTier(
+          returnResponse,
+          pickupPincode,
+          'RTS'
+        ) &&
+        hasShadowfaxTier(
+          deliveryResponse,
+          deliveryPincode,
+          'Regular'
+        );
 
       const surfaceAvailable =
-        hasTier(pickupResponse, pickupPincode, 'Surface_Mkt') &&
-        hasTier(returnResponse, pickupPincode, 'Surface_RTS') &&
-        hasTier(deliveryResponse, deliveryPincode, 'Surface');
+        hasShadowfaxTier(
+          pickupResponse,
+          pickupPincode,
+          'Surface_Mkt'
+        ) &&
+        hasShadowfaxTier(
+          returnResponse,
+          pickupPincode,
+          'Surface_RTS'
+        ) &&
+        hasShadowfaxTier(
+          deliveryResponse,
+          deliveryPincode,
+          'Surface'
+        );
 
-      // Shadowfax API exposes Regular and Surface tiers.
-      // Do not label these as Air modes without carrier confirmation.
+      const shadowfaxBlocked = getCourierBlockages(
+        blockedRecords,
+        [pickupPincode, deliveryPincode],
+        'SHADOWFAX'
+      );
+
       const shadowfaxModes = [];
 
-      if (regularAvailable) {
-        shadowfaxModes.push('NORMAL_SURFACE');
+      if (shadowfaxBlocked.length === 0) {
+        if (regularAvailable) {
+          shadowfaxModes.push('NORMAL_SURFACE');
+        }
+
+        if (surfaceAvailable) {
+          shadowfaxModes.push('EXPRESS_SURFACE');
+        }
       }
 
-      if (surfaceAvailable) {
-        shadowfaxModes.push('EXPRESS_SURFACE');
-      }
-         console.log('SHADOWFAX MODE DEBUG:', {
-  regularAvailable,
-  surfaceAvailable,
-  shadowfaxModes,
-});
       courierResults.push({
         courier: 'SHADOWFAX',
         serviceable: shadowfaxModes.length > 0,
+        blocked: shadowfaxBlocked.length > 0,
+        blockedPincodes: shadowfaxBlocked,
         availableModes: shadowfaxModes,
+
         pickup: {
           available: regularAvailable || surfaceAvailable,
         },
+
         delivery: {
           available: regularAvailable || surfaceAvailable,
         },
+
         checkStatus: 'COMPLETED',
       });
+
     } catch (error) {
-      console.error('Shadowfax serviceability error:', error.message);
+      console.error(
+        'Shadowfax serviceability error:',
+        error.message
+      );
+
+      const shadowfaxBlocked = getCourierBlockages(
+        blockedRecords,
+        [pickupPincode, deliveryPincode],
+        'SHADOWFAX'
+      );
 
       courierResults.push({
         courier: 'SHADOWFAX',
         serviceable: false,
+        blocked: shadowfaxBlocked.length > 0,
+        blockedPincodes: shadowfaxBlocked,
         availableModes: [],
         pickup: { available: false },
         delivery: { available: false },
@@ -471,11 +667,15 @@ if (surfaceServiceable) {
     }
 
     const serviceableCouriers = courierResults.filter(
-      item => item.serviceable
+      (item) => item.serviceable
     );
 
     const availableModes = [
-      ...new Set(courierResults.flatMap(item => item.availableModes)),
+      ...new Set(
+        courierResults.flatMap(
+          (item) => item.availableModes || []
+        )
+      ),
     ];
 
     return res.json({
@@ -486,9 +686,10 @@ if (surfaceServiceable) {
       availableModes,
       courierResults,
       pickupLocation,
-deliveryLocation,
+      deliveryLocation,
       message: 'Courier serviceability check completed.',
     });
+
   } catch (error) {
     console.error('Serviceability check error:', error);
 
@@ -499,17 +700,30 @@ deliveryLocation,
   }
 });
 
-// PUBLIC: Calculate shipping charge for the selected courier
+// =====================================================
+// PUBLIC: Calculate shipping charge for selected courier
+// =====================================================
+
 router.post('/quote', async (req, res) => {
   try {
-    const pickupPincode = String(req.body.pickupPincode || '').trim();
-    const deliveryPincode = String(req.body.deliveryPincode || '').trim();
+    const pickupPincode = String(
+      req.body.pickupPincode || ''
+    ).trim();
+
+    const deliveryPincode = String(
+      req.body.deliveryPincode || ''
+    ).trim();
+
     const { weight, mode } = req.body;
-    const courier = String(req.body.courier || '').toUpperCase();
 
-    const allowedCouriers = [...COURIERS, 'SHADOWFAX'];
+    const courier = String(
+      req.body.courier || ''
+    ).toUpperCase();
 
-    if (!validPincode(pickupPincode) || !validPincode(deliveryPincode)) {
+    if (
+      !validPincode(pickupPincode) ||
+      !validPincode(deliveryPincode)
+    ) {
       return res.status(400).json({
         success: false,
         message: 'Enter valid six-digit PIN codes.',
@@ -523,30 +737,41 @@ router.post('/quote', async (req, res) => {
       });
     }
 
-    if (!allowedCouriers.includes(courier)) {
+    if (!ALLOWED_COURIERS.includes(courier)) {
       return res.status(400).json({
         success: false,
         message: 'Select a valid courier partner.',
       });
     }
 
-    if (!Number.isFinite(Number(weight)) || Number(weight) < 0.5) {
+    if (
+      !Number.isFinite(Number(weight)) ||
+      Number(weight) < 0.5
+    ) {
       return res.status(400).json({
         success: false,
         message: 'Minimum shipment weight is 500 grams.',
       });
     }
 
-    const blockedPincodes = await getBlockedPincodes([
+    // Check global and courier-specific blockage.
+    const blockedRecords = await getBlockedPincodes([
       pickupPincode,
       deliveryPincode,
     ]);
 
-    if (blockedPincodes.size > 0) {
+    const courierBlocked = getCourierBlockages(
+      blockedRecords,
+      [pickupPincode, deliveryPincode],
+      courier
+    );
+
+    if (courierBlocked.length > 0) {
       return res.status(400).json({
         success: false,
-        message: 'Service is blocked for one or both PIN codes.',
-        blockedPincodes: Array.from(blockedPincodes.values()),
+        blocked: true,
+        message: `Service is blocked for ${courier} on one or both PIN codes.`,
+        blockedPincodes: courierBlocked,
       });
     }
 
@@ -559,68 +784,82 @@ router.post('/quote', async (req, res) => {
       });
     }
 
-    const locationRecords = await prisma.courierPincodeServiceability.findMany({
-      where: {
-        courier: { in: COURIERS },
-        pincode: { in: [pickupPincode, deliveryPincode] },
-      },
-    });
+    const locationRecords =
+      await prisma.courierPincodeServiceability.findMany({
+        where: {
+          courier: { in: COURIERS },
+          pincode: {
+            in: [pickupPincode, deliveryPincode],
+          },
+        },
+      });
 
     let zonePickup;
     let zoneDelivery;
 
     if (courier === 'SHADOWFAX') {
-      const [pickupResponse, returnResponse, deliveryResponse] =
-        await Promise.all([
-          checkShadowfaxServiceability(pickupPincode, 'seller_pickup'),
-          checkShadowfaxServiceability(pickupPincode, 'seller_delivery'),
-          checkShadowfaxServiceability(deliveryPincode, 'customer_delivery'),
-        ]);
-
-      const hasTier = (response, pin, tier) => {
-        if (!Array.isArray(response)) return false;
-
-        const result = response.find(
-          item => String(item.code) === String(pin)
-        );
-
-        return result?.services?.includes(tier) || false;
-      };
+      const [
+        pickupResponse,
+        returnResponse,
+        deliveryResponse,
+      ] = await Promise.all([
+        checkShadowfaxServiceability(
+          pickupPincode,
+          'seller_pickup'
+        ),
+        checkShadowfaxServiceability(
+          pickupPincode,
+          'seller_delivery'
+        ),
+        checkShadowfaxServiceability(
+          deliveryPincode,
+          'customer_delivery'
+        ),
+      ]);
 
       const isRegular = mode === 'NORMAL_SURFACE';
 
-      const pickupAvailable = hasTier(
+      const pickupAvailable = hasShadowfaxTier(
         pickupResponse,
         pickupPincode,
         isRegular ? 'Marketplace' : 'Surface_Mkt'
       );
 
-      const returnAvailable = hasTier(
+      const returnAvailable = hasShadowfaxTier(
         returnResponse,
         pickupPincode,
         isRegular ? 'RTS' : 'Surface_RTS'
       );
 
-      const deliveryAvailable = hasTier(
+      const deliveryAvailable = hasShadowfaxTier(
         deliveryResponse,
         deliveryPincode,
         isRegular ? 'Regular' : 'Surface'
       );
 
-      if (!pickupAvailable || !returnAvailable || !deliveryAvailable) {
+      if (
+        !pickupAvailable ||
+        !returnAvailable ||
+        !deliveryAvailable
+      ) {
         return res.status(404).json({
           success: false,
           message: `Shadowfax does not support ${mode} for this PIN combination.`,
         });
       }
 
-      // Use the PIN location data to determine the ShipNext zone.
-      const zoneCourier = COURIERS.find(name => {
+      // Use PIN location data to determine ShipNext zone.
+      const zoneCourier = COURIERS.find((name) => {
         const pickup = locationRecords.find(
-          item => item.courier === name && item.pincode === pickupPincode
+          (item) =>
+            item.courier === name &&
+            item.pincode === pickupPincode
         );
+
         const delivery = locationRecords.find(
-          item => item.courier === name && item.pincode === deliveryPincode
+          (item) =>
+            item.courier === name &&
+            item.pincode === deliveryPincode
         );
 
         return pickup && delivery;
@@ -634,19 +873,28 @@ router.post('/quote', async (req, res) => {
       }
 
       zonePickup = locationRecords.find(
-        item => item.courier === zoneCourier && item.pincode === pickupPincode
+        (item) =>
+          item.courier === zoneCourier &&
+          item.pincode === pickupPincode
       );
 
       zoneDelivery = locationRecords.find(
-        item => item.courier === zoneCourier && item.pincode === deliveryPincode
+        (item) =>
+          item.courier === zoneCourier &&
+          item.pincode === deliveryPincode
       );
+
     } else {
       zonePickup = locationRecords.find(
-        item => item.courier === courier && item.pincode === pickupPincode
+        (item) =>
+          item.courier === courier &&
+          item.pincode === pickupPincode
       );
 
       zoneDelivery = locationRecords.find(
-        item => item.courier === courier && item.pincode === deliveryPincode
+        (item) =>
+          item.courier === courier &&
+          item.pincode === deliveryPincode
       );
 
       if (
@@ -674,7 +922,10 @@ router.post('/quote', async (req, res) => {
       }
     }
 
-    const zone = getShippingZone(zonePickup, zoneDelivery);
+    const zone = getShippingZone(
+      zonePickup,
+      zoneDelivery
+    );
 
     const pricingMode = isAirMode ? 'AIR' : 'SURFACE';
 
@@ -692,6 +943,7 @@ router.post('/quote', async (req, res) => {
       pricingBasis: 'SHIPNEXT_TARIFF',
       message: 'Shipping charge calculated successfully.',
     });
+
   } catch (error) {
     console.error('Shipping quote error:', error);
 
@@ -702,7 +954,10 @@ router.post('/quote', async (req, res) => {
   }
 });
 
+// =====================================================
 // ADMIN: Add one shipping mode to a PIN-to-PIN route
+// =====================================================
+
 router.post(
   '/admin/routes',
   authenticateToken,
@@ -760,6 +1015,7 @@ router.post(
         message: 'Shipping mode added to route.',
         route,
       });
+
     } catch (error) {
       if (error.code === 'P2002') {
         return res.status(409).json({
@@ -778,7 +1034,10 @@ router.post(
   }
 );
 
+// =====================================================
 // ADMIN: Update priority or activate/deactivate a mode
+// =====================================================
+
 router.patch(
   '/admin/routes/:id',
   authenticateToken,
@@ -830,6 +1089,7 @@ router.patch(
         message: 'Serviceability route updated.',
         route,
       });
+
     } catch (error) {
       if (error.code === 'P2025') {
         return res.status(404).json({
@@ -848,7 +1108,10 @@ router.patch(
   }
 );
 
-// ADMIN: Delete a configured mode
+// =====================================================
+// ADMIN: Delete a configured shipping mode
+// =====================================================
+
 router.delete(
   '/admin/routes/:id',
   authenticateToken,
@@ -863,6 +1126,7 @@ router.delete(
         success: true,
         message: 'Shipping mode removed from route.',
       });
+
     } catch (error) {
       if (error.code === 'P2025') {
         return res.status(404).json({
@@ -880,8 +1144,5 @@ router.delete(
     }
   }
 );
-// Shadowfax live PIN serviceability check
-
-
 
 module.exports = router;

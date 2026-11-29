@@ -149,28 +149,20 @@ function AdminCustomers() {
   </div>
 
   <div className="sn-customers-title">
-    <div className="sn-customers-title-icon">
-      <Users size={24} />
-    </div>
+    
 
     <div>
-      <span className="sn-eyebrow">
-        SHIPNEXT <span>/</span> MANAGEMENT
-      </span>
-
+      
       <h1>Customer Management</h1>
 
-      <p>
-        Manage customer accounts, monitor activity and securely
-        review KYC verification documents.
-      </p>
+   
     </div>
   </div>
 
   <div className="sn-customers-heading-bottom">
-    <span>ADMINISTRATION</span>
+    <span></span>
     <span className="sn-heading-separator">/</span>
-    <strong>Customers</strong>
+    <strong></strong>
   </div>
 
 </header>

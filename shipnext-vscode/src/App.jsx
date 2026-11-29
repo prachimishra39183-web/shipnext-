@@ -47,6 +47,8 @@ import Settlement from './pages/Settlement';
 import CustomerRefunds from './pages/CustomerRefunds.jsx';
 import NdrManagement from './components/NdrManagement';
 import RtoManagement from './components/RtoManagement';
+import AdminSettings from './pages/AdminSettings.jsx';
+import AdminRateMaster from './pages/AdminRateMaster.jsx';
 function App() {
   return (
     <BrowserRouter>
@@ -117,9 +119,14 @@ function App() {
 <Route element={<ProtectedRoute allowedRole="ADMIN" />}>
   <Route element={<AdminLayout />}>
     <Route path="/admin" element={<AdminDashboard />} />
+    <Route path="/admin/settings" element={<AdminSettings />} />
       <Route
   path="/admin/customer-details/:customerId"
   element={<AdminCustomerDetails />}
+/>
+<Route
+  path="/admin/rate-master"
+  element={<AdminRateMaster />}
 />
     <Route path="/admin/customers" element={<AdminCustomers />} />
     <Route path="/admin/shipments" element={<AdminShipments />} />

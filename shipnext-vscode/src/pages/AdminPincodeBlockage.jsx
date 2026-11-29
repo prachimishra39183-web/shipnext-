@@ -1,23 +1,66 @@
+
 import { Link } from 'react-router-dom';
-import { useEffect, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  ShieldBan,
+  RefreshCw,
+  Search,
+  Upload,
+  Trash2,
+  MapPin,
+  Building2,
+  Layers,
+  CheckCircle2,
+  AlertCircle,
+} from 'lucide-react';
+
 import API_URL from '../config/api';
 import './AdminPincodeBlockage.css';
+
+const COURIERS = [
+  { value: 'ALL', label: 'All Courier Partners' },
+  { value: 'DELHIVERY', label: 'Delhivery' },
+  { value: 'SKYKING', label: 'Skyking' },
+  { value: 'BLUE_DART', label: 'Blue Dart' },
+  { value: 'SHADOWFAX', label: 'Shadowfax' },
+];
+
+const getCourierLabel = (value) => {
+  const normalized = String(value || 'ALL').toUpperCase();
+
+  return (
+    COURIERS.find((item) => item.value === normalized)?.label ||
+    normalized
+  );
+};
 
 export default function AdminPincodeBlockage() {
   const [pincode, setPincode] = useState('');
   const [reason, setReason] = useState('');
+  const [courierPartner, setCourierPartner] = useState('ALL');
+
+  const [bulkPincodes, setBulkPincodes] = useState('');
+  const [bulkCourier, setBulkCourier] = useState('ALL');
+  const [bulkReason, setBulkReason] = useState('');
+
   const [blockedPincodes, setBlockedPincodes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [bulkSaving, setBulkSaving] = useState(false);
+
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+
+  const [search, setSearch] = useState('');
+  const [filterCourier, setFilterCourier] = useState('ALL');
 
   const token = sessionStorage.getItem('shipnextToken');
 
   const fetchBlockedPincodes = async () => {
     try {
       setLoading(true);
+
       const response = await fetch(
         `${API_URL}/api/admin/pincode-blockage`,
         {
@@ -30,10 +73,13 @@ export default function AdminPincodeBlockage() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.message || 'Unable to load blocked PIN codes.');
+        throw new Error(
+          data.message || 'Unable to load blocked PIN codes.'
+        );
       }
 
       setBlockedPincodes(data.blockedPincodes || []);
+      setError('');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -44,6 +90,30 @@ export default function AdminPincodeBlockage() {
   useEffect(() => {
     fetchBlockedPincodes();
   }, []);
+
+  const uniquePincodes = useMemo(
+    () => new Set(blockedPincodes.map((item) => item.pincode)).size,
+    [blockedPincodes]
+  );
+
+  const filteredPincodes = useMemo(() => {
+    return blockedPincodes.filter((item) => {
+      const courier = String(
+        item.courierPartner || 'ALL'
+      ).toUpperCase();
+
+      const matchesCourier =
+        filterCourier === 'ALL' || courier === filterCourier;
+
+      const matchesSearch =
+        String(item.pincode).includes(search.trim()) ||
+        String(item.reason || '')
+          .toLowerCase()
+          .includes(search.trim().toLowerCase());
+
+      return matchesCourier && matchesSearch;
+    });
+  }, [blockedPincodes, filterCourier, search]);
 
   const handleBlock = async (e) => {
     e.preventDefault();
@@ -70,6 +140,7 @@ export default function AdminPincodeBlockage() {
           body: JSON.stringify({
             pincode: pincode.trim(),
             reason: reason.trim(),
+            courierPartner,
           }),
         }
       );
@@ -77,7 +148,9 @@ export default function AdminPincodeBlockage() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.message || 'Unable to block PIN code.');
+        throw new Error(
+          data.message || 'Unable to block PIN code.'
+        );
       }
 
       setMessage(data.message);
@@ -92,9 +165,86 @@ export default function AdminPincodeBlockage() {
     }
   };
 
-  const handleUnblock = async (pin) => {
+  const handleBulkBlock = async (e) => {
+    e.preventDefault();
+
+    setMessage('');
+    setError('');
+
+    const pins = [
+      ...new Set(
+        bulkPincodes
+          .split(/[\s,;]+/)
+          .map((pin) => pin.trim())
+          .filter(Boolean)
+      ),
+    ];
+
+    if (pins.length === 0) {
+      setError('Enter at least one PIN code.');
+      return;
+    }
+
+    const invalidPins = pins.filter(
+      (pin) => !/^\d{6}$/.test(pin)
+    );
+
+    if (invalidPins.length > 0) {
+      setError(
+        `Invalid PIN codes: ${invalidPins.join(', ')}. Each PIN must contain six digits.`
+      );
+      return;
+    }
+
+    try {
+      setBulkSaving(true);
+
+      const response = await fetch(
+        `${API_URL}/api/admin/pincode-blockage/bulk-block`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            pincodes: pins,
+            courierPartner: bulkCourier,
+            reason: bulkReason.trim(),
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || 'Unable to bulk block PIN codes.'
+        );
+      }
+
+      setMessage(
+        `${data.newlyBlocked} PIN code(s) newly blocked. ${data.alreadyBlocked} already blocked.`
+      );
+
+      setBulkPincodes('');
+      setBulkReason('');
+
+      await fetchBlockedPincodes();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBulkSaving(false);
+    }
+  };
+
+  const handleUnblock = async (item) => {
+    const courier = String(
+      item.courierPartner || 'ALL'
+    ).toUpperCase();
+
     const confirmed = window.confirm(
-      `Are you sure you want to unblock PIN ${pin}?`
+      `Unblock PIN ${item.pincode} for ${getCourierLabel(courier)}?`
     );
 
     if (!confirmed) return;
@@ -104,7 +254,7 @@ export default function AdminPincodeBlockage() {
 
     try {
       const response = await fetch(
-        `${API_URL}/api/admin/pincode-blockage/${pin}`,
+        `${API_URL}/api/admin/pincode-blockage/${item.pincode}/${courier}`,
         {
           method: 'DELETE',
           headers: {
@@ -116,7 +266,9 @@ export default function AdminPincodeBlockage() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.message || 'Unable to unblock PIN code.');
+        throw new Error(
+          data.message || 'Unable to unblock PIN code.'
+        );
       }
 
       setMessage(data.message);
@@ -128,49 +280,96 @@ export default function AdminPincodeBlockage() {
 
   return (
     <div className="sn-pincode-page">
-      <div className="sn-pincode-header">
-        <Link to="/admin" className="sn-back-dashboard">
-  <ArrowLeft size={18} />
-  Back to Dashboard
-</Link>
-        <div>
-          <span className="sn-pincode-eyebrow">ADMIN CONTROL</span>
-            
-          <h1>Pincode Blockage</h1>
-          <p>Manage PIN codes restricted from shipment bookings.</p>
-        </div>
-         
-        <div className="sn-pincode-count">
-          
-          <span>Total Blocked PINs</span>
-          
-          <strong>{blockedPincodes.length}</strong>
-        </div>
-      
-      </div>
 
+      {/* HEADER */}
+      <header className="sn-pincode-header">
+        <Link to="/admin" className="sn-back-dashboard">
+          <ArrowLeft size={18} />
+          Back to Dashboard
+        </Link>
+
+        <div className="sn-pincode-header-title">
+          <span className="sn-pincode-eyebrow">
+            ADMIN CONTROL CENTRE
+          </span>
+          <h1>PIN Code Blockage</h1>
+          <p>
+            Control courier service availability across restricted locations.
+          </p>
+        </div>
+
+        <div className="sn-pincode-count">
+          <span>Total Blockage Records</span>
+          <strong>{blockedPincodes.length}</strong>
+          <small>{uniquePincodes} unique PIN codes</small>
+        </div>
+      </header>
+
+      {/* ALERTS */}
       {message && (
         <div className="sn-pincode-alert success">
+          <CheckCircle2 size={18} />
           {message}
         </div>
       )}
 
       {error && (
         <div className="sn-pincode-alert error">
+          <AlertCircle size={18} />
           {error}
         </div>
       )}
 
-      <div className="sn-pincode-card">
-        <div className="sn-pincode-card-heading">
+      {/* SUMMARY */}
+      <section className="sn-pincode-stats">
+        <div className="sn-pincode-stat">
+          <span className="sn-pincode-stat-icon">
+            <MapPin size={20} />
+          </span>
           <div>
-            <h2>Block a PIN Code</h2>
-            <p>Blocked PINs will be unavailable across all courier partners.</p>
+            <small>Unique PIN Codes</small>
+            <strong>{uniquePincodes}</strong>
+          </div>
+        </div>
+
+        <div className="sn-pincode-stat">
+          <span className="sn-pincode-stat-icon gold">
+            <ShieldBan size={20} />
+          </span>
+          <div>
+            <small>Blockage Records</small>
+            <strong>{blockedPincodes.length}</strong>
+          </div>
+        </div>
+
+        <div className="sn-pincode-stat">
+          <span className="sn-pincode-stat-icon purple">
+            <Building2 size={20} />
+          </span>
+          <div>
+            <small>Courier Partners</small>
+            <strong>4</strong>
+          </div>
+        </div>
+      </section>
+
+      {/* SINGLE PIN BLOCK */}
+      <section className="sn-pincode-card">
+        <div className="sn-pincode-card-heading">
+          <div className="sn-pincode-section-icon">
+            <ShieldBan size={21} />
+          </div>
+          <div>
+            <h2>Block Individual PIN Code</h2>
+            <p>
+              Select the courier partner whose service should be restricted.
+            </p>
           </div>
         </div>
 
         <form onSubmit={handleBlock}>
           <div className="sn-pincode-form-grid">
+
             <div className="sn-pincode-field">
               <label>PIN Code *</label>
               <input
@@ -180,14 +379,35 @@ export default function AdminPincodeBlockage() {
                 placeholder="Enter 6-digit PIN"
                 value={pincode}
                 onChange={(e) =>
-                  setPincode(e.target.value.replace(/\D/g, ''))
+                  setPincode(
+                    e.target.value.replace(/\D/g, '').slice(0, 6)
+                  )
                 }
                 required
               />
             </div>
 
             <div className="sn-pincode-field">
-              <label>Reason for blockage</label>
+              <label>Courier Partner *</label>
+              <select
+                value={courierPartner}
+                onChange={(e) =>
+                  setCourierPartner(e.target.value)
+                }
+              >
+                {COURIERS.map((courier) => (
+                  <option
+                    key={courier.value}
+                    value={courier.value}
+                  >
+                    {courier.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="sn-pincode-field sn-pincode-reason-field">
+              <label>Reason for Blockage</label>
               <input
                 type="text"
                 placeholder="Enter reason (optional)"
@@ -195,46 +415,172 @@ export default function AdminPincodeBlockage() {
                 onChange={(e) => setReason(e.target.value)}
               />
             </div>
+
           </div>
 
-          <button
-            type="submit"
-            className="sn-pincode-block-btn"
-            disabled={saving || !/^\d{6}$/.test(pincode)}
-          >
-            {saving ? 'Blocking...' : 'Block PIN Code'}
-          </button>
-        </form>
-      </div>
+          <div className="sn-pincode-form-footer">
+            <span>
+              Selecting All Courier Partners blocks this PIN for every courier.
+            </span>
 
-      <div className="sn-pincode-card">
+            <button
+              type="submit"
+              className="sn-pincode-block-btn"
+              disabled={
+                saving ||
+                !/^\d{6}$/.test(pincode)
+              }
+            >
+              <ShieldBan size={16} />
+              {saving ? 'Blocking...' : 'Block PIN Code'}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      {/* BULK BLOCK */}
+      <section className="sn-pincode-card sn-pincode-bulk-card">
         <div className="sn-pincode-card-heading">
+          <div className="sn-pincode-section-icon gold">
+            <Layers size={21} />
+          </div>
           <div>
-            <h2>Blocked PIN Codes</h2>
-            <p>PIN codes currently restricted by ShipNext administration.</p>
+            <h2>Bulk PIN Code Blocking</h2>
+            <p>
+              Block multiple PIN codes together for a selected courier partner.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleBulkBlock}>
+          <div className="sn-pincode-form-grid">
+
+            <div className="sn-pincode-field sn-pincode-bulk-input">
+              <label>Enter Multiple PIN Codes *</label>
+              <textarea
+                rows={5}
+                placeholder={'Enter one PIN code per line:\n110001\n400001\n560001'}
+                value={bulkPincodes}
+                onChange={(e) => setBulkPincodes(e.target.value)}
+              />
+              <small>
+                Separate PIN codes using new lines, commas or spaces.
+                Duplicate PINs are automatically removed.
+              </small>
+            </div>
+
+            <div className="sn-pincode-bulk-side">
+              <div className="sn-pincode-field">
+                <label>Courier Partner *</label>
+                <select
+                  value={bulkCourier}
+                  onChange={(e) =>
+                    setBulkCourier(e.target.value)
+                  }
+                >
+                  {COURIERS.map((courier) => (
+                    <option
+                      key={courier.value}
+                      value={courier.value}
+                    >
+                      {courier.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="sn-pincode-field">
+                <label>Reason for Blockage</label>
+                <input
+                  type="text"
+                  placeholder="Enter reason (optional)"
+                  value={bulkReason}
+                  onChange={(e) => setBulkReason(e.target.value)}
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="sn-pincode-bulk-btn"
+                disabled={bulkSaving || !bulkPincodes.trim()}
+              >
+                <Upload size={17} />
+                {bulkSaving ? 'Processing...' : 'Block Multiple PINs'}
+              </button>
+            </div>
+
+          </div>
+        </form>
+      </section>
+
+      {/* BLOCKED PIN DIRECTORY */}
+      <section className="sn-pincode-card sn-pincode-directory">
+
+        <div className="sn-pincode-card-heading sn-pincode-directory-heading">
+          <div>
+            <h2>Blocked PIN Code Directory</h2>
+            <p>
+              View and manage all PIN restrictions configured by administration.
+            </p>
           </div>
 
           <button
             className="sn-pincode-refresh"
             onClick={fetchBlockedPincodes}
             type="button"
+            disabled={loading}
           >
+            <RefreshCw
+              size={15}
+              className={loading ? 'sn-pincode-spinning' : ''}
+            />
             Refresh
           </button>
         </div>
 
+        {/* FILTERS */}
+        <div className="sn-pincode-toolbar">
+
+          <div className="sn-pincode-search">
+            <Search size={17} />
+            <input
+              type="text"
+              placeholder="Search PIN code or reason..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+
+          <select
+            className="sn-pincode-filter"
+            value={filterCourier}
+            onChange={(e) => setFilterCourier(e.target.value)}
+          >
+            <option value="ALL">All Blockage Records</option>
+            <option value="DELHIVERY">Delhivery</option>
+            <option value="SKYKING">Skyking</option>
+            <option value="BLUE_DART">Blue Dart</option>
+            <option value="SHADOWFAX">Shadowfax</option>
+          </select>
+        </div>
+
         {loading ? (
-          <p className="sn-pincode-empty">Loading blocked PIN codes...</p>
-        ) : blockedPincodes.length === 0 ? (
-          <p className="sn-pincode-empty">
-            No PIN codes have been blocked.
-          </p>
+          <div className="sn-pincode-empty">
+            Loading blocked PIN codes...
+          </div>
+        ) : filteredPincodes.length === 0 ? (
+          <div className="sn-pincode-empty">
+            <MapPin size={30} />
+            <strong>No matching blockage records</strong>
+            <span>Try changing your search or courier filter.</span>
+          </div>
         ) : (
           <div className="sn-pincode-table-wrapper">
             <table className="sn-pincode-table">
               <thead>
                 <tr>
                   <th>PIN CODE</th>
+                  <th>COURIER PARTNER</th>
                   <th>REASON</th>
                   <th>BLOCKED ON</th>
                   <th>ACTION</th>
@@ -242,20 +588,39 @@ export default function AdminPincodeBlockage() {
               </thead>
 
               <tbody>
-                {blockedPincodes.map((item) => (
+                {filteredPincodes.map((item) => (
                   <tr key={item.id}>
                     <td className="sn-pincode-number">
                       {item.pincode}
                     </td>
-                    <td>{item.reason || 'Not specified'}</td>
+
+                    <td>
+                      <span
+                        className={`sn-pincode-courier ${
+                          String(item.courierPartner || 'ALL').toUpperCase() === 'ALL'
+                            ? 'all'
+                            : ''
+                        }`}
+                      >
+                        {getCourierLabel(item.courierPartner)}
+                      </span>
+                    </td>
+
+                    <td>
+                      {item.reason || 'Not specified'}
+                    </td>
+
                     <td>
                       {new Date(item.createdAt).toLocaleDateString('en-IN')}
                     </td>
+
                     <td>
                       <button
                         className="sn-pincode-unblock-btn"
-                        onClick={() => handleUnblock(item.pincode)}
+                        type="button"
+                        onClick={() => handleUnblock(item)}
                       >
+                        <Trash2 size={14} />
                         Unblock
                       </button>
                     </td>
@@ -265,7 +630,11 @@ export default function AdminPincodeBlockage() {
             </table>
           </div>
         )}
-      </div>
+
+        <div className="sn-pincode-table-footer">
+          Showing {filteredPincodes.length} of {blockedPincodes.length} blockage records
+        </div>
+      </section>
     </div>
   );
 }

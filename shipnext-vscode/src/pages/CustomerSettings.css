@@ -1106,106 +1106,321 @@
   }
 }
 
-/* =========================================
-   SHIPPING LABEL PREVIEW
-========================================= */
+/* =====================================
+   SHIPNEXT - PROFESSIONAL SHIPPING LABEL
+   Black & White Thermal Label Style
+===================================== */
+
+.label-settings-wrapper {
+  width: 100%;
+  padding: 20px 0;
+  font-family: Arial, Helvetica, sans-serif;
+  color: #111;
+}
+
+.label-settings-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 0.8fr) minmax(320px, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+
+/* SETTINGS FORM */
+
+.label-settings-form {
+  background: #fff;
+  border: 1px solid #e2e5e9;
+  border-radius: 12px;
+  padding: 25px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.04);
+}
+
+.label-settings-form h3 {
+  font-size: 15px;
+  font-weight: 800;
+  color: #172033;
+  margin: 0 0 17px;
+  padding-bottom: 11px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.label-settings-form h3:not(:first-child) {
+  margin-top: 25px;
+}
+
+.label-settings-form > label:not(.label-toggle) {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #475467;
+  margin: 14px 0 7px;
+}
+
+.label-settings-form select {
+  width: 100%;
+  height: 43px;
+  padding: 0 12px;
+  border: 1px solid #d5d9e0;
+  border-radius: 7px;
+  background: #fff;
+  color: #202939;
+  font-size: 13px;
+  outline: none;
+}
+
+.label-settings-form select:focus {
+  border-color: #285db5;
+  box-shadow: 0 0 0 3px rgba(40, 93, 181, 0.1);
+}
+
+.label-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 13px 0;
+  color: #344054;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.label-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: #285db5;
+}
+
+.label-settings-form button {
+  width: 100%;
+  height: 45px;
+  margin-top: 24px;
+  border: none;
+  border-radius: 7px;
+  background: #285db5;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.label-settings-form button:hover {
+  background: #1e478d;
+}
+
+.label-settings-form button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* =====================================
+   LABEL PREVIEW - REAL COURIER FORMAT
+===================================== */
 
 .label-live-preview {
-  min-width: 0;
-  padding: 23px;
-  border: 1px solid #dce5f5;
-  border-radius: 12px;
+  width: 100%;
+  max-width: 430px;
+  min-height: 570px;
+  margin: 0 auto;
+  padding: 20px;
   background: #fff;
-  box-shadow: 0 6px 18px rgba(35, 60, 110, .06);
-  color: #334b70;
+  color: #000;
+  border: 2px solid #111;
+  border-radius: 0;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.12);
+  font-family: Arial, Helvetica, sans-serif;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+/* TOP HEADER */
+
+.label-preview-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 75px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid #000;
+  gap: 12px;
 }
 
 .label-preview-brand {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
-  padding-bottom: 15px;
-  border-bottom: 2px solid #3159a5;
+  min-width: 0;
 }
 
-.label-preview-brand img {
-  max-width: 70px;
-  max-height: 40px;
+.label-preview-logo {
+  display: block;
+  width: 85px;
+  height: 48px;
   object-fit: contain;
+  flex-shrink: 0;
 }
-
-.label-preview-brand strong {
-  color: #3159a5;
-  font-size: 12px;
-}
-
 .label-preview-heading {
+  margin-left: auto;
   display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  margin: 16px 0;
-  color: #294775;
-  font-size: 12px;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  gap: 4px;
 }
 
-.label-preview-heading span {
-  padding: 5px 9px;
-  border-radius: 5px;
-  background: #edf2ff;
-  color: #6849b7;
-  font-size: 9px;
-  font-weight: 800;
+.label-preview-heading small {
+  font-size: 8px;
+  font-weight: 500;
+  color: #555;
+  letter-spacing: 0.6px;
 }
+
+.label-preview-heading strong,
+.label-courier-select {
+  font-size: 10px !important;
+  font-weight: 500 !important;
+  color: #111;
+}
+
+.label-courier-select {
+  width: 125px;
+  padding: 4px 5px;
+  text-align: right;
+}
+.label-preview-heading span {
+  display: block;
+  font-size: 2px;
+  font-weight: 300;
+  line-height: 1.4;
+}
+
+/* ADDRESS BLOCKS */
 
 .label-preview-address {
-  margin: 13px 0;
-  padding: 13px;
-  border: 1px solid #e3e9f5;
-  border-radius: 8px;
-  background: #fbfcff;
+  padding: 14px 0;
+  border-bottom: 1.5px  #000;
+  line-height: 1.5;
 }
 
 .label-preview-address small {
   display: block;
   margin-bottom: 7px;
-  color: #7652c8;
-  font-size: 9px;
-  font-weight: 800;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: #000;
 }
 
 .label-preview-address strong {
-  color: #294775;
-  font-size: 11px;
+  display: block;
+  font-size: 15px;
+  font-weight: 900;
+  text-transform: uppercase;
+  color: #000;
+  margin-bottom: 4px;
 }
 
 .label-preview-address p {
-  margin: 5px 0;
-  color: #71819c;
-  font-size: 10px;
+  margin: 2px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #111;
   line-height: 1.5;
 }
 
+/* ORDER ID */
+
 .label-preview-order {
-  color: #3159a5;
-  font-size: 11px;
-  font-weight: 800;
+  margin: 0;
+  padding: 12px 0;
+  border-bottom: 1.5px solid #000;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  color: #000;
 }
 
+/* BARCODE AREA */
+
 .label-preview-barcode {
-  padding: 17px;
-  border: 1px dashed #c9d5eb;
-  border-radius: 8px;
-  color: #3159a5;
-  font-size: 22px;
+  min-height: 115px;
+  margin-top: 15px;
+  padding: 15px 8px;
+  border: 1.5px solid #000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #000;
+  font-family: monospace;
+  font-size: 34px;
+  font-weight: 900;
+  letter-spacing: 2px;
   text-align: center;
 }
 
 .label-preview-barcode small {
   display: block;
-  margin-top: 7px;
-  font-size: 9px;
+  margin-top: 10px;
+  font-family: Arial, sans-serif;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
 }
+
+/* ORIENTATION */
+
+.label-live-preview.label-portrait {
+  min-height: 570px;
+  max-width: 430px;
+}
+
+.label-live-preview.label-landscape {
+  max-width: 650px;
+  min-height: 430px;
+}
+
+/* PREVIEW LOGO AT BOTTOM */
+
+.label-live-preview > img.label-preview-logo {
+  display: block;
+  width: 75px;
+  height: 38px;
+  margin: 12px auto 0;
+  object-fit: contain;
+}
+
+/* RESPONSIVE */
+
+@media (max-width: 850px) {
+  .label-settings-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .label-live-preview {
+    max-width: 430px;
+  }
+}
+
+@media (max-width: 480px) {
+  .label-settings-form {
+    padding: 18px;
+  }
+
+  .label-live-preview {
+    padding: 14px;
+    min-height: 500px;
+  }
+
+  .label-preview-address strong {
+    font-size: 13px;
+  }
+
+  .label-preview-address p {
+    font-size: 11px;
+  }
+}
+
 
 /* =========================================
    API SETTINGS
@@ -1591,4 +1806,30 @@
     flex-wrap: wrap;
     text-align: center;
   }
+}
+.label-preview-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  gap: 5px;
+}
+
+.label-preview-heading strong {
+  color: #285db5;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.label-preview-heading span {
+  color: #7658c9;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.label-preview-heading small {
+  color: #64748b;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .7px;
 }

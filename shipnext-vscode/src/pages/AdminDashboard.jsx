@@ -20,6 +20,7 @@ import {
   Clock3,
   TrendingUp,
   MapPin,
+  Settings,
   IndianRupee,
    Calculator,
    ChartNoAxesCombined,
@@ -30,25 +31,21 @@ import './AdminDashboard.css';
 
 const navigation = [
   { title: 'OVERVIEW', items: [
-    { label: 'Dashboard', path: '/admin', icon: LayoutDashboard, active: true },
+  
     { label: 'Customers', path: '/admin/customers', icon: Users },
     { label: 'Shipments', path: '/admin/shipments', icon: Package },
+     { label: 'Rate Master', path: '/admin/rate-master', icon: IndianRupee },
+    { label: 'Child Accounts', path: '/admin/child-accounts', icon: Building2 },
+        { label: 'Wallet Management', path: '/admin/wallet', icon: Wallet },
+        { label: 'Enquiries', path: '/admin/enquiries', icon: MessageSquare },
+       { label: 'Support Tickets', path: '/admin/support', icon: Headset },
+     { label: 'PIN Code Blockage', path: '/admin/pincode-blockage', icon: MapPin },
+    { label: 'COD Remittance', path: '/admin/cod-remittance', icon: IndianRupee },
+     { label: 'Reports & Analytics', path: '/admin/reports', icon: ChartNoAxesCombined },
+      { label: 'Settings', path: '/admin/settings', icon: Settings },
    
   ]},
- {
-  title: 'OPERATIONS',
-  items: [
-    { label: 'Wallet Management', path: '/admin/wallet', icon: Wallet },
-    { label: 'Enquiries', path: '/admin/enquiries', icon: MessageSquare },
-    { label: 'Support Tickets', path: '/admin/support', icon: Headset },
-    { label: 'Child Accounts', path: '/admin/child-accounts', icon: Building2 },
-    { label: 'PIN Code Blockage', path: '/admin/pincode-blockage', icon: MapPin },
-    { label: 'Reports & Analytics', path: '/admin/reports', icon: ChartNoAxesCombined },
-    { label: 'COD Remittance', path: '/admin/cod-remittance', icon: IndianRupee },
-   
-  ]
-}
-];
+]
 const statCards = [
   {
     label: 'Total Customers',
@@ -251,15 +248,7 @@ useEffect(() => {
         </nav>
 
         <div className="sn-admin-sidebar-bottom">
-          <div className="sn-admin-security">
-            <div className="sn-admin-security-mark">
-              <ShieldCheck size={18} />
-            </div>
-            <div>
-              <strong>Secure workspace</strong>
-              <span>Protected admin access</span>
-            </div>
-          </div>
+       
 
           <Link to="/" className="sn-admin-bottom-link">
             <Globe size={17} />

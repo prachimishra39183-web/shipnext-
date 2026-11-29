@@ -339,15 +339,18 @@ function Wallet() {
       <div className="sn-wallet-container">
 
         <header className="sn-wallet-header">
-          
-          <Link to="/dashboard" className="sn-wallet-back">
-            <span>←</span> Dashboard
-          </Link>
-            
-          <span className="sn-wallet-header-label">
-            SHIPNEXT FINANCIAL CENTRE
-          </span>
-        </header>
+
+  <Link to="/dashboard" className="sn-wallet-back">
+    <span>←</span> Dashboard
+  </Link>
+
+  <h1 className="sn-wallet-main-title">Your Wallet</h1>
+
+  <span className="sn-wallet-header-label">
+    SHIPNEXT FINANCIAL CENTRE
+  </span>
+
+</header>
         {error && (
           <div className="sn-wallet-alert sn-wallet-alert-error">
             <span>!</span> {error}
@@ -367,7 +370,7 @@ function Wallet() {
             <div className="sn-wallet-balance-top">
               <div>
                 <span className="sn-wallet-card-label">
-                  AVAILABLE WALLET BALAN  CE
+                  AVAILABLE WALLET BALANCE
                 </span>
                 <span className="sn-wallet-card-status">
                   <i /> ACTIVE

@@ -23,6 +23,7 @@
   justify-content: space-between;
   gap: 25px;
   min-height: 175px;
+ 
   padding: 28px 35px;
   margin-bottom: 25px;
   border: 1px solid #285caa;
@@ -92,13 +93,46 @@
   font-weight: 850;
   letter-spacing: 2px;
 }
-
 .cod-admin-header h1 {
   margin: 0;
   color: #ffffff;
   font-size: clamp(27px, 3vw, 35px);
   font-weight: 800;
   letter-spacing: -0.7px;
+  text-align: center;
+}
+.cod-admin-header {
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+}
+
+.cod-admin-header > div {
+  flex: 1;
+  text-align: center !important;
+}
+
+.cod-admin-header h1 {
+  position: absolute !important;
+  left: 50% !important;
+  top: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  width: max-content !important;
+  margin: 0 !important;
+  text-align: center !important;
+}
+
+.cod-admin-header .sn-back-dashboard {
+  position: absolute !important;
+  left: 0 !important;
+  top: 0 !important;
+}
+
+.cod-refresh-btn {
+  position: relative;
+  z-index: 2;
+  margin-left: auto;
 }
 
 /* REFRESH BUTTON */

@@ -1074,7 +1074,7 @@ const deletePickup = async (id) => {
   </div>
 
   <div className="invoice-preview-brand-text">
-    <h2>{invoiceSettings.invoiceTitle || 'TAX INVOICE'}</h2>
+  
     <span>SHIPNEXT INVOICE</span>
   </div>
 </div>
@@ -1212,28 +1212,24 @@ const deletePickup = async (id) => {
           <div className={`label-live-preview label-${labelSettings.orientation.toLowerCase()}`}>
             
 
-            <div className="label-preview-top">
+          <div className="label-preview-top">
   <div className="label-preview-brand">
     {labelSettings.showLogo && (
       <img
         src={form.companyLogoUrl || '/logo.jpeg'}
-        alt="Company logo"
+        alt="ShipNext"
         className="label-preview-logo"
       />
     )}
-
-    {labelSettings.showCompanyName && (
-      <strong>{form.companyName || 'YOUR COMPANY'}</strong>
-    )}
+    
   </div>
 
   <div className="label-preview-heading">
-    <strong>SHIPMENT LABEL</strong>
-    {labelSettings.showPaymentMode && (
-      <span>PREPAID</span>
-    )}
+    <small>COURIER PARTNER</small>
+    <strong>Blue Dart / Skyking / Delhivery</strong>
   </div>
 </div>
+
 
             <div className="label-preview-address">
               <small>SHIP FROM</small>

@@ -12,7 +12,7 @@
   height: 44px;
   border: 1px solid rgba(255,255,255,.13);
   border-radius: 14px;
-  background: rgba(255,255,255,.07);
+  background:white;
   color: #fff;
   display: flex;
   align-items: center;
@@ -35,7 +35,7 @@
   height: 19px;
   padding: 0 5px;
   border-radius: 20px;
-  background: #ff3b1f;
+  background: #1121d0;
   color: white;
   border: 2px solid #111827;
   font-size: 10px;

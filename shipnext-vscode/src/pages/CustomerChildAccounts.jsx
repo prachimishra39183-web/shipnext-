@@ -179,48 +179,30 @@ function CustomerChildAccounts() {
   return (
     <div className="child-page">
 
-      <header className="child-page-header">
-        <div className="child-brand">
-          <Link to="/dashboard" className="child-back">
-            <ArrowLeft size={17} /> Dashboard
-          </Link>
-          <div className="child-brand-title">
-            <GitBranch size={23} />
-            <span>SHIPNEXT <b> NETWORK</b></span>
-          </div>
-        </div>
-
-        <button
-          className="child-add-button"
-          onClick={() => {
-            setForm(initialForm);
-            setShowModal(true);
-          }}
-        >
-          <Plus size={18} /> Add New  Child Account
-        </button>
-      </header>
+    
 
       <main className="child-page-content">
 
-        <section className="child-hero">
-          <div>
-            <span className="child-eyebrow">
-              PARENT MERCHANT CONTROL CENTRE
-            </span>
-            <h1>Manage Your Child Network</h1>
-            <p>
-              Manage your business accounts, monitor their status
-              and keep your shipping operations connected.
-            </p>
-          </div>
+        
+<section className="child-hero">
+  <Link to="/dashboard" className="child-back-button">
+    <ArrowLeft size={17} />
+    Back to Dashboard
+  </Link>
 
-          <div className="child-hero-art">
-            <Building2 size={76} strokeWidth={1.1} />
-            <span className="child-orbit orbit-one" />
-            <span className="child-orbit orbit-two" />
-          </div>
-        </section>
+  <div className="child-hero-content">
+    <h1>Manage Your Child Network</h1>
+    
+  </div>
+
+  <div className="child-hero-art">
+    <Building2 size={76} strokeWidth={1.1} />
+    <span className="child-orbit orbit-one" />
+    <span className="child-orbit orbit-two" />
+  </div>
+</section>
+
+
 
         {notice && (
           <div className="child-notice">{notice}</div>
