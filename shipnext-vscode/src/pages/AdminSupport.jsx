@@ -1,6 +1,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link , useNavigate} from 'react-router-dom';
+import { ArrowLeft, Users } from 'lucide-react';
 import API_URL from '../config/api';
 import './AdminSupport.css';
 
@@ -16,6 +17,7 @@ const categories = {
 };
 
 function AdminSupport() {
+      const navigate = useNavigate();
   const [tickets, setTickets] = useState([]);
   const [stats, setStats] = useState({
     total: 0,
@@ -144,31 +146,18 @@ function AdminSupport() {
 
   return (
     <div className="admin-layout sn-support-admin-page">
-      <aside className="admin-sidebar sn-support-admin-sidebar">
-        <div className="sn-support-admin-brand">
-          <img src="/logo.jpeg" alt="ShipNext Logo" />
-          <span>SHIP<em>NEXT</em></span>
-        </div>
-
-        <div className="sn-support-admin-nav-label">MAIN MENU</div>
-
-        <Link to="/admin">Dashboard</Link>
-        <Link to="/admin/customers">Customers</Link>
-        <Link to="/admin/shipments">Shipments</Link>
-        <Link to="/admin/bookings">Bookings</Link>
-        <Link to="/admin/wallet">Wallet Management</Link>
-        <Link to="/admin/enquiries">Enquiries</Link>
-        <Link to="/admin/support" className="admin-active">Support Tickets</Link>
-        <Link to="/">View Website</Link>
-
-        <div className="sn-support-admin-sidebar-bottom">
-          <span />
-          SYSTEM OPERATIONAL
-        </div>
-      </aside>
+     
 
       <main className="admin-main sn-support-admin-main">
         <header className="sn-support-admin-header">
+            <button
+      type="button"
+      className="sn-back-dashboard"
+      onClick={() => navigate('/admin')}
+    >
+      <ArrowLeft size={16} />
+      <span>Dashboard</span>
+    </button>
           <div>
             <span className="sn-support-admin-eyebrow">CUSTOMER EXPERIENCE CENTER</span>
             <h1>Support <span>Management</span></h1>

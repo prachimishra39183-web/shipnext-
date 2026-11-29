@@ -1,10 +1,12 @@
 
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link , useNavigate} from 'react-router-dom';
+import { ArrowLeft, Users } from 'lucide-react';
 import API_URL from '../config/api';
 import './AdminEnquiries.css';
 
 function AdminEnquiries() {
+     const navigate = useNavigate();
   const [enquiries, setEnquiries] = useState([]);
   const [stats, setStats] = useState({
     total: 0,
@@ -114,29 +116,17 @@ function AdminEnquiries() {
 
   return (
     <div className="admin-layout sn-enquiries-page">
-      <aside className="admin-sidebar sn-enquiries-sidebar">
-        <div className="sn-enquiries-brand">
-        
-        </div>
-
-        <div className="sn-enquiries-nav-label">MAIN MENU</div>
-
-        <Link to="/admin">Dashboard</Link>
-        <Link to="/admin/customers">Customers</Link>
-        <Link to="/admin/shipments">Shipments</Link>
-        <Link to="/admin/bookings">Bookings</Link>
-        <Link to="/admin/wallet">Wallet Management</Link>
-        <Link to="/admin/enquiries" className="admin-active">Enquiries</Link>
-        <Link to="/">View Website</Link>
-
-        <div className="sn-enquiries-sidebar-bottom">
-          <span />
-          SYSTEM OPERATIONAL
-        </div>
-      </aside>
-
+     
       <main className="admin-main sn-enquiries-main">
         <header className="sn-enquiries-header">
+           <button
+      type="button"
+      className="sn-back-dashboard"
+      onClick={() => navigate('/admin')}
+    >
+      <ArrowLeft size={16} />
+      <span>Dashboard</span>
+    </button>
           <div>
             <span className="sn-enquiries-eyebrow">CUSTOMER RELATIONSHIP CENTER</span>
             <h1>Customer <span>Enquiries</span></h1>

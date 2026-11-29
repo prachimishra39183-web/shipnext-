@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import API_URL from '../config/api';
 import DocketSlip from '../components/DocketSlip';
-import '../styles.css';
+import ShippingRateCalculator from '../components/ShippingRateCalculator';
+
 
 function MyShipments() {
   const [shipments, setShipments] = useState([]);
@@ -19,6 +20,12 @@ const [refundSubmitting, setRefundSubmitting] = useState(false);
 const [refundError, setRefundError] = useState('');
 const [refundSuccess, setRefundSuccess] = useState('');
 const [labelShipment, setLabelShipment] = useState(null);
+const [cancelShipment, setCancelShipment] = useState(null);
+const [cancelReason, setCancelReason] = useState('');
+const [cancelNote, setCancelNote] = useState('');
+const [cancelSubmitting, setCancelSubmitting] = useState(false);
+const [cancelError, setCancelError] = useState('');
+const [cancelSuccess, setCancelSuccess] = useState('');
 const [labelDocumentType, setLabelDocumentType] = useState('label');
 const [refundForm, setRefundForm] = useState({
   shipmentId: '',
@@ -150,7 +157,71 @@ const handleRefundSubmit = async (event) => {
     setRefundSubmitting(false);
   }
 };
+const handleCancelShipment = async (event) => {
+  event.preventDefault();
 
+  if (!cancelShipment || !cancelReason) {
+    setCancelError('Please select a cancellation reason.');
+    return;
+  }
+
+  if (cancelReason === 'Other' && !cancelNote.trim()) {
+    setCancelError('Please explain your cancellation reason.');
+    return;
+  }
+
+  try {
+    setCancelSubmitting(true);
+    setCancelError('');
+    setCancelSuccess('');
+
+    const token = sessionStorage.getItem('shipnextToken');
+
+    const response = await fetch(
+      `${API_URL}/api/shipments/${cancelShipment.id}/cancel`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          reason: cancelReason,
+          note: cancelNote.trim(),
+        }),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || 'Unable to submit cancellation request.');
+    }
+
+    setCancelSuccess(data.message || 'Cancellation request submitted.');
+
+    setShipments((previous) =>
+      previous.map((shipment) =>
+        shipment.id === cancelShipment.id
+          ? {
+              ...shipment,
+              cancellationStatus: 'PENDING',
+              cancellationReason: cancelReason,
+            }
+          : shipment
+      )
+    );
+
+    setCancelShipment(null);
+    setCancelReason('');
+    setCancelNote('');
+
+  } catch (error) {
+    setCancelError(error.message || 'Unable to submit cancellation request.');
+  } finally {
+    setCancelSubmitting(false);
+  }
+};
   const formatDate = (date) => {
     if (!date) return 'Date unavailable';
 
@@ -253,15 +324,13 @@ const handleRefundSubmit = async (event) => {
           <div>
             <span className="sn-eyebrow">SHIPNEXT / YOUR ACCOUNT</span>
            
-            <p>
-              Manage your bookings, review saved drafts and follow
-              your shipment activity from one place.
-            </p>
+            
           </div>
 
         
         </section>
-
+        <br></br>
+          <br></br>
         {loading ? (
           <section className="sn-loading-panel">
             <div className="sn-loading-line" />
@@ -280,69 +349,58 @@ const handleRefundSubmit = async (event) => {
         ) : (
           <>
             {/* QUICK ACTION CARDS */}
-<section className="sn-shipment-quick-actions">
+               
+{/* STATISTICS + SHIPPING CALCULATOR */}
 
-  {/* BOOK A SHIPMENT */}
-  <Link
-    to="/book-shipment"
-    className="sn-quick-action-card sn-book-action"
-  >
-    <div className="sn-quick-action-icon">
-      <span>＋</span>
+<div className="sn-shipments-command-layout">
+  <section className="sn-shipment-actions-panel">
+    <div className="sn-command-heading">
+      <span className="sn-eyebrow">SHIPNEXT / QUICK ACTIONS</span>
+      <h2>What would you like to do?</h2>
+      <p>Manage your shipping activities from one place.</p>
     </div>
 
-    <div className="sn-quick-action-content">
-      <span className="sn-quick-action-label">GET STARTED</span>
-      <h3>Book a Shipment</h3>
-      <p>
-        Create a new shipment, add pickup and delivery details,
-        and book your parcel with ShipNext.
-      </p>
-      <strong>Book Shipment <span>→</span></strong>
-    </div>
-  </Link>
+    <div className="sn-command-list">
+      <Link to="/book-shipment" className="sn-command-card">
+        <span className="sn-command-icon book-icon">＋</span>
+        <span className="sn-command-copy">
+          <strong>Book a Shipment</strong>
+          <small>Create a new shipment and generate your booking</small>
+        </span>
+        <span className="sn-command-arrow">→</span>
+      </Link>
 
-  {/* TRACK A SHIPMENT */}
-  <Link
-    to="/track"
-    className="sn-quick-action-card sn-track-action"
-  >
-    <div className="sn-quick-action-icon">
-      <span>⌖</span>
-    </div>
+      <Link to="/track" className="sn-command-card">
+        <span className="sn-command-icon track-icon">⌖</span>
+        <span className="sn-command-copy">
+          <strong>Track a Shipment</strong>
+          <small>Check the latest status of your shipment</small>
+        </span>
+        <span className="sn-command-arrow">→</span>
+      </Link>
 
-    <div className="sn-quick-action-content">
-      <span className="sn-quick-action-label">SHIPMENT VISIBILITY</span>
-      <h3>Track a Shipment</h3>
-      <p>
-        Enter your ShipNext tracking ID to view shipment status,
-        tracking updates, and delivery information.
-      </p>
-      <strong>Track Shipment <span>→</span></strong>
-    </div>
-  </Link>
-
-  {/* REFUND MANAGEMENT */}
-  <Link
-    to="/refunds"
-    className="sn-quick-action-card sn-refund-action"
-  >
-    <div className="sn-quick-action-icon">
-      <span>₹</span>
+      <a href="#refund-management" className="sn-command-card">
+        <span className="sn-command-icon refund-icon">↗</span>
+        <span className="sn-command-copy">
+          <strong>Refund Management</strong>
+          <small>Request and monitor shipment refunds</small>
+        </span>
+        <span className="sn-command-arrow">→</span>
+      </a>
     </div>
 
-    <div className="sn-quick-action-content">
-      <span className="sn-quick-action-label">CUSTOMER SERVICES</span>
-      <h3>Refund Management</h3>
-      <p>
-        Submit refund requests for your shipments and
-        monitor their approval and payment status.
-      </p>
-      <strong>Manage Refunds <span>→</span></strong>
+    <div className="sn-command-footer">
+      <span className="sn-command-footer-dot" />
+      Your ShipNext shipping workspace
     </div>
-  </Link>
+  </section>
 
-</section>
+  <section className="sn-calculator-side">
+    <ShippingRateCalculator />
+  </section>
+</div>
+
+
 
             <section className="sn-shipment-workspace">
               <div className="sn-workspace-heading">
@@ -594,7 +652,30 @@ const handleRefundSubmit = async (event) => {
                             </>
                           )}
                         </div>
+                          {['PENDING', 'CONFIRMED'].includes(
+  String(shipment.status || '').toUpperCase()
+) && !['PENDING', 'APPROVED'].includes(
+  String(shipment.cancellationStatus || '').toUpperCase()
+) && (
+  <button
+    type="button"
+    className="sn-card-action sn-cancel-shipment-button"
+    onClick={() => {
+      setCancelShipment(shipment);
+      setCancelReason('');
+      setCancelNote('');
+      setCancelError('');
+    }}
+  >
+    Cancel Shipment
+  </button>
+)}
 
+{shipment.cancellationStatus === 'PENDING' && (
+  <p className="sn-cancellation-pending">
+    Cancellation request under review
+  </p>
+)}
                         <button
   type="button"
   className="sn-card-action sn-download-label-button"
@@ -605,16 +686,7 @@ const handleRefundSubmit = async (event) => {
 >
   Download Shipping Label <span>↓</span>
 </button>
-<button
-  type="button"
-  className="sn-card-action"
-  onClick={() => {
-    setLabelDocumentType('docket');
-    setLabelShipment(shipment);
-  }}
->
-  Download Docket Slip <span>↓</span>
-</button>
+
 
 
                       </article>
@@ -655,7 +727,230 @@ const handleRefundSubmit = async (event) => {
 )}
    </section>
 )}
+{cancelShipment && (
+  <div className="sn-document-modal-backdrop">
+    <div className="sn-cancel-modal">
+      <div className="sn-cancel-modal-header">
+        <div>
+          <span className="sn-eyebrow">SHIPNEXT / CANCELLATION</span>
+          <h3>Cancel Shipment</h3>
+          <p>
+            Tracking ID: <strong>{cancelShipment.trackingId}</strong>
+          </p>
+        </div>
+
+        <button
+          type="button"
+          className="sn-label-close"
+          onClick={() => setCancelShipment(null)}
+          disabled={cancelSubmitting}
+        >
+          Close ✕
+        </button>
+      </div>
+
+      <form onSubmit={handleCancelShipment}>
+        <label htmlFor="cancel-reason">
+          Select cancellation reason *
+        </label>
+
+        <select
+          id="cancel-reason"
+          value={cancelReason}
+          onChange={(e) => setCancelReason(e.target.value)}
+          required
+        >
+          <option value="">Choose a reason</option>
+          <option value="Ordered by mistake">Ordered by mistake</option>
+          <option value="Incorrect shipment details">
+            Incorrect shipment details
+          </option>
+          <option value="Customer requested cancellation">
+            Customer requested cancellation
+          </option>
+          <option value="Duplicate shipment booking">
+            Duplicate shipment booking
+          </option>
+          <option value="Delivery address changed">
+            Delivery address changed
+          </option>
+          <option value="Other">Other</option>
+        </select>
+
+        {cancelReason === 'Other' && (
+          <>
+            <label htmlFor="cancel-note">
+              Explain your reason *
+            </label>
+            <textarea
+              id="cancel-note"
+              rows={4}
+              value={cancelNote}
+              onChange={(e) => setCancelNote(e.target.value)}
+              placeholder="Please explain why you want to cancel..."
+              required
+            />
+          </>
+        )}
+
+        {cancelError && (
+          <div className="sn-refund-alert error">{cancelError}</div>
+        )}
+
+        <div className="sn-cancel-warning">
+          Your cancellation request will be reviewed. Your shipment will not
+          be marked cancelled until cancellation is confirmed.
+        </div>
+
+        <div className="sn-cancel-modal-actions">
+          <button
+            type="button"
+            onClick={() => setCancelShipment(null)}
+            disabled={cancelSubmitting}
+          >
+            Go Back
+          </button>
+
+          <button type="submit" disabled={cancelSubmitting}>
+            {cancelSubmitting ? 'Submitting...' : 'Confirm Cancellation'}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+)}
            
+<section className="sn-refund-management" id="refund-management">
+  <div className="sn-refund-heading">
+    <div>
+      <span className="sn-eyebrow">SHIPNEXT / CUSTOMER FINANCE</span>
+      <h2>Refund Management</h2>
+      <p>Submit refund requests and follow their progress.</p>
+    </div>
+    <span className="sn-refund-heading-icon">↗</span>
+  </div>
+
+  {refundError && (
+    <div className="sn-refund-alert error">{refundError}</div>
+  )}
+
+  {refundSuccess && (
+    <div className="sn-refund-alert success">{refundSuccess}</div>
+  )}
+
+  <div className="sn-refund-grid">
+    <form className="sn-refund-form" onSubmit={handleRefundSubmit}>
+      <h3>Request a Refund</h3>
+      <p>Provide the shipment and refund details below.</p>
+
+      <label htmlFor="refund-shipment">Select Shipment *</label>
+      <select
+        id="refund-shipment"
+        value={refundForm.shipmentId}
+        onChange={(e) =>
+          setRefundForm({ ...refundForm, shipmentId: e.target.value })
+        }
+        required
+      >
+        <option value="">Choose a confirmed shipment</option>
+        {shipments.map((shipment) => (
+          <option key={shipment.id} value={shipment.id}>
+            {shipment.trackingId || shipment.id} — {shipment.pickupPincode} to {shipment.deliveryPincode}
+          </option>
+        ))}
+      </select>
+
+      <label htmlFor="refund-amount">Refund Amount (₹) *</label>
+      <input
+        id="refund-amount"
+        type="number"
+        min="0.01"
+        step="0.01"
+        placeholder="Enter refund amount"
+        value={refundForm.amount}
+        onChange={(e) =>
+          setRefundForm({ ...refundForm, amount: e.target.value })
+        }
+        required
+      />
+
+      <label htmlFor="refund-reason">Reason for Refund *</label>
+      <textarea
+        id="refund-reason"
+        rows={4}
+        placeholder="Explain why you are requesting a refund..."
+        value={refundForm.reason}
+        onChange={(e) =>
+          setRefundForm({ ...refundForm, reason: e.target.value })
+        }
+        required
+      />
+
+      <button
+        type="submit"
+        className="sn-refund-submit"
+        disabled={refundSubmitting || shipments.length === 0}
+      >
+        {refundSubmitting ? 'Submitting...' : 'Submit Refund Request'}
+        <span>→</span>
+      </button>
+    </form>
+
+    <div className="sn-refund-history">
+      <div className="sn-refund-history-heading">
+        <div>
+          <h3>Refund History</h3>
+          <p>Your previously submitted requests</p>
+        </div>
+        <span>{refunds.length} Requests</span>
+      </div>
+
+      {refundLoading ? (
+        <div className="sn-refund-empty">Loading refund history...</div>
+      ) : refunds.length === 0 ? (
+        <div className="sn-refund-empty">
+          <span>₹</span>
+          <strong>No refund requests yet</strong>
+          <p>Your submitted refund requests will appear here.</p>
+        </div>
+      ) : (
+        <div className="sn-refund-list">
+          {refunds.map((refund) => (
+            <article className="sn-refund-item" key={refund.id}>
+              <div className="sn-refund-item-top">
+                <strong>
+                  {refund.shipment?.trackingId ||
+                    refund.trackingId ||
+                    refund.shipmentId ||
+                    'Shipment reference'}
+                </strong>
+                <span className={`sn-refund-status ${String(refund.status || 'PENDING').toLowerCase().replaceAll('_', '-')}`}>
+                  {formatLabel(refund.status)}
+                </span>
+              </div>
+
+              <div className="sn-refund-item-details">
+                <div>
+                  <small>REQUESTED AMOUNT</small>
+                  <strong>{formatMoney(refund.amount)}</strong>
+                </div>
+                <div>
+                  <small>REQUEST DATE</small>
+                  <strong>{formatDate(refund.createdAt)}</strong>
+                </div>
+              </div>
+
+              <p className="sn-refund-reason">
+                {refund.reason || 'No reason provided'}
+              </p>
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
+  </div>
+</section>
+
               {/* REFUND MANAGEMENT SECTION END */}
 
             </section>

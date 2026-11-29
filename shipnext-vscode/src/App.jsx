@@ -45,6 +45,8 @@ import AdminRefunds from './pages/AdminRefunds.jsx';
 import AdminCustomerDetails from './pages/AdminCustomerDetails';
 import Settlement from './pages/Settlement';
 import CustomerRefunds from './pages/CustomerRefunds.jsx';
+import NdrManagement from './components/NdrManagement';
+import RtoManagement from './components/RtoManagement';
 function App() {
   return (
     <BrowserRouter>
@@ -91,6 +93,15 @@ function App() {
               <Route
   path="/child-accounts"
   element={<CustomerChildAccounts />}
+/>
+<Route
+  path="/ndr-management"
+  element={<NdrManagement />}
+/>
+
+<Route
+  path="/rto-management"
+  element={<RtoManagement />}
 />
 <Route
   path="/cod-remittance"

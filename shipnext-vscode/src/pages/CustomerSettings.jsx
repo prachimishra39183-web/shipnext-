@@ -736,11 +736,7 @@ const deletePickup = async (id) => {
         <Link to="/dashboard" className="settings-back">
           <ArrowLeft size={18} /> Back to Dashboard
         </Link>
-       <img
-  src="/logo.jpeg"
-  alt="ShipNext"
- className="label-preview-logo"
-/>
+      
       </header>
 
       <div className="settings-page-heading">

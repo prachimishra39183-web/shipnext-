@@ -1,0 +1,156 @@
+
+.customer-notification-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.customer-notification-bell {
+  width: 43px;
+  height: 43px;
+  border: 1px solid #e5eaf5;
+  border-radius: 11px;
+  background: #fff;
+  color: #405bd0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  transition: 0.2s ease;
+}
+
+.customer-notification-bell:hover {
+  background: #f1f4ff;
+  border-color: #cbd5ff;
+  transform: translateY(-2px);
+}
+
+.customer-notification-count {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 4px;
+  border-radius: 20px;
+  background: #ef4444;
+  color: white;
+  font-size: 10px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid white;
+}
+
+.customer-notification-dropdown {
+  position: absolute;
+  top: 53px;
+  right: 0;
+  width: 360px;
+  max-width: calc(100vw - 30px);
+  background: #fff;
+  border: 1px solid #e8ecf5;
+  border-radius: 15px;
+  box-shadow: 0 15px 45px rgba(31, 48, 92, 0.16);
+  z-index: 1000;
+  overflow: hidden;
+}
+
+.customer-notification-header {
+  padding: 17px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid #edf0f7;
+}
+
+.customer-notification-header strong {
+  display: block;
+  color: #1d2b50;
+  font-size: 15px;
+}
+
+.customer-notification-header small {
+  display: block;
+  margin-top: 4px;
+  color: #8993a9;
+  font-size: 11px;
+}
+
+.customer-notification-read-all {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: transparent;
+  color: #405bd0;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.customer-notification-list {
+  max-height: 350px;
+  overflow-y: auto;
+}
+
+.customer-notification-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 17px;
+  border: 0;
+  border-bottom: 1px solid #f0f2f8;
+  text-align: left;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.customer-notification-item:hover {
+  background: #f7f8ff;
+}
+
+.customer-notification-item.unread {
+  background: #f1f4ff;
+  border-left: 3px solid #526bd8;
+}
+
+.customer-notification-item.read {
+  background: #fff;
+  border-left: 3px solid transparent;
+}
+
+.customer-notification-item strong {
+  color: #26365b;
+  font-size: 13px;
+}
+
+.customer-notification-item span {
+  color: #68758e;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.customer-notification-item small {
+  color: #9aa3b5;
+  font-size: 10px;
+}
+
+.customer-no-notifications {
+  padding: 30px 15px;
+  text-align: center;
+  color: #8993a9;
+  font-size: 13px;
+}
+
+@media (max-width: 480px) {
+  .customer-notification-dropdown {
+    right: -80px;
+    width: 330px;
+  }
+}

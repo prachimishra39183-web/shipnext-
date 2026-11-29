@@ -367,7 +367,7 @@ function Wallet() {
             <div className="sn-wallet-balance-top">
               <div>
                 <span className="sn-wallet-card-label">
-                  AVAILABLE WALLET BALANCE
+                  AVAILABLE WALLET BALAN  CE
                 </span>
                 <span className="sn-wallet-card-status">
                   <i /> ACTIVE
@@ -605,10 +605,6 @@ function Wallet() {
           </div>
         </section>
 
-        <footer className="sn-wallet-footer">
-          <span>SHIPNEXT</span>
-          <p>Shipping funds, managed with clarity.</p>
-        </footer>
 
       </div>
     </main>

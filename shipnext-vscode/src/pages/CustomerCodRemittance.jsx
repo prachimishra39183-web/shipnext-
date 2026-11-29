@@ -49,18 +49,23 @@ export default function CustomerCodRemittance() {
 
   return (
     <div className="customer-cod-page">
-      <div className="customer-cod-header">
-        <div>
-          <span>PAYMENTS & SETTLEMENTS</span>
-          <h1>COD Remittance</h1>
-          <p>Track your cash-on-delivery collections and settlements.</p>
-        </div>
-            
-        <button onClick={fetchRecords}>↻ Refresh</button>
-         <Link to="/dashboard" className="sn-track-back">
-          Back to Dashboard
-        </Link>
-      </div>
+      
+<div className="customer-cod-header">
+
+  <Link to="/dashboard" className="sn-track-back">
+    <span>←</span> Back to Dashboard
+  </Link>
+
+  <div className="customer-cod-title">
+    <span>PAYMENTS & SETTLEMENTS</span>
+    <h1>COD Remittance</h1>
+    <p>Track your cash-on-delivery collections and settlements.</p>
+  </div>
+
+  <button onClick={fetchRecords}>↻ Refresh</button>
+
+</div>
+
       
       {error && <div className="customer-cod-error">{error}</div>}
 

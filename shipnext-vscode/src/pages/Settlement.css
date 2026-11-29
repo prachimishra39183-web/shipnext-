@@ -10,33 +10,33 @@
 
 /* TOP PANEL */
 
-.sn-settlement-top-panel {
-  background: #ffffff;
-  border-radius: 10px;
-  padding: 24px 20px 15px;
-  box-shadow: 0 2px 8px rgba(20, 45, 80, 0.035);
-}
-
 .sn-settlement-top-row {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  align-items: center;
   gap: 20px;
-  margin-bottom: 15px;
+  width: 100%;
 }
 
-.sn-settlement-top-row h1 {
-  font-size: 21px;
-  font-weight: 700;
-  color: #102b50;
-  margin: 0;
-}
-
-.sn-settlement-filters {
+.sn-settlement-heading {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 12px;
 }
+
+.sn-settlement-back-link {
+  color: #dbeafe;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.sn-settlement-heading h1 {
+  margin: 0;
+  color: #ffffff;
+}
+
 
 /* DATE RANGE */
 
@@ -442,4 +442,27 @@
   .sn-settlement-toolbar-actions {
     flex-wrap: wrap;
   }
+}
+.sn-settlement-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.sn-settlement-back-link {
+  color: #c81e1e;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: 0.2s ease;
+}
+
+.sn-settlement-back-link:hover {
+  color: #1308a3;
+  transform: translateX(-3px);
+}
+
+.sn-settlement-heading h1 {
+  margin: 0;
 }

@@ -1,10 +1,12 @@
 
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link , useNavigate} from 'react-router-dom';
+import { ArrowLeft, Users } from 'lucide-react';
 import API_URL from '../config/api';
 import './AdminWallet.css';
 
 function AdminWallet() {
+    const navigate = useNavigate();
   const [wallets, setWallets] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [stats, setStats] = useState({
@@ -309,30 +311,21 @@ const confirmWalletAdjustment = async () => {
 };
   return (
     <div className="admin-layout sn-wallet-page">
-      <aside className="admin-sidebar sn-wallet-sidebar">
-        <div className="sn-wallet-brand">
-          
-        </div>
-
-        <div className="sn-wallet-nav-label">MAIN MENU</div>
-        <Link to="/admin">Dashboard</Link>
-        <Link to="/admin/customers">Customers</Link>
-        <Link to="/admin/shipments">Shipments</Link>
-        <Link to="/admin/bookings">Bookings</Link>
-        <Link to="/admin/wallet" className="admin-active">Wallet Management</Link>
-        <Link to="/admin/enquiries">Enquiries</Link>
-        <Link to="/">View Website</Link>
-
-        <div className="sn-wallet-sidebar-bottom">
-          <span className="sn-wallet-status-dot" />
-          SYSTEM OPERATIONAL
-        </div>
-      </aside>
+    
 
       <main className="admin-main sn-wallet-main">
+        
         <header className="sn-wallet-header">
+          <button
+      type="button"
+      className="sn-back-dashboard"
+      onClick={() => navigate('/admin')}
+    >
+      <ArrowLeft size={16} />
+      <span>Dashboard</span>
+    </button>
           <div>
-            <span className="sn-wallet-eyebrow">FINANCIAL CONTROL CENTER</span>
+            
             <h1>Wallet <span>Management</span></h1>
             <p>Monitor balances, payment submissions and customer transactions.</p>
           </div>
@@ -680,7 +673,8 @@ const confirmWalletAdjustment = async () => {
                   {paymentRequests.map((request) => (
                     <tr key={request.id}>
                       <td>
-                        <strong>{request.customer}</strong>
+                       
+                         <small className="sn-wallet-subtext">{request.customer}</small>
                         <small className="sn-wallet-subtext">{request.email}</small>
                         <small className="sn-wallet-subtext">{request.phone || '—'}</small>
                       </td>
@@ -860,7 +854,8 @@ const confirmWalletAdjustment = async () => {
                   {transactions.map((transaction) => (
                     <tr key={transaction.id}>
                       <td>
-                        <strong>{transaction.customer}</strong>
+                        
+                          <small className="sn-wallet-subtext">{transaction.customer}</small>
                         <small className="sn-wallet-subtext">{transaction.email}</small>
                       </td>
                       <td>

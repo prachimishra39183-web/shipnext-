@@ -1,10 +1,12 @@
 
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link , useNavigate} from 'react-router-dom';
+import { ArrowLeft, Users } from 'lucide-react';
 import API_URL from '../config/api';
 import './AdminCustomers.css';
 
 function AdminCustomers() {
+  const navigate = useNavigate();
   const [customers, setCustomers] = useState([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -124,41 +126,54 @@ function AdminCustomers() {
 
   return (
     <div className="admin-layout sn-customers-page">
-      <aside className="admin-sidebar sn-customers-sidebar">
-       
-
-        <div className="sn-sidebar-caption">ADMINISTRATION</div>
-
-        <Link to="/admin">Dashboard</Link>
-        <Link to="/admin/customers" className="admin-active">
-          Customers
-        </Link>
-        <Link to="/admin/shipments">Shipments</Link>
-        <Link to="/admin/bookings">Bookings</Link>
-        <Link to="/admin/wallet">Wallet Management</Link>
-        <Link to="/admin/enquiries">Enquiries</Link>
-        <Link to="/admin/support">Support Tickets</Link>
-        <Link to="/admin/child-accounts">Child Accounts</Link>
-        <Link to="/admin/reports">Reports</Link>
-
-        <div className="sn-sidebar-bottom">
-          <Link to="/">View Website</Link>
-        </div>
-      </aside>
+     
+      
 
       <main className="admin-main sn-customers-main">
-        <header className="admin-header sn-customers-heading">
-          <div>
-            <span className="sn-eyebrow">SHIPNEXT / MANAGEMENT</span>
-            <h1>Customer Management</h1>
-            <p>Manage registered customers and verify their KYC documents.</p>
-          </div>
+        <header className="sn-customers-heading">
 
-          <div className="sn-customer-heading-tag">
-            CUSTOMER DATABASE
-          </div>
-        </header>
+  <div className="sn-customers-heading-top">
+    <button
+      type="button"
+      className="sn-back-dashboard"
+      onClick={() => navigate('/admin')}
+    >
+      <ArrowLeft size={16} />
+      <span>Dashboard</span>
+    </button>
 
+    <div className="sn-customer-heading-tag">
+      <span className="sn-heading-live-dot"></span>
+      CUSTOMER DATABASE
+    </div>
+  </div>
+
+  <div className="sn-customers-title">
+    <div className="sn-customers-title-icon">
+      <Users size={24} />
+    </div>
+
+    <div>
+      <span className="sn-eyebrow">
+        SHIPNEXT <span>/</span> MANAGEMENT
+      </span>
+
+      <h1>Customer Management</h1>
+
+      <p>
+        Manage customer accounts, monitor activity and securely
+        review KYC verification documents.
+      </p>
+    </div>
+  </div>
+
+  <div className="sn-customers-heading-bottom">
+    <span>ADMINISTRATION</span>
+    <span className="sn-heading-separator">/</span>
+    <strong>Customers</strong>
+  </div>
+
+</header>
         <div className="sn-customers-content">
           <section className="sn-customer-overview">
             <div className="sn-customer-overview-copy">

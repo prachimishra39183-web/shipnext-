@@ -431,7 +431,7 @@ const movingServices2 = [
             <div className="eyebrow">
               <span className="status-dot"></span>
               
-D2C & B2B Logistics // 29,400+ PIN Codes · AI Carrier Core · Smart NDR.
+D2C & B2B Logistics // 19,300+ PIN Codes · AI Carrier Core · Smart NDR.
             </div>
 
             <h1>Shipping Made Smarter.<br /><span>Delivering Made Simpler.</span></h1>

@@ -1,5 +1,6 @@
 
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import './Settlement.css';
 
 function Settlement() {
@@ -44,20 +45,23 @@ function Settlement() {
       {/* TOP SETTLEMENT FILTER AREA */}
       <div className="sn-settlement-top-panel">
 
-        <div className="sn-settlement-top-row">
-          <h1>Settlement</h1>
+  <Link to="/dashboard" className="sn-settlement-back-link">
+    ← Back to Dashboard
+  </Link>
 
-          <div className="sn-settlement-filters">
+  <div className="sn-settlement-top-row">
 
-            <div className="sn-date-range">
-              <input
-                type="date"
-                value={fromDate}
-                onChange={(e) => setFromDate(e.target.value)}
-              />
+    <h1>Settlement</h1>
 
-              <span>→</span>
+    <div className="sn-settlement-filters">
+      <div className="sn-date-range">
+        <input
+          type="date"
+          value={fromDate}
+          onChange={(e) => setFromDate(e.target.value)}
+        />
 
+        <span>→</span>
               <input
                 type="date"
                 value={toDate}

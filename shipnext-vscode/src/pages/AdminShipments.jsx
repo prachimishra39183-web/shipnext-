@@ -1,6 +1,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link , useNavigate} from 'react-router-dom';
+import { ArrowLeft, Users } from 'lucide-react';
 import API_URL from '../config/api';
 import './AdminShipments.css';
 
@@ -17,6 +18,7 @@ const shipmentStatuses = [
 
 function AdminShipments() {
   const [shipments, setShipments] = useState([]);
+  const navigate = useNavigate();
   const [stats, setStats] = useState({
     total: 0,
     inTransit: 0,
@@ -153,33 +155,19 @@ function AdminShipments() {
 
   return (
     <div className="admin-layout sn-shipments-page">
-      <aside className="admin-sidebar sn-shipments-sidebar">
-
-
-        <div className="sn-sidebar-label">OVERVIEW</div>
-        <Link to="/admin">Dashboard</Link>
-        <Link to="/admin/customers">Customers</Link>
-        <Link to="/admin/shipments" className="admin-active">
-          Shipments
-        </Link>
-        <Link to="/admin/bookings">Bookings</Link>
-
-        <div className="sn-sidebar-label">OPERATIONS</div>
-        <Link to="/admin/wallet">Wallet Management</Link>
-        <Link to="/admin/enquiries">Enquiries</Link>
-        <Link to="/">View Website</Link>
-
-        <div className="sn-sidebar-footer">
-          <span className="sn-sidebar-indicator" />
-          <div>
-            <strong>Administrator</strong>
-            <small>System access</small>
-          </div>
-        </div>
-      </aside>
+     
 
       <main className="admin-main sn-shipments-main">
         <header className="sn-shipments-heading">
+          <button
+      type="button"
+      className="sn-back-dashboard"
+      onClick={() => navigate('/admin')}
+    >
+      <ArrowLeft size={16} />
+      <span>Dashboard</span>
+    </button>
+
           <div>
             <span className="sn-shipments-eyebrow">SHIPNEXT CONTROL CENTER</span>
             <h1>Shipment Management</h1>

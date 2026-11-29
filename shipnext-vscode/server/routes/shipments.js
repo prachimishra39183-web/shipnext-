@@ -35,7 +35,10 @@ const COURIERS = [
   'DELHIVERY',
   'SKYKING',
   'BLUEDART',
-
+  'SHADOWFAX',
+  'AMAZON',
+  'XPRESSBEES',
+  'EKART',
 ];
 async function checkShadowfaxMode(pickupPincode, deliveryPincode, mode) {
   const isAir = mode.endsWith('_AIR');
@@ -3043,7 +3046,94 @@ codRemittanceReference: true,
     }
   }
 );
+// CUSTOMER REQUESTS SHIPMENT CANCELLATION
+router.post(
+  '/:id/cancel',
+  authenticateToken,
+  authorizeRole('CUSTOMER'),
+  async (req, res) => {
+    try {
+      const { reason, note } = req.body;
+      const shipmentId = req.params.id;
 
+      const validReasons = [
+        'Ordered by mistake',
+        'Incorrect shipment details',
+        'Customer requested cancellation',
+        'Duplicate shipment booking',
+        'Delivery address changed',
+        'Other',
+      ];
+
+      if (!validReasons.includes(reason)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please select a valid cancellation reason.',
+        });
+      }
+
+      if (reason === 'Other' && !String(note || '').trim()) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please explain your cancellation reason.',
+        });
+      }
+
+      const shipment = await prisma.shipment.findFirst({
+        where: {
+          id: shipmentId,
+          customerId: req.user.userId,
+        },
+      });
+
+      if (!shipment) {
+        return res.status(404).json({
+          success: false,
+          message: 'Shipment not found.',
+        });
+      }
+
+      if (!['PENDING', 'CONFIRMED'].includes(shipment.status)) {
+        return res.status(400).json({
+          success: false,
+          message: 'This shipment can no longer be cancelled online.',
+        });
+      }
+
+      if (
+        shipment.cancellationStatus === 'PENDING' ||
+        shipment.cancellationStatus === 'APPROVED'
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'A cancellation request already exists for this shipment.',
+        });
+      }
+
+      await prisma.shipment.update({
+        where: { id: shipmentId },
+        data: {
+          cancellationReason: reason,
+          cancellationNote: reason === 'Other' ? String(note).trim() : null,
+          cancellationStatus: 'PENDING',
+        },
+      });
+
+      return res.status(202).json({
+        success: true,
+        message: 'Your cancellation request has been submitted. It is awaiting review.',
+      });
+
+    } catch (error) {
+      console.error('Shipment cancellation request error:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to submit cancellation request.',
+      });
+    }
+  }
+);
 // TRACK A SHIPMENT USING SHIPNEXT TRACKING ID
 
 router.get('/track/:trackingId', async (req, res) => {

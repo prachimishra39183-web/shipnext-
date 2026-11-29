@@ -3,16 +3,13 @@ import {
   FileText,
   CreditCard,
   UserRound,
-  CheckCheck,
-  AlertCircle,
   Package
 } from 'lucide-react';
 
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import CustomerNotificationBell from '../components/CustomerNotificationBell';
 
-import NdrManagement from '../components/NdrManagement';
-import RtoManagement from '../components/RtoManagement';
 import API_URL from '../config/api';
 function CustomerDashboard() {
    const loggedInUser = JSON.parse(
@@ -41,7 +38,9 @@ const [walletBalance, setWalletBalance] = useState(0);
 const [loadingDashboardData, setLoadingDashboardData] = useState(true);
 const navigate = useNavigate();
 const [paymentsOpen, setPaymentsOpen] = useState(false);
-const [activeManagementTab, setActiveManagementTab] = useState('ndr');
+const [ndrCount, setNdrCount] = useState(0);
+const [rtoCount, setRtoCount] = useState(0);
+const [loadingExceptions, setLoadingExceptions] = useState(true);
 const handleLogout = () => {
   sessionStorage.removeItem('shipnextToken');
   sessionStorage.removeItem('shipnextUser');
@@ -86,7 +85,53 @@ const handleLogout = () => {
       setLoadingNotifications(false);
     }
   };
-    
+    useEffect(() => {
+  const fetchExceptionCounts = async () => {
+    try {
+      const token = sessionStorage.getItem('shipnextToken');
+
+      if (!token) return;
+
+      const headers = {
+        Authorization: `Bearer ${token}`,
+      };
+
+      const [ndrResponse, rtoResponse] = await Promise.all([
+        fetch(`${API_URL}/api/ndr/my`, { headers }),
+        fetch(`${API_URL}/api/rto/my`, { headers }),
+      ]);
+
+      const ndrData = await ndrResponse.json();
+      const rtoData = await rtoResponse.json();
+
+      const getRecords = (data) => {
+        if (Array.isArray(data)) return data;
+
+        return (
+          data.records ||
+          data.ndrs ||
+          data.rtoRecords ||
+          data.data ||
+          []
+        );
+      };
+
+      if (ndrResponse.ok) {
+        setNdrCount(getRecords(ndrData).length);
+      }
+
+      if (rtoResponse.ok) {
+        setRtoCount(getRecords(rtoData).length);
+      }
+    } catch (error) {
+      console.error('Exception count error:', error);
+    } finally {
+      setLoadingExceptions(false);
+    }
+  };
+
+  fetchExceptionCounts();
+}, []);
 useEffect(() => {
   const fetchDashboardData = async () => {
     try {
@@ -328,6 +373,11 @@ const deliveredShipments = myShipments.filter(
           </div>
 
          <div className="dashboard-header-actions">
+          <CustomerNotificationBell />
+             <Link to="/wallet" className="wallet-recharge-top-btn">
+    <CreditCard size={17} />
+    <span>Wallet Recharge</span>
+  </Link>
 
   <details className="customer-child-dropdown">
     <summary>
@@ -339,7 +389,7 @@ const deliveredShipments = myShipments.filter(
       <Link to="/child-accounts">
         <span>◈</span> Manage Child Accounts
       </Link>
-
+        
       <Link to="/child-accounts">
         <span>＋</span> Add New Child Account
       </Link>
@@ -360,107 +410,37 @@ const deliveredShipments = myShipments.filter(
 </div>
         </header>
 
-       <section className="dashboard-welcome">
-  <div>
-    <span>
-      {bookingAccess ? 'YOUR SHIPMENT DETAILS' : 'YOUR SHIPPING AT A GLANCE'}
-    </span>
-
-    <h2>
-      {bookingAccess
-        ? 'Your shipment, all in one place.'
-        : 'Manage your deliveries with ease.'}
-    </h2>
-
-    <p>
-      {bookingAccess
-        ? 'View your booking information and track your parcel.'
-        : 'Book shipments, check your wallet and track your parcels.'}
-    </p>
-
-    {bookingAccess ? (
-      <Link
-        to={`/track/${encodeURIComponent(bookingShipment.trackingId)}`}
-        className="dashboard-button"
-      >
-        Track My Shipment →
-      </Link>
-      
-    ) : (
-  <div className="dashboard-booking-actions">
-   
-  </div>
-)}
-  </div>
-
-  <div className="welcome-icon"></div>
-</section>
-
-{/* NDR & RTO MANAGEMENT TABS */}
-<section className="dashboard-panel sn-management-panel" id="ndr-rto-management">
-
-  <div className="sn-management-heading">
-    <div>
-      <h2>Shipment Exception Management</h2>
-      <p>Manage delivery exceptions and return shipments.</p>
-    </div>
-  </div>
-
-  <div className="sn-management-tabs">
-    <button
-      className={`sn-management-tab ${activeManagementTab === 'ndr' ? 'active' : ''}`}
-      onClick={() => setActiveManagementTab('ndr')}
-    >
-      <AlertCircle size={17} />
-      NDR Management
-    </button>
-
-    <button
-      className={`sn-management-tab ${activeManagementTab === 'rto' ? 'active' : ''}`}
-      onClick={() => setActiveManagementTab('rto')}
-    >
-      <Package size={17} />
-      RTO Management
-    </button>
-  </div>
-
-  <div className="sn-management-content">
-    {activeManagementTab === 'ndr' ? (
-      <NdrManagement />
-    ) : (
-      <RtoManagement />
-    )}
-  </div>
-
-</section>
-
-       
+     
 <section className="dashboard-stats">
-  <div className="stat-card">
+
+  <Link to="/shipments" className="stat-card stat-card-link">
     <span>Total Shipments</span>
     <strong>
       {loadingDashboardData ? '...' : totalShipments}
     </strong>
     <small>All your bookings</small>
-  </div>
+    <span className="stat-card-action">View Shipments →</span>
+  </Link>
 
-  <div className="stat-card">
+  <Link to="/shipments" className="stat-card stat-card-link">
     <span>In Transit</span>
     <strong>
       {loadingDashboardData ? '...' : inTransitShipments}
     </strong>
     <small>Currently on the way</small>
-  </div>
+    <span className="stat-card-action">Track Shipments →</span>
+  </Link>
 
-  <div className="stat-card">
+  <Link to="/shipments" className="stat-card stat-card-link">
     <span>Delivered</span>
     <strong>
       {loadingDashboardData ? '...' : deliveredShipments}
     </strong>
     <small>Successfully delivered</small>
-  </div>
+    <span className="stat-card-action">View Delivered →</span>
+  </Link>
 
-  <div className="stat-card" id="wallet">
+  <Link to="/wallet" className="stat-card stat-card-link" id="wallet">
     <span>Wallet Balance</span>
     <strong>
       {loadingDashboardData
@@ -468,11 +448,31 @@ const deliveredShipments = myShipments.filter(
         : `₹${walletBalance.toFixed(2)}`}
     </strong>
     <small>Available balance</small>
-    <Link to="/wallet" className="wallet-button">
-      + Add Money
-    </Link>
-  </div>
+    <span className="stat-card-action">Recharge Wallet →</span>
+  </Link>
+
 </section>
+{/* NDR & RTO MANAGEMENT CARDS */}
+<section className="dashboard-stats sn-exception-stats">
+
+  <Link to="/ndr-management" className="stat-card stat-card-link">
+    <span>NDR Management</span>
+    <strong>{loadingExceptions ? '...' : ndrCount}</strong>
+    <small>Delivery exceptions requiring attention</small>
+    <span className="stat-card-action">Manage NDR →</span>
+  </Link>
+
+  <Link to="/rto-management" className="stat-card stat-card-link">
+    <span>RTO Management</span>
+    <strong>{loadingExceptions ? '...' : rtoCount}</strong>
+    <small>Return shipments and their status</small>
+    <span className="stat-card-action">Manage RTO →</span>
+  </Link>
+
+</section>
+
+       
+
 
 
      

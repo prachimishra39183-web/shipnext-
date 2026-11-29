@@ -33,7 +33,7 @@ const navigation = [
     { label: 'Dashboard', path: '/admin', icon: LayoutDashboard, active: true },
     { label: 'Customers', path: '/admin/customers', icon: Users },
     { label: 'Shipments', path: '/admin/shipments', icon: Package },
-    { label: 'Rate Approvals', path: '/admin/rate-approvals', icon: IndianRupee },
+   
   ]},
  {
   title: 'OPERATIONS',
@@ -52,36 +52,40 @@ const navigation = [
 const statCards = [
   {
     label: 'Total Customers',
-    note: 'Registered customer accounts',
-    icon: Users,
-    tone: 'orange',
+    key: 'totalCustomers',
+    note: 'Registered customers',
     index: '01',
-    key: 'totalCustomers'
+    tone: 'blue',
+    icon: Users,
+    path: '/admin/customers',
   },
   {
     label: 'Total Shipments',
-    note: 'All shipment records',
-    icon: Package,
-    tone: 'blue',
+    key: 'totalShipments',
+    note: 'All shipments',
     index: '02',
-    key: 'totalShipments'
-  },
-  {
-    label: 'Pending Shipments',
-    note: 'Awaiting processing',
-    icon: Clock3,
     tone: 'purple',
-    index: '03',
-    key: 'pendingShipments'
+    icon: Package,
+    path: '/admin/shipments',
   },
   {
-    label: 'Total Enquiries',
-    note: 'Customer enquiries received',
-    icon: MessageSquare,
-    tone: 'green',
+    label: 'Total Bookings',
+    key: 'totalBookings',
+    note: 'Shipment bookings',
+    index: '03',
+    tone: 'orange',
+    icon: ClipboardList,
+    path: '/admin/bookings',
+  },
+  {
+    label: 'Wallet Balance',
+    key: 'walletBalance',
+    note: 'Customer wallet overview',
     index: '04',
-    key: 'totalEnquiries'
-  }
+    tone: 'green',
+    icon: Wallet,
+    path: '/admin/wallet',
+  },
 ];
 function AdminDashboard() {
   const navigate = useNavigate();
@@ -414,6 +418,15 @@ useEffect(() => {
       <article
         className={`sn-admin-stat-card ${stat.tone}`}
         key={stat.label}
+        onClick={() => navigate(stat.path)}
+        role="link"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            navigate(stat.path);
+          }
+        }}
       >
         <div className="sn-admin-stat-top">
           <div className="sn-admin-stat-icon">
@@ -436,7 +449,6 @@ useEffect(() => {
     );
   })}
 </section>
-
           <section className="sn-admin-lower-grid">
 
             <div className="sn-admin-panel sn-admin-recent">
@@ -494,15 +506,7 @@ useEffect(() => {
                   </span>
                   <ArrowUpRight size={17} />
                 </Link>
-                <Link to="/admin/rate-approvals">
-  <span className="quick-symbol">02</span>
-  <span className="quick-copy">
-    <strong>Rate Approvals</strong>
-    <small>Compare and approve shipment rates</small>
-  </span>
-  <ArrowUpRight size={17} />
-</Link>
-
+              
                 <Link to="/admin/wallet">
                   <span className="quick-symbol">03</span>
                   <span className="quick-copy">
