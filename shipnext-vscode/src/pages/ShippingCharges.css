@@ -1,0 +1,560 @@
+
+/* =========================================
+   SHIPNEXT — PREMIUM SHIPPING CHARGES PAGE
+   Theme: Royal Blue | White | Purple
+========================================= */
+
+:root {
+  --sn-blue: #2454d8;
+  --sn-blue-dark: #142d72;
+  --sn-blue-light: #eaf0ff;
+  --sn-purple: #7546d8;
+  --sn-purple-light: #f1ebff;
+  --sn-white: #ffffff;
+  --sn-text: #172554;
+  --sn-muted: #64748b;
+  --sn-border: #dce5f5;
+  --sn-success: #15803d;
+  --sn-danger: #dc2626;
+  --sn-shadow: 0 18px 55px rgba(25, 48, 110, 0.12);
+}
+
+/* PAGE */
+
+.booking-page {
+  min-height: 100vh;
+  padding-bottom: 60px;
+  background:
+    radial-gradient(circle at 10% 10%, rgba(99, 102, 241, 0.12), transparent 30%),
+    radial-gradient(circle at 90% 30%, rgba(124, 58, 237, 0.10), transparent 28%),
+    linear-gradient(135deg, #f5f8ff 0%, #eef2ff 48%, #f8f7ff 100%);
+  color: var(--sn-text);
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+
+/* PREMIUM HEADER */
+
+.booking-header {
+  min-height: 88px;
+  padding: 0 7%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  background: linear-gradient(115deg, #10275f 0%, #2148ad 48%, #6840b8 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 8px 28px rgba(20, 39, 95, 0.22);
+  position: relative;
+  overflow: hidden;
+}
+
+.booking-header::before {
+  content: "";
+  position: absolute;
+  width: 340px;
+  height: 340px;
+  right: 10%;
+  top: -240px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 35px rgba(255, 255, 255, 0.035),
+    0 0 0 75px rgba(255, 255, 255, 0.025);
+  pointer-events: none;
+}
+
+.booking-header .logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: #ffffff;
+  text-decoration: none;
+  font-size: 25px;
+  font-weight: 850;
+  letter-spacing: -0.8px;
+  position: relative;
+  z-index: 1;
+}
+
+.booking-header .logo > span:last-child {
+  color: #c9b5ff;
+}
+
+.logo-icon {
+  width: 39px;
+  height: 39px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #ffffff, #dbe6ff);
+  color: #2445a0;
+  font-size: 22px;
+  font-weight: 900;
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.16);
+}
+
+.booking-back {
+  position: relative;
+  z-index: 1;
+  color: #ffffff;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 11px 17px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.10);
+  transition: 0.25s ease;
+}
+
+.booking-back:hover {
+  background: rgba(255, 255, 255, 0.2);
+  transform: translateY(-2px);
+}
+
+/* MAIN CONTAINER */
+
+.charges-container {
+  width: min(100% - 36px, 960px);
+  margin: 0 auto;
+  padding-top: 48px;
+}
+
+/* PAGE HEADING */
+
+.booking-heading {
+  text-align: center;
+  margin-bottom: 32px;
+}
+
+.booking-heading > span {
+  display: inline-block;
+  color: var(--sn-purple);
+  background: var(--sn-purple-light);
+  padding: 7px 15px;
+  border-radius: 30px;
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 2px;
+  margin-bottom: 14px;
+}
+
+.booking-heading h1 {
+  color: #142d72;
+  font-size: clamp(30px, 5vw, 43px);
+  line-height: 1.2;
+  font-weight: 850;
+  letter-spacing: -1.3px;
+  margin: 0 0 12px;
+}
+
+.booking-heading p {
+  color: #52617e;
+  font-size: 15px;
+  line-height: 1.7;
+  font-weight: 500;
+  margin: 0;
+}
+
+/* MAIN CARD */
+
+.charges-card {
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid rgba(204, 216, 242, 0.9);
+  border-radius: 22px;
+  padding: 34px;
+  box-shadow: var(--sn-shadow);
+  backdrop-filter: blur(12px);
+}
+
+.charges-card h2 {
+  color: #1d3c91;
+  font-size: 19px;
+  font-weight: 850;
+  letter-spacing: -0.3px;
+  margin: 30px 0 18px;
+  padding-bottom: 13px;
+  border-bottom: 1px solid #e5eaf5;
+  position: relative;
+}
+
+.charges-card h2:first-child {
+  margin-top: 0;
+}
+
+.charges-card h2::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 65px;
+  height: 3px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--sn-blue), var(--sn-purple));
+}
+
+/* DETAIL ROWS */
+
+.charge-row {
+  min-height: 48px;
+  padding: 12px 15px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  border-radius: 10px;
+  border-bottom: 1px solid #edf1f8;
+  transition: background 0.2s ease;
+}
+
+.charge-row:hover {
+  background: #f7f9ff;
+}
+
+.charge-row span {
+  color: #5a6883;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.charge-row strong {
+  color: #182d60;
+  font-size: 14px;
+  font-weight: 800;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* SHIPPING PAYMENT SECTION */
+
+.charges-card > div[style*="background: rgb(248, 250, 252)"],
+.charges-card > div[style*="background:#f8fafc"] {
+  background: linear-gradient(135deg, #f2f6ff, #f8f5ff) !important;
+  border: 1px solid #d9e2fa !important;
+  border-radius: 17px !important;
+  padding: 24px !important;
+}
+
+.charges-card h3 {
+  color: #283e83;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.charges-card p {
+  color: #52617e;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+/* SHIPPING CHARGE AMOUNT */
+
+.charge-row strong[style*="ff3b1f"] {
+  color: #6241c8 !important;
+  font-size: 25px !important;
+  font-weight: 900 !important;
+}
+
+/* PRIMARY BUTTON */
+
+.booking-submit {
+  min-height: 49px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 13px 24px;
+  border: none;
+  border-radius: 11px;
+  background: linear-gradient(110deg, #2454d8 0%, #4a4bd1 52%, #7546d8 100%);
+  color: #ffffff !important;
+  font-size: 14px;
+  font-weight: 850;
+  letter-spacing: 0.2px;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(63, 76, 190, 0.23);
+  transition: transform 0.25s ease, box-shadow 0.25s ease, opacity 0.25s ease;
+}
+
+.booking-submit:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 25px rgba(63, 76, 190, 0.32);
+}
+
+.booking-submit:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.booking-submit:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* SECONDARY LINKS */
+
+.charges-edit {
+  display: inline-block;
+  color: #3656b5;
+  font-size: 13px;
+  font-weight: 800;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.charges-edit:hover {
+  color: #7546d8;
+  text-decoration: underline;
+}
+
+/* RECHARGE LINK */
+
+a.charges-edit[href="/wallet"] {
+  padding: 10px 15px;
+  background: #eeeaff;
+  border: 1px solid #d9ccff;
+  border-radius: 9px;
+  text-decoration: none;
+}
+
+a.charges-edit[href="/wallet"]:hover {
+  background: #e4dcff;
+}
+
+/* ERROR MESSAGES */
+
+.charges-card div[style*="fef2f2"] {
+  background: #fff1f2 !important;
+  color: #b42338 !important;
+  border: 1px solid #fecdd3;
+  border-radius: 11px !important;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.6;
+}
+
+.charges-card p[style*="b91c1c"] {
+  color: #b42338 !important;
+  font-weight: 650;
+}
+
+.charges-card p[style*="166534"] {
+  color: #166534 !important;
+  background: #ecfdf3;
+  border: 1px solid #bbf7d0;
+  padding: 13px;
+  border-radius: 10px;
+}
+
+/* INFORMATION NOTE */
+
+.charges-note {
+  margin-top: 24px;
+  padding: 15px 17px;
+  background: #eff6ff;
+  border: 1px solid #cbdcff;
+  border-left: 4px solid #4c64d8;
+  border-radius: 9px;
+  color: #40547d;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.7;
+}
+
+/* SUCCESS SCREEN */
+
+.charges-card[style*="text-align: center"] {
+  padding: 42px !important;
+}
+
+.charges-card[style*="text-align: center"] h1 {
+  color: #18347d;
+  font-size: 29px;
+  font-weight: 900;
+  margin: 15px 0;
+}
+
+.charges-card[style*="text-align: center"] > div:first-child {
+  color: #15803d !important;
+  background: #e9f9ef;
+  width: 78px;
+  height: 78px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  margin: 0 auto 18px;
+  font-weight: 900;
+}
+
+.charges-card[style*="text-align: center"] > div[style*="f8fafc"] {
+  background: #f3f6ff !important;
+  border: 1px solid #dce5f7;
+  border-radius: 15px !important;
+}
+
+/* DOCKET SLIP */
+
+.charges-card .charge-row:last-child {
+  border-bottom: none;
+}
+
+/* LOADING AND EMPTY STATES */
+
+.charges-container .booking-heading:only-child {
+  padding: 65px 20px;
+  background: #ffffff;
+  border: 1px solid var(--sn-border);
+  border-radius: 20px;
+  box-shadow: var(--sn-shadow);
+}
+
+.charges-container .booking-heading:only-child h1 {
+  font-size: 27px;
+}
+
+/* FOCUS ACCESSIBILITY */
+
+.booking-page a:focus-visible,
+.booking-page button:focus-visible {
+  outline: 3px solid rgba(117, 70, 216, 0.4);
+  outline-offset: 3px;
+}
+
+/* TABLET */
+
+@media (max-width: 768px) {
+  .booking-header {
+    min-height: 76px;
+    padding: 0 22px;
+  }
+
+  .booking-header .logo {
+    font-size: 22px;
+  }
+
+  .booking-back {
+    font-size: 12px;
+    padding: 9px 12px;
+  }
+
+  .charges-container {
+    width: min(100% - 28px, 650px);
+    padding-top: 34px;
+  }
+
+  .charges-card {
+    padding: 25px 20px;
+  }
+
+  .booking-heading h1 {
+    font-size: 33px;
+  }
+}
+
+/* MOBILE */
+
+@media (max-width: 520px) {
+  .booking-header {
+    min-height: 70px;
+    padding: 0 15px;
+    gap: 8px;
+  }
+
+  .booking-header .logo {
+    font-size: 19px;
+    gap: 7px;
+  }
+
+  .logo-icon {
+    width: 33px;
+    height: 33px;
+    font-size: 18px;
+    border-radius: 9px;
+  }
+
+  .booking-back {
+    font-size: 11px;
+    padding: 8px 9px;
+    max-width: 155px;
+    text-align: center;
+  }
+
+  .charges-container {
+    width: calc(100% - 22px);
+    padding-top: 27px;
+  }
+
+  .booking-heading {
+    margin-bottom: 23px;
+  }
+
+  .booking-heading h1 {
+    font-size: 28px;
+  }
+
+  .booking-heading p {
+    font-size: 13px;
+  }
+
+  .charges-card {
+    padding: 20px 14px;
+    border-radius: 16px;
+  }
+
+  .charges-card h2 {
+    font-size: 17px;
+    margin-top: 25px;
+  }
+
+  .charge-row {
+    padding: 11px 8px;
+    gap: 10px;
+  }
+
+  .charge-row span {
+    font-size: 12px;
+  }
+
+  .charge-row strong {
+    font-size: 12px;
+  }
+
+  .charges-card > div[style*="background: rgb(248, 250, 252)"],
+  .charges-card > div[style*="background:#f8fafc"] {
+    padding: 16px !important;
+  }
+
+  .booking-submit {
+    width: 100%;
+    min-height: 47px;
+    font-size: 13px;
+  }
+
+  .charges-note {
+    font-size: 12px;
+  }
+
+  .charges-card[style*="text-align: center"] {
+    padding: 25px 16px !important;
+  }
+
+  .charges-card[style*="text-align: center"] h1 {
+    font-size: 23px;
+  }
+}
+
+/* REDUCED MOTION */
+
+@media (prefers-reduced-motion: reduce) {
+  .booking-page *,
+  .booking-page *::before,
+  .booking-page *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

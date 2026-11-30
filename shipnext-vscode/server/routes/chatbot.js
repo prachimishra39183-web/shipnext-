@@ -77,7 +77,7 @@ router.post('/', async (req, res) => {
     ];
 
     const response = await ai.models.generateContent({
-      model: process.env.GEMINI_MODEL || 'gemini-flash-latest',
+      model: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
       contents,
       config: {
         systemInstruction: SYSTEM_INSTRUCTION,

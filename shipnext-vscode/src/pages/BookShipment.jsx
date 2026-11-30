@@ -163,8 +163,23 @@ const [pickupError, setPickupError] = useState('');
 const [selectedCourier, setSelectedCourier] = useState(
   calculatorData.selectedCourier || 'SKYKING'
 );
-  const [shipmentWeight, setShipmentWeight] = useState('0.5');
-  const [rateResult, setRateResult] = useState(null);
+const [shipmentWeight, setShipmentWeight] = useState(
+  calculatorData.weight || '0.5'
+);
+const [rateResult, setRateResult] = useState(() => {
+  if (
+    calculatorData.estimatedRate !== undefined &&
+    Number.isFinite(Number(calculatorData.estimatedRate))
+  ) {
+    return {
+      total: Number(calculatorData.estimatedRate),
+      courier: calculatorData.selectedCourier,
+      mode: calculatorData.selectedMode,
+    };
+  }
+
+  return null;
+});
   const [rateError, setRateError] = useState('');
 const [bookingTab, setBookingTab] = useState('single');
   // COURIER OPTIONS
@@ -256,9 +271,9 @@ useEffect(() => {
         locations.find(location => location.isDefault) ||
         locations[0];
 
-      if (defaultLocation) {
-        applyPickupLocation(defaultLocation);
-      }
+      if (defaultLocation && !fromRateCalculator) {
+  applyPickupLocation(defaultLocation);
+}
     } catch (error) {
       setPickupError(error.message);
     } finally {
@@ -291,10 +306,7 @@ useEffect(() => {
       setRateError('');
     }
 
-    if (['length', 'width', 'height'].includes(name)) {
-      setRateResult(null);
-      setRateError('');
-    }
+    
   };
 
   const fieldProps = {
@@ -304,7 +316,7 @@ useEffect(() => {
 
   // CHECK PIN CODE SERVICEABILITY
   const handleServiceabilityCheck = async (e) => {
-    e.preventDefault();
+    e?.preventDefault?.();
 
     const pickup = formData.pickupPincode.trim();
     const delivery = formData.deliveryPincode.trim();
@@ -415,9 +427,15 @@ useEffect(() => {
       setCheckingServiceability(false);
     }
   };
-
+  
+useEffect(() => {
+  if (fromRateCalculator) {
+    handleServiceabilityCheck();
+  }
+}, []);
   // CALCULATE SHIPPING RATE
   const calculateRate = async () => {
+    console.log('SHIPNEXT: calculateRate() STARTED');
     try {
       setRateError('');
       setRateResult(null);
@@ -459,6 +477,10 @@ useEffect(() => {
       );
 
       const data = await response.json();
+      console.log('SHIPNEXT: QUOTE API RESPONSE:', {
+  status: response.status,
+  data,
+});
 
       if (!response.ok || !data.success) {
         throw new Error(
@@ -473,7 +495,15 @@ useEffect(() => {
       );
     }
   };
+useEffect(() => {
+  if (fromRateCalculator && hasCheckedServiceability) {
+    calculateRate();
+  }
+}, [hasCheckedServiceability]);
 
+useEffect(() => {
+  console.log('SHIPNEXT RATE RESULT STATE:', rateResult);
+}, [rateResult]);
   const handleRateCalculation = (e) => {
     e.preventDefault();
     calculateRate();
@@ -501,6 +531,15 @@ useEffect(() => {
         alert('No shipping mode is available for these PIN codes.');
         return false;
       }
+      console.log('SHIPNEXT RATE DEBUG:', {
+  hasCheckedServiceability,
+  availableModes,
+  rateMode,
+  selectedCourier,
+  shipmentWeight,
+  rateResult,
+  rateError,
+});
 
       if (!rateResult) {
         alert('Please calculate shipping charges before continuing.');

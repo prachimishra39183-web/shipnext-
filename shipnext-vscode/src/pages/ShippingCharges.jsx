@@ -1,4 +1,4 @@
-
+import './ShippingCharges.css';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import API_URL from '../config/api';
@@ -367,10 +367,7 @@ const eligibleCouriers = courierResults.filter(
     return (
       <div className="booking-page">
         <header className="booking-header">
-          <Link to="/dashboard" className="logo">
-            <span className="logo-icon">S</span>
-            Ship<span>Next</span>
-          </Link>
+      
         </header>
 
         <main className="charges-container">
@@ -464,10 +461,7 @@ const eligibleCouriers = courierResults.filter(
   return (
     <div className="booking-page">
       <header className="booking-header">
-        <Link to="/dashboard" className="logo">
-          <span className="logo-icon">S</span>
-          Ship<span>Next</span>
-        </Link>
+        
 
         <Link to="/book-shipment" className="booking-back">
           ← Back to Shipment Details
