@@ -91,13 +91,9 @@ function Login() {
       </div>
 
       <header className="sn-login-topbar">
-        <a href="/" className="sn-login-brand">
-          <img src="/logo.jpeg" alt="ShipNext Logo" />
-        </a>
+        
 
-        <a href="/" className="sn-login-home-link">
-          Back to website <span>↗</span>
-        </a>
+      
       </header>
 
       <main className="sn-login-content">

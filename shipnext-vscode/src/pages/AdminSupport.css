@@ -1147,3 +1147,118 @@
     width: 100%;
   }
 }
+/* PREMIUM SUPPORT MANAGEMENT HEADER */
+.sn-support-admin-header {
+  width: 100%;
+  min-height: 190px;
+  padding: 30px 32px;
+  display: grid;
+  grid-template-columns: 1fr 2fr 1fr;
+  align-items: center;
+  gap: 20px;
+
+  background: linear-gradient(
+    120deg,
+    #173b8f 0%,
+    #3456c7 45%,
+    #6846bd 100%
+  ) !important;
+
+  border: none;
+  border-radius: 18px;
+  box-shadow: 0 12px 30px rgba(49, 66, 160, 0.22);
+  position: relative;
+  overflow: hidden;
+}
+
+/* BACK BUTTON */
+.sn-support-back-btn {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 17px;
+
+  background: rgba(255, 255, 255, 0.13);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 9px;
+
+  color: #ffffff;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 700;
+  transition: 0.25s ease;
+}
+
+.sn-support-back-btn:hover {
+  background: #ffffff;
+  color: #3456c7;
+}
+
+/* CENTER TITLE */
+.sn-support-header-title {
+  text-align: center;
+  position: relative;
+  z-index: 1;
+}
+
+.sn-support-admin-eyebrow {
+  display: block;
+  color: #dbeafe !important;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 2.5px;
+  margin-bottom: 10px;
+}
+
+.sn-support-header-title h1 {
+  color: #ffffff !important;
+  font-size: 35px;
+  font-weight: 850;
+  margin: 0 0 10px;
+  letter-spacing: -0.8px;
+}
+
+.sn-support-header-title h1 span {
+  color: #e0d7ff !important;
+}
+
+.sn-support-header-title p {
+  color: #e5e7ff !important;
+  font-size: 13px;
+  margin: 0;
+}
+
+/* RIGHT DECORATIVE ICON */
+.sn-support-header-decoration {
+  justify-self: end;
+  width: 65px;
+  height: 65px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 18px;
+}
+
+/* RESPONSIVE */
+@media (max-width: 768px) {
+  .sn-support-admin-header {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+    gap: 20px;
+    padding: 25px 18px;
+  }
+
+  .sn-support-back-btn,
+  .sn-support-header-decoration {
+    justify-self: center;
+  }
+
+  .sn-support-header-title h1 {
+    font-size: 27px;
+  }
+}

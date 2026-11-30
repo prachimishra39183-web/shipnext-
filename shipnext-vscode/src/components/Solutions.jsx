@@ -491,33 +491,58 @@ const solutionTabs = [
     label: 'B2B Cargo',
     title: 'B2B Cargo & Bulk Freight Solutions',
     rate: 'Pricing subject to verified freight tariffs.',
-    description: 'Freight workflows for wholesale merchants, manufacturers and business shipments.',
+    description: 'Freight solutions for wholesalers, manufacturers, distributors and businesses transporting commercial consignments.',
     features: [
       'Business shipment workflows',
       'Bulk consignment management',
       'Commercial invoice workflow',
       'Pickup and delivery coordination',
-      'Carrier integration subject to availability',
+      'Business freight handling',
     ],
   },
- 
+  {
+    id: 'air-cargo',
+    label: 'Air Cargo',
+    title: 'Air Cargo & Priority Freight',
+    rate: 'Pricing based on chargeable weight, route and applicable air freight tariffs.',
+    description: 'Fast air freight solutions for businesses requiring time-sensitive transportation of commercial goods across domestic and international routes.',
+    features: [
+      'Airport-to-airport cargo movement',
+      'Priority air freight options',
+      'Chargeable weight calculation',
+      'Air cargo documentation support',
+      'Domestic and international air freight',
+    ],
+  },
+  {
+    id: 'ptl-ftl',
+    label: 'PTL / FTL',
+    title: 'Part Truckload & Full Truckload',
+    rate: 'Pricing based on route, vehicle type, load and distance.',
+    description: 'Flexible road freight solutions for businesses moving partial or full truckloads, from smaller consignments to large-volume commercial shipments.',
+    features: [
+      'PTL – shared truck space for partial loads',
+      'FTL – dedicated vehicle for full loads',
+      'Multiple vehicle capacity options',
+      'Business and industrial freight movement',
+      'Pickup and destination coordination',
+    ],
+  },
   {
     id: 'international',
     label: 'International',
     title: 'ShipNext International',
     rate: 'Pricing subject to destination and courier integration.',
-    description: 'Cross-border shipping workflows for merchants exporting to international destinations.',
+    description: 'Cross-border shipping workflows for merchants exporting goods to international destinations.',
     features: [
       'Export documentation workflow',
       'International carrier integration',
       'Destination serviceability',
-      'Customs workflow subject to carrier rules',
+      'Customs clearance workflow subject to carrier rules',
       'International shipment management',
     ],
   },
-  
 ];
-
 const whatsappMessages = {
   booking: {
     label: 'Booking Confirmed',

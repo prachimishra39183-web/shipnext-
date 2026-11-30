@@ -1,4 +1,4 @@
-
+import CustomerProfileGuard from './components/CustomerProfileGuard.jsx';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 
 import Home from './pages/Home.jsx';
@@ -49,6 +49,8 @@ import NdrManagement from './components/NdrManagement';
 import RtoManagement from './components/RtoManagement';
 import AdminSettings from './pages/AdminSettings.jsx';
 import AdminRateMaster from './pages/AdminRateMaster.jsx';
+import AdminStaffManagement from './pages/AdminStaffManagement';
+import ShipNextChatbot from './components/ShipNextChatbot';
 function App() {
   return (
     <BrowserRouter>
@@ -75,44 +77,35 @@ function App() {
             <Route path="/products/:slug" element={<ProductPage />} />
             <Route path="/platform/:slug" element={<PlatformPage />} />
 
-            {/* CUSTOMER PROTECTED PAGES */}
-            <Route element={<ProtectedRoute allowedRole="CUSTOMER" />}>
-              <Route path="/dashboard" element={<CustomerDashboard />} />
-              <Route path="/book-shipment" element={<BookShipment />} />
-              <Route path="/bulk-booking" element={<BulkBooking />} />
-             <Route path="/shipping-charges" element={<ShippingCharges />} />
+{/* CUSTOMER PROTECTED PAGES */}
+<Route element={<ProtectedRoute allowedRole="CUSTOMER" />}>
 
-<Route path="/shipping-charges/:draftId" element={<ShippingCharges />} />
-              <Route path="/wallet" element={<Wallet />} />
-<Route path="/settlement" element={<Settlement />} />
-              
-              <Route path="/shipments" element={<MyShipments />} />
-              <Route path="/profile" element={<MyProfile />} />
-              <Route path="/support" element={<Support />} />
-                <Route path="/billing" element={<CustomerInvoices />} />
-              <Route path="/refunds" element={<CustomerRefunds />} />
-              
-              <Route
-  path="/child-accounts"
-  element={<CustomerChildAccounts />}
-/>
-<Route
-  path="/ndr-management"
-  element={<NdrManagement />}
-/>
+  {/* Profile is accessible even before completion */}
+  <Route path="/profile" element={<MyProfile />} />
 
-<Route
-  path="/rto-management"
-  element={<RtoManagement />}
-/>
-<Route
-  path="/cod-remittance"
-  element={<CustomerCodRemittance />}
-/>
-              <Route path="/settings" element={<CustomerSettings />} />
-              <Route path="/invoices" element={<CustomerInvoices />} />
-              
-            </Route>
+  {/* All other customer features require completed basic details */}
+  <Route element={<CustomerProfileGuard />}>
+
+    <Route path="/dashboard" element={<CustomerDashboard />} />
+    <Route path="/book-shipment" element={<BookShipment />} />
+    <Route path="/bulk-booking" element={<BulkBooking />} />
+    <Route path="/shipping-charges" element={<ShippingCharges />} />
+    <Route path="/shipping-charges/:draftId" element={<ShippingCharges />} />
+    <Route path="/wallet" element={<Wallet />} />
+    <Route path="/settlement" element={<Settlement />} />
+    <Route path="/shipments" element={<MyShipments />} />
+    <Route path="/support" element={<Support />} />
+    <Route path="/billing" element={<CustomerInvoices />} />
+    <Route path="/refunds" element={<CustomerRefunds />} />
+    <Route path="/child-accounts" element={<CustomerChildAccounts />} />
+    <Route path="/ndr-management" element={<NdrManagement />} />
+    <Route path="/rto-management" element={<RtoManagement />} />
+    <Route path="/cod-remittance" element={<CustomerCodRemittance />} />
+    <Route path="/settings" element={<CustomerSettings />} />
+    <Route path="/invoices" element={<CustomerInvoices />} />
+
+  </Route>
+</Route>
 
            
 {/* ADMIN PROTECTED PAGES */}
@@ -123,6 +116,10 @@ function App() {
       <Route
   path="/admin/customer-details/:customerId"
   element={<AdminCustomerDetails />}
+/>
+              <Route
+  path="/admin/staff-management"
+  element={<AdminStaffManagement />}
 />
 <Route
   path="/admin/rate-master"
@@ -168,6 +165,7 @@ function App() {
 
 
           </Routes>
+          <ShipNextChatbot />
         </div>
       </div>
     </BrowserRouter>

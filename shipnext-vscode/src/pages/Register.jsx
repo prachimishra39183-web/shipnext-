@@ -13,12 +13,6 @@ function Register() {
     confirmPassword: '',
   });
 
-  const [documents, setDocuments] = useState({
-    aadhaar: null,
-    pan: null,
-    cancelledCheque: null,
-  });
-
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -31,38 +25,6 @@ function Register() {
     }));
   };
 
-  const handleDocumentChange = (event) => {
-    const { name, files } = event.target;
-    const file = files?.[0];
-
-    if (!file) return;
-
-    const allowedTypes = [
-      'image/jpeg',
-      'image/png',
-      'application/pdf',
-    ];
-
-    if (!allowedTypes.includes(file.type)) {
-      setError('Only JPG, PNG and PDF documents are allowed.');
-      event.target.value = '';
-      return;
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      setError('Each document must be 5 MB or smaller.');
-      event.target.value = '';
-      return;
-    }
-
-    setError('');
-
-    setDocuments((previous) => ({
-      ...previous,
-      [name]: file,
-    }));
-  };
-
   const handleRegister = async (event) => {
     event.preventDefault();
     setError('');
@@ -72,32 +34,20 @@ function Register() {
       return;
     }
 
-    if (
-      !documents.aadhaar ||
-      !documents.pan ||
-      !documents.cancelledCheque
-    ) {
-      setError('Please upload all three mandatory documents.');
-      return;
-    }
-
     setLoading(true);
 
     try {
-      const uploadData = new FormData();
-
-      uploadData.append('fullName', formData.fullName);
-      uploadData.append('email', formData.email);
-      uploadData.append('phone', formData.phone);
-      uploadData.append('password', formData.password);
-
-      uploadData.append('aadhaar', documents.aadhaar);
-      uploadData.append('pan', documents.pan);
-      uploadData.append('cancelledCheque', documents.cancelledCheque);
-
       const response = await fetch(`${API_URL}/api/auth/register`, {
         method: 'POST',
-        body: uploadData,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          fullName: formData.fullName,
+          email: formData.email,
+          phone: formData.phone,
+          password: formData.password,
+        }),
       });
 
       const data = await response.json();
@@ -108,7 +58,6 @@ function Register() {
 
       alert('Your ShipNext account has been created successfully!');
       navigate('/login');
-
     } catch (error) {
       setError(error.message || 'Unable to connect to ShipNext.');
     } finally {
@@ -116,36 +65,13 @@ function Register() {
     }
   };
 
-  const documentFields = [
-    {
-      name: 'aadhaar',
-      title: 'Aadhaar Card',
-      description: 'Upload your Aadhaar identity document',
-      number: '01',
-    },
-    {
-      name: 'pan',
-      title: 'PAN Card',
-      description: 'Upload your PAN identity document',
-      number: '02',
-    },
-    {
-      name: 'cancelledCheque',
-      title: 'Cancelled Cheque',
-      description: 'Upload your bank verification document',
-      number: '03',
-    },
-  ];
-
   return (
     <div className="sn-register-page">
       <div className="sn-register-glow sn-register-glow-one" />
       <div className="sn-register-glow sn-register-glow-two" />
 
       <header className="sn-register-header">
-        <Link to="/" className="sn-register-logo">
-          <img src="/logo.jpeg" alt="ShipNext" />
-        </Link>
+           
 
         <Link to="/login" className="sn-register-header-link">
           Already registered? <span>Sign In</span>
@@ -171,11 +97,11 @@ function Register() {
           <div className="sn-register-highlights">
             <div>
               <strong>01</strong>
-              <span>Account Setup</span>
+              <span>Quick Registration</span>
             </div>
             <div>
               <strong>02</strong>
-              <span>Identity Verification</span>
+              <span>Account Access</span>
             </div>
             <div>
               <strong>03</strong>
@@ -197,7 +123,7 @@ function Register() {
           <form onSubmit={handleRegister}>
             <div className="sn-register-section-title">
               <span>01</span>
-              Personal Information
+              Account Information
             </div>
 
             <div className="sn-register-fields">
@@ -210,6 +136,7 @@ function Register() {
                   placeholder="Enter your full name"
                   value={formData.fullName}
                   onChange={handleChange}
+                  autoComplete="name"
                   required
                 />
               </div>
@@ -223,6 +150,7 @@ function Register() {
                   placeholder="you@example.com"
                   value={formData.email}
                   onChange={handleChange}
+                  autoComplete="email"
                   required
                 />
               </div>
@@ -238,6 +166,7 @@ function Register() {
                   maxLength={10}
                   value={formData.phone}
                   onChange={handleChange}
+                  autoComplete="tel"
                   required
                 />
               </div>
@@ -252,6 +181,7 @@ function Register() {
                   minLength={8}
                   value={formData.password}
                   onChange={handleChange}
+                  autoComplete="new-password"
                   required
                 />
               </div>
@@ -266,63 +196,10 @@ function Register() {
                   minLength={8}
                   value={formData.confirmPassword}
                   onChange={handleChange}
+                  autoComplete="new-password"
                   required
                 />
               </div>
-            </div>
-
-            <div className="sn-register-section-title sn-register-kyc-title">
-              <span>02</span>
-              Identity Verification
-            </div>
-
-            <div className="sn-register-kyc-banner">
-              <div>
-                <strong>Complete your KYC verification</strong>
-                <p>
-                  All three documents are mandatory. JPG, PNG or PDF,
-                  maximum 5 MB per document.
-                </p>
-              </div>
-              <span>3 REQUIRED</span>
-            </div>
-
-            <div className="sn-register-documents">
-              {documentFields.map((document) => (
-                <div className="sn-register-document" key={document.name}>
-                  <div className="sn-register-document-top">
-                    <span>{document.number}</span>
-                    <small>REQUIRED</small>
-                  </div>
-
-                  <h3>{document.title}</h3>
-                  <p>{document.description}</p>
-
-                  <label
-                    htmlFor={`register-${document.name}`}
-                    className="sn-register-upload"
-                  >
-                    {documents[document.name]
-                      ? 'Replace Document'
-                      : 'Choose Document'}
-
-                    <input
-                      id={`register-${document.name}`}
-                      name={document.name}
-                      type="file"
-                      accept="image/jpeg,image/png,application/pdf"
-                      onChange={handleDocumentChange}
-                      required
-                    />
-                  </label>
-
-                  <div className="sn-register-file">
-                    {documents[document.name]
-                      ? documents[document.name].name
-                      : 'No file selected'}
-                  </div>
-                </div>
-              ))}
             </div>
 
             {error && (
@@ -341,7 +218,7 @@ function Register() {
             </button>
 
             <p className="sn-register-secure-note">
-              Your submitted documents are used for account verification.
+              You can complete your KYC verification later from your account.
             </p>
           </form>
         </section>

@@ -329,9 +329,9 @@ button {
 
   margin-top: 35px;
 
-  color: #59677d;
+  color: #020408;
 
-  font-size: 12px;
+  font-size: 17px;
 
   font-weight: 600;
 
@@ -20994,5 +20994,71 @@ min-height: auto !important;
 
   .sn-rate-book-btn {
     width: 100%;
+  }
+}
+.hero-air-highlight {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 22px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fff4ed 0%, #ffe0d1 100%);
+  border: 1px solid #ff8a65;
+  box-shadow: 0 8px 25px rgba(255, 75, 35, 0.22);
+  color: #242424;
+  transition: all 0.3s ease;
+}
+
+.hero-air-highlight:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 30px rgba(255, 75, 35, 0.32);
+}
+
+.air-highlight-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: #ff3b1f;
+  color: #ffffff;
+  font-size: 24px;
+}
+
+.air-highlight-content {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.air-highlight-top {
+  color: #e34324;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.8px;
+}
+
+.air-highlight-content strong {
+  color: #171717;
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.air-highlight-bottom {
+  color: #555;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+@media (max-width: 600px) {
+  .hero-actions {
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+
+  .hero-air-highlight {
+    padding: 11px 16px;
   }
 }

@@ -6,6 +6,7 @@ import API_URL from '../config/api';
 import './AdminCustomers.css';
 
 function AdminCustomers() {
+  const [updatingCustomerId, setUpdatingCustomerId] = useState(null);
   const navigate = useNavigate();
   const [customers, setCustomers] = useState([]);
   const [search, setSearch] = useState('');
@@ -111,7 +112,71 @@ function AdminCustomers() {
       setDocumentLoading(false);
     }
   };
+const handleAccountControl = async (customer, selectedAction) => {
+  if (!selectedAction) return;
 
+  const [action, duration] = selectedAction.split(':');
+
+  const actionLabels = {
+    ACTIVATE: 'activate',
+    DEACTIVATE: 'permanently deactivate',
+    TEMPORARY_DEACTIVATE: 'temporarily deactivate'
+  };
+
+  const durationLabels = {
+    24: '24 hours',
+    168: '7 days',
+    720: '30 days'
+  };
+
+  const confirmation = window.confirm(
+    `Are you sure you want to ${actionLabels[action]} ${customer.name}?` +
+    (duration ? ` Duration: ${durationLabels[duration]}.` : '')
+  );
+
+  if (!confirmation) return;
+
+  try {
+    setUpdatingCustomerId(customer.id);
+
+    const token = sessionStorage.getItem('shipnextToken');
+
+    const response = await fetch(
+      `${API_URL}/api/admin/customers/${customer.id}/status`,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          action,
+          ...(duration ? { durationHours: Number(duration) } : {})
+        })
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || 'Unable to update account.');
+    }
+
+    setCustomers((previous) =>
+      previous.map((item) =>
+        item.id === customer.id
+          ? { ...item, ...data.customer }
+          : item
+      )
+    );
+
+    alert(data.message || 'Customer account updated successfully.');
+  } catch (err) {
+    alert(err.message || 'Unable to update customer account.');
+  } finally {
+    setUpdatingCustomerId(null);
+  }
+};
   const closeDocumentViewer = () => {
     setSelectedDocument(null);
   };
@@ -256,8 +321,10 @@ function AdminCustomers() {
                       <th>Customer</th>
                       <th>Contact Details</th>
                       <th>Wallet Balance</th>
-                      <th>Account Status</th>
-                      <th>Joined Date</th>
+                     <th>Account Status</th>
+<th>Account Controls</th>
+<th>Joined Date</th>
+                    
                       <th>KYC Documents</th>
                     </tr>
                   </thead>
@@ -308,12 +375,53 @@ function AdminCustomers() {
                           </strong>
                         </td>
 
-                        <td>
-                          <span className={`sn-account-status ${customer.isActive ? 'is-active' : 'is-inactive'}`}>
-                            <span />
-                            {customer.isActive ? 'Active' : 'Inactive'}
-                          </span>
-                        </td>
+                      <td>
+  <span
+    className={`sn-account-status ${
+      customer.isActive ? 'is-active' : 'is-inactive'
+    }`}
+  >
+    <span />
+    {customer.isActive
+      ? 'Active'
+      : customer.deactivatedUntil
+        ? 'Temporarily Deactivated'
+        : 'Inactive'}
+  </span>
+</td>
+<td>
+  <select
+    className="sn-customer-control-select"
+    value=""
+    disabled={updatingCustomerId === customer.id}
+    onChange={(event) =>
+      handleAccountControl(customer, event.target.value)
+    }
+  >
+    <option value="" disabled>
+      {updatingCustomerId === customer.id
+        ? 'Updating...'
+        : 'Manage Account'}
+    </option>
+
+    {customer.isActive ? (
+      <>
+        <option value="DEACTIVATE">Deactivate</option>
+        <option value="TEMPORARY_DEACTIVATE:24">
+          Deactivate for 24 Hours
+        </option>
+        <option value="TEMPORARY_DEACTIVATE:168">
+          Deactivate for 7 Days
+        </option>
+        <option value="TEMPORARY_DEACTIVATE:720">
+          Deactivate for 30 Days
+        </option>
+      </>
+    ) : (
+      <option value="ACTIVATE">Activate Account</option>
+    )}
+  </select>
+</td>
 
                         <td>
                           <span className="sn-customer-date">

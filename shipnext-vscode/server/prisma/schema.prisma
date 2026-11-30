@@ -87,7 +87,7 @@ model User {
   passwordHash String
   role         UserRole @default(CUSTOMER)
   isActive     Boolean  @default(true)
-
+deactivatedUntil DateTime?
   wallet                 Wallet?
   shipments              Shipment[]
   transactions           WalletTransaction[]
@@ -127,6 +127,8 @@ model User {
   invoices               ShipmentInvoice[]
   rateMasters RateMaster[]
   adminWalletTransactions WalletTransaction[] @relation("WalletTransactionAdmin")
+  staffProfile StaffProfile?
+  
 }
 
 model Wallet {
@@ -788,4 +790,95 @@ model RateMasterSlab {
   rateMaster            RateMaster @relation(fields: [rateMasterId], references: [id], onDelete: Cascade)
 
   @@unique([rateMasterId, startsAfterWeightGrams, endsAtWeightGrams])
+}
+model StaffProfile {
+  id              String   @id @default(uuid())
+  userId          String   @unique
+  employeeCode    String?  @unique
+  designation     String
+  department      String?
+  employmentType  String?
+  joiningDate     DateTime?
+  permissions     String[] @default([])
+  notes           String?
+
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  attendance      StaffAttendance[]
+  activities      StaffActivityLog[]
+  assignedTasks   StaffTask[] @relation("StaffTaskAssignee")
+  createdTasks    StaffTask[] @relation("StaffTaskCreator")
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+model StaffAttendance {
+  id          String   @id @default(uuid())
+  staffId     String
+  date        DateTime @db.Date
+  checkIn     DateTime?
+  checkOut    DateTime?
+  status      StaffAttendanceStatus @default(PRESENT)
+  notes       String?
+
+  staff       StaffProfile @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([staffId, date])
+  @@index([date])
+}
+model StaffActivityLog {
+  id          String   @id @default(uuid())
+  staffId     String
+  action      String
+  module      String
+  description String?
+  entityType  String?
+  entityId    String?
+  metadata    Json?
+  ipAddress   String?
+
+  staff       StaffProfile @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime @default(now())
+
+  @@index([staffId, createdAt])
+  @@index([module, createdAt])
+}
+model StaffTask {
+  id           String   @id @default(uuid())
+  title        String
+  description  String?
+  priority     String   @default("MEDIUM")
+  status       StaffTaskStatus @default(PENDING)
+  dueDate      DateTime?
+  completedAt  DateTime?
+
+  assignedToId String
+  createdById  String
+
+  assignedTo   StaffProfile @relation("StaffTaskAssignee", fields: [assignedToId], references: [id], onDelete: Cascade)
+  createdBy    StaffProfile @relation("StaffTaskCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([assignedToId, status])
+  @@index([createdById])
+}
+enum StaffAttendanceStatus {
+  PRESENT
+  HALF_DAY
+  ABSENT
+  LEAVE
+  HOLIDAY
+}
+
+enum StaffTaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
 }

@@ -34,6 +34,12 @@ router.get(
           phone: true,
           isActive: true,
           createdAt: true,
+          deactivatedUntil: true,
+wallet: {
+  select: {
+    balance: true,
+  },
+},
           customerDocuments: {
   select: {
     documentType: true,
@@ -57,6 +63,96 @@ router.get(
       return res.status(500).json({
         success: false,
         message: 'Unable to retrieve customers.',
+      });
+    }
+  }
+);
+// ACTIVATE / DEACTIVATE / TEMPORARILY DEACTIVATE CUSTOMER
+router.patch(
+  '/customers/:customerId/status',
+  authenticateToken,
+  authorizeRole('ADMIN'),
+  async (req, res) => {
+    try {
+      const { action, durationHours } = req.body;
+      const { customerId } = req.params;
+
+      const customer = await prisma.user.findFirst({
+        where: {
+          id: customerId,
+          role: 'CUSTOMER',
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      if (!customer) {
+        return res.status(404).json({
+          success: false,
+          message: 'Customer account not found.',
+        });
+      }
+
+      let data = {};
+
+      if (action === 'ACTIVATE') {
+        data = {
+          isActive: true,
+          deactivatedUntil: null,
+        };
+      } else if (action === 'DEACTIVATE') {
+        data = {
+          isActive: false,
+          deactivatedUntil: null,
+        };
+      } else if (action === 'TEMPORARY_DEACTIVATE') {
+        const allowedDurations = [24, 168, 720];
+
+        if (!allowedDurations.includes(Number(durationHours))) {
+          return res.status(400).json({
+            success: false,
+            message: 'Choose 24 hours, 7 days, or 30 days.',
+          });
+        }
+
+        const deactivatedUntil = new Date();
+        deactivatedUntil.setHours(
+          deactivatedUntil.getHours() + Number(durationHours)
+        );
+
+        data = {
+          isActive: false,
+          deactivatedUntil,
+        };
+      } else {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid account action.',
+        });
+      }
+
+      const updatedCustomer = await prisma.user.update({
+        where: { id: customerId },
+        data,
+        select: {
+          id: true,
+          isActive: true,
+          deactivatedUntil: true,
+        },
+      });
+
+      return res.json({
+        success: true,
+        message: 'Customer account updated successfully.',
+        customer: updatedCustomer,
+      });
+    } catch (error) {
+      console.error('Customer account control error:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to update customer account.',
       });
     }
   }

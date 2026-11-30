@@ -9,6 +9,7 @@ import {
   Package,
   ClipboardList,
   Wallet,
+   ChevronRight,
   MessageSquare,
   Headset,
   Building2,
@@ -22,6 +23,7 @@ import {
   MapPin,
   Settings,
   IndianRupee,
+   FileBarChart,
    Calculator,
    ChartNoAxesCombined,
 History
@@ -31,6 +33,20 @@ import './AdminDashboard.css';
 
 const navigation = [
   { title: 'OVERVIEW', items: [
+    {
+  label: "Reports",
+  icon: FileBarChart,
+  children: [
+    {
+      label: "Staff Report",
+      path: "/admin/staff-management"
+    },
+    {
+      label: " Report Analytics",
+      path: "/admin/reports"
+    }
+  ]
+},
   
     { label: 'Customers', path: '/admin/customers', icon: Users },
     { label: 'Shipments', path: '/admin/shipments', icon: Package },
@@ -41,7 +57,7 @@ const navigation = [
        { label: 'Support Tickets', path: '/admin/support', icon: Headset },
      { label: 'PIN Code Blockage', path: '/admin/pincode-blockage', icon: MapPin },
     { label: 'COD Remittance', path: '/admin/cod-remittance', icon: IndianRupee },
-     { label: 'Reports & Analytics', path: '/admin/reports', icon: ChartNoAxesCombined },
+  
       { label: 'Settings', path: '/admin/settings', icon: Settings },
    
   ]},
@@ -85,6 +101,7 @@ const statCards = [
   },
 ];
 function AdminDashboard() {
+  const [reportsOpen, setReportsOpen] = useState(false);
   const navigate = useNavigate();
     const loggedInUser = JSON.parse(
     sessionStorage.getItem('shipnextUser') || '{}'
@@ -223,29 +240,69 @@ useEffect(() => {
           <ShieldCheck size={18} />
         </div>
 
-        <nav className="sn-admin-navigation">
-          {navigation.map((group) => (
-            <div className="sn-admin-nav-group" key={group.title}>
-              <p className="sn-admin-nav-heading">{group.title}</p>
+       <nav className="sn-admin-navigation">
+  {navigation.map((group) => (
+    <div className="sn-admin-nav-group" key={group.title}>
+      <p className="sn-admin-nav-heading">{group.title}</p>
 
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                 
-                return (
-                  <Link
-                    key={item.path}
-                    to={item.path}
-                    className={`sn-admin-nav-link ${item.active ? 'active' : ''}`}
-                  >
-                    <Icon size={18} strokeWidth={1.8} />
-                    <span>{item.label}</span>
-                    {item.active && <i className="sn-admin-active-line" />}
-                  </Link>
-                );
-              })}
+      {group.items.map((item) => {
+        const Icon = item.icon;
+
+        // Reports dropdown
+        if (item.children) {
+          return (
+            <div className="sn-admin-dropdown" key={item.label}>
+              <button
+                type="button"
+                className={`sn-admin-nav-link sn-admin-dropdown-btn ${
+                  reportsOpen ? 'active' : ''
+                }`}
+                onClick={() => setReportsOpen(prev => !prev)}
+              >
+                <Icon size={18} strokeWidth={1.8} />
+
+                <span>{item.label}</span>
+
+                <ChevronRight
+                  size={16}
+                  className={`sn-admin-dropdown-arrow ${
+                    reportsOpen ? 'rotated' : ''
+                  }`}
+                />
+              </button>
+
+              {reportsOpen && (
+                <div className="sn-admin-submenu">
+                  {item.children.map((child) => (
+                    <Link
+                      key={child.path}
+                      to={child.path}
+                      className="sn-admin-submenu-link"
+                    >
+                      {child.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
             </div>
-          ))}
-        </nav>
+          );
+        }
+
+        // Normal navigation links
+        return (
+          <Link
+            key={item.path}
+            to={item.path}
+            className="sn-admin-nav-link"
+          >
+            <Icon size={18} strokeWidth={1.8} />
+            <span>{item.label}</span>
+          </Link>
+        );
+      })}
+    </div>
+  ))}
+</nav>
 
         <div className="sn-admin-sidebar-bottom">
        

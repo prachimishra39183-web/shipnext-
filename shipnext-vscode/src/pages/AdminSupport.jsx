@@ -150,19 +150,26 @@ function AdminSupport() {
 
       <main className="admin-main sn-support-admin-main">
         <header className="sn-support-admin-header">
-            <button
-      type="button"
-      className="sn-back-dashboard"
-      onClick={() => navigate('/admin')}
-    >
-      <ArrowLeft size={16} />
-      <span>Dashboard</span>
-    </button>
-          <div>
-            <span className="sn-support-admin-eyebrow">CUSTOMER EXPERIENCE CENTER</span>
-            <h1>Support <span>Management</span></h1>
-            <p>Manage customer complaints, shipment issues and support resolutions.</p>
-          </div>
+
+  <Link to="/admin" className="sn-support-back-btn">
+    <ArrowLeft size={18} />
+    Back to Dashboard
+  </Link>
+
+  <div className="sn-support-header-title">
+    <span className="sn-support-admin-eyebrow">
+      CUSTOMER EXPERIENCE CENTER
+    </span>
+
+    <h1>
+      Support <span>Management</span>
+    </h1>
+
+    <p>
+      Manage customer complaints, shipment issues and support resolutions.
+    </p>
+  </div>
+        
 
           <button
             type="button"
@@ -178,23 +185,10 @@ function AdminSupport() {
           <div className="sn-support-admin-error">{error}</div>
         )}
 
-        <section className="sn-support-admin-hero">
-          <div className="sn-support-admin-hero-copy">
-            <span className="sn-support-admin-eyebrow">SHIPNEXT SUPPORT OPERATIONS</span>
-            <h2>Service starts<br /><span>with support.</span></h2>
-            <p>
-              One centralized workspace to review complaints, track shipment
-              issues and respond to customers.
-            </p>
-          </div>
-
-          <div className="sn-support-admin-hero-visual">
-            <div className="sn-support-admin-orbit orbit-one" />
-            <div className="sn-support-admin-orbit orbit-two" />
-            <div className="sn-support-admin-hero-symbol">S</div>
-            <span>SUPPORT OPERATIONS</span>
-          </div>
-        </section>
+        <br></br>
+ <br></br>
+        <br></br>
+ <br></br>
 
         <section className="sn-support-admin-stats">
           <article className="sn-support-admin-stat stat-total">
@@ -246,7 +240,7 @@ function AdminSupport() {
         <section className="sn-support-admin-section">
           <div className="sn-support-admin-section-heading">
             <div>
-              <span className="sn-support-admin-eyebrow">TICKET CONTROL CENTER</span>
+             
               <h2>Customer Support Tickets</h2>
               <p>Review customer details, shipment references and reply to tickets.</p>
             </div>

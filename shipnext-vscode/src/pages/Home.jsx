@@ -440,10 +440,20 @@ D2C & B2B Logistics // 19,300+ PIN Codes · AI Carrier Core · Smart NDR.
               One connected logistics platform to manage dispatches, track parcels in real time, and streamline merchant operations with automated wallet debits.
             </p>
 
-            <div className="hero-actions">
-             
-              <a href="#track" className="secondary-button">Track Your Parcel</a>
-            </div>
+           <div className="hero-actions">
+  <a href="#track" className="secondary-button">
+    Track Your Parcel
+  </a>
+
+  <div className="hero-air-highlight">
+    <span className="air-highlight-icon">✈</span>
+    <div className="air-highlight-content">
+      <span className="air-highlight-top">AIR SERVICE</span>
+      <strong>Up to 100 KG</strong>
+      <span className="air-highlight-bottom">Next-Day Delivery</span>
+    </div>
+  </div>
+</div>
 
             <div className="hero-trust">
               <div>✓ Easy online booking</div>
