@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import API_URL from '../config/api';
+import ShipNextLoader from './ShipNextLoader.jsx';
 
 function CustomerProfileGuard() {
   const [checking, setChecking] = useState(true);
@@ -63,7 +64,7 @@ function CustomerProfileGuard() {
   }, []);
 
   if (checking) {
-    return <div className="sn-profile-alert">Checking your profile...</div>;
+    return <ShipNextLoader />;
   }
 
   if (error) {

@@ -128,7 +128,7 @@ function CustomerChildAccounts() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.message || 'Unable to create branch.');
+        throw new Error(data.message || 'Unable to create Child.');
       }
 
       setNotice('Your new branch has been created successfully.');
@@ -314,7 +314,7 @@ function CustomerChildAccounts() {
                   className="child-add-button"
                   onClick={() => setShowModal(true)}
                 >
-                  <Plus size={17} /> Create Your First Child Account
+                   Create Your First Child Account
                 </button>
               )}
             </div>
@@ -580,8 +580,8 @@ function CustomerChildAccounts() {
                   className="child-add-button"
                   disabled={saving}
                 >
-                  {saving ? 'Creating...' : 'Create Branch'}
-                  {!saving && <Plus size={17} />}
+                  {saving ? 'Creating...' : 'Create Child'}
+                  {!saving }
                 </button>
               </div>
 

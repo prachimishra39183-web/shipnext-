@@ -149,10 +149,25 @@ useEffect(() => {
         Authorization: `Bearer ${token}`,
       };
 
-      const [shipmentResponse, walletResponse] = await Promise.all([
-        fetch(`${API_URL}/api/shipments/my`, { headers }),
-        fetch(`${API_URL}/api/wallet/me`, { headers }),
-      ]);
+      const startTime = performance.now();
+
+const [shipmentResponse, walletResponse] = await Promise.all([
+  (async () => {
+    const start = performance.now();
+    const response = await fetch(`${API_URL}/api/shipments/my`, { headers });
+    console.log('Shipments API:', (performance.now() - start).toFixed(0), 'ms');
+    return response;
+  })(),
+
+  (async () => {
+    const start = performance.now();
+    const response = await fetch(`${API_URL}/api/wallet/me`, { headers });
+    console.log('Wallet API:', (performance.now() - start).toFixed(0), 'ms');
+    return response;
+  })(),
+]);
+
+console.log('Total dashboard API time:', (performance.now() - startTime).toFixed(0), 'ms');
 
       const shipmentData = await shipmentResponse.json();
       const walletData = await walletResponse.json();
