@@ -12,16 +12,18 @@ function Register() {
     password: '',
     confirmPassword: '',
   });
-
+const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
   const navigate = useNavigate();
 
   const handleChange = (event) => {
+    const { name, value } = event.target;
+
     setFormData((previous) => ({
       ...previous,
-      [event.target.name]: event.target.value,
+      [name]: name === 'phone' ? value.replace(/\D/g, '').slice(0, 10) : value,
     }));
   };
 
@@ -29,8 +31,27 @@ function Register() {
     event.preventDefault();
     setError('');
 
+    const fullName = formData.fullName.trim();
+    const email = formData.email.trim().toLowerCase();
+    const phone = formData.phone.trim();
+
+    if (!fullName || !email || !phone || !formData.password) {
+      setError('Please complete all required fields.');
+      return;
+    }
+
+    if (!/^[0-9]{10}$/.test(phone)) {
+      setError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+
+    if (formData.password.length < 8) {
+      setError('Password must be at least 8 characters.');
+      return;
+    }
+
     if (formData.password !== formData.confirmPassword) {
-      setError('Passwords do not match!');
+      setError('Passwords do not match.');
       return;
     }
 
@@ -43,9 +64,9 @@ function Register() {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          fullName: formData.fullName,
-          email: formData.email,
-          phone: formData.phone,
+          fullName,
+          email,
+          phone,
           password: formData.password,
         }),
       });
@@ -56,8 +77,12 @@ function Register() {
         throw new Error(data.message || 'Registration failed.');
       }
 
-      alert('Your ShipNext account has been created successfully!');
-      navigate('/login');
+     setSuccess('Your ShipNext account has been created successfully!');
+
+setTimeout(() => {
+  navigate('/login');
+}, 2000);
+
     } catch (error) {
       setError(error.message || 'Unable to connect to ShipNext.');
     } finally {
@@ -71,8 +96,6 @@ function Register() {
       <div className="sn-register-glow sn-register-glow-two" />
 
       <header className="sn-register-header">
-           
-
         <Link to="/login" className="sn-register-header-link">
           Already registered? <span>Sign In</span>
         </Link>
@@ -117,6 +140,7 @@ function Register() {
               <h2>Join ShipNext</h2>
               <p>Enter your details to get started.</p>
             </div>
+
             <div className="sn-register-card-number">01</div>
           </div>
 
@@ -162,11 +186,11 @@ function Register() {
                   name="phone"
                   type="tel"
                   placeholder="10-digit mobile number"
-                  pattern="[0-9]{10}"
-                  maxLength={10}
                   value={formData.phone}
                   onChange={handleChange}
                   autoComplete="tel"
+                  inputMode="numeric"
+                  maxLength={10}
                   required
                 />
               </div>
@@ -201,7 +225,15 @@ function Register() {
                 />
               </div>
             </div>
-
+               {success && (
+  <div className="sn-register-success">
+    <div className="sn-register-success-icon">✓</div>
+    <div className="sn-register-success-content">
+      <strong>Account Created Successfully</strong>
+      <span>{success}</span>
+    </div>
+  </div>
+)}
             {error && (
               <div className="sn-register-error">
                 {error}
@@ -218,7 +250,7 @@ function Register() {
             </button>
 
             <p className="sn-register-secure-note">
-              You can complete your KYC verification later from your account.
+              KYC verification can be completed later from your account.
             </p>
           </form>
         </section>
