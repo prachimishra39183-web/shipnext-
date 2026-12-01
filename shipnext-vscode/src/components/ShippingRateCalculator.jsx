@@ -428,175 +428,181 @@ const calculateRate = async (e) => {
         </>
       )}
 
-         {/* RATE CALCULATION */}
+{/* TWO COLUMN RATE WORKSPACE */}
+<div className="sn-rate-workspace">
 
-{hasCheckedServiceability && availableModes.length > 0 && (
-  <form onSubmit={calculateRate} className="sn-rate-form">
+  {/* LEFT CARD: SHIPMENT DETAILS */}
+  <div className="sn-rate-input-column">
 
-    <div className="sn-rate-form-heading">
-      <span className="sn-eyebrow">SHIPMENT DETAILS</span>
-      <h3>Calculate Your Shipping Rates</h3>
-      <p>Compare available courier rates for your shipment.</p>
-    </div>
+    {hasCheckedServiceability && availableModes.length > 0 && (
+      <form onSubmit={calculateRate} className="sn-rate-form">
 
-    <div className="sn-calc-pin-grid">
-
-      <div className="sn-calc-field">
-        <label htmlFor="calc-weight">
-          Package Weight (kg)
-        </label>
-
-        <input
-          id="calc-weight"
-          type="number"
-          min="0.5"
-          step="0.01"
-          value={shipmentWeight}
-          onChange={(e) => {
-            setShipmentWeight(e.target.value);
-            setRateResults([]);
-            setRateError('');
-          }}
-          required
-        />
-
-        <small>Minimum chargeable weight is 0.5 kg</small>
-      </div>
-
-      <div className="sn-calc-field">
-        <label htmlFor="calc-value">
-          Shipment Value (₹)
-        </label>
-
-        <input
-          id="calc-value"
-          type="number"
-          min="1"
-          value={shipmentValue}
-          onChange={(e) => {
-            setShipmentValue(e.target.value);
-            setRateResults([]);
-            setRateError('');
-          }}
-          required
-        />
-      </div>
-
-    </div>
-
-    <button
-      type="submit"
-      className="sn-calculate-btn"
-      disabled={
-        calculatingRate ||
-        checkingServiceability ||
-        Number(shipmentWeight) < 0.5 ||
-        Number(shipmentValue) <= 0
-      }
-    >
-      {calculatingRate
-        ? 'Comparing Courier Rates...'
-        : 'Calculate Rates'}
-
-      {!calculatingRate && <span>→</span>}
-    </button>
-
-  </form>
-)}
-
-        
-        {/* ALL COURIER RATE RESULTS */}
-
-{rateResults.length > 0 && (
-  <div className="sn-rate-results-section">
-
-    <div className="sn-rate-results-heading">
-      <div>
-        <span className="sn-eyebrow">SHIPNEXT RATE COMPARISON</span>
-        <h3>Serviceable Courier Partners</h3>
-        <p>
-          {rateResults.length} available shipping options
-        </p>
-      </div>
-
-      <span className="sn-rate-count">
-        {rateResults.length} RATES
-      </span>
-    </div>
-
-    <div className="sn-rate-results-list">
-
-      {rateResults.map((rate, index) => (
-        <div
-          className="sn-rate-option"
-          key={`${rate.courier}-${rate.mode}`}
-        >
-
-          <div className="sn-rate-option-left">
-
-            <div className="sn-rate-courier-icon">
-              {getCourierName(rate.courier).charAt(0)}
-            </div>
-
-            <div className="sn-rate-courier-details">
-
-              <strong>
-                {getCourierName(rate.courier)} {modeNames[rate.mode]}
-              </strong>
-
-              <span className="sn-rate-mode-label">
-                {modeNames[rate.mode]}
-              </span>
-
-              {rate.estimatedDeliveryDays != null && (
-                <small>
-                  EDD within {rate.estimatedDeliveryDays} days
-                </small>
-              )}
-
-              {rate.edd && (
-                <small>{rate.edd}</small>
-              )}
-
-            </div>
-
-          </div>
-
-          <div className="sn-rate-option-price">
-            <strong>{formatMoney(rate.total)}</strong>
-            <span>Estimated charge</span>
-          </div>
-          <div className="sn-rate-option-action">
- <Link
-  to="/book-shipment"
-  state={{
-    fromRateCalculator: true,
-    pickupPincode,
-    deliveryPincode,
-    weight: shipmentWeight,
-    shipmentValue,
-    selectedCourier: rate.courier,
-    selectedMode: rate.mode,
-    estimatedRate: rate.total,
-  }}
-  className="sn-rate-book-btn"
->
-  Book Shipment
-  <ArrowRight size={16} />
-</Link>
-</div>
+        <div className="sn-rate-form-heading">
+          <span className="sn-eyebrow">SHIPMENT DETAILS</span>
+          <h3>Calculate Your Shipping Rates</h3>
+          <p>Compare available courier rates for your shipment.</p>
         </div>
-      ))}
 
-    </div>
+        <div className="sn-calc-pin-grid">
 
-    <div className="sn-rate-results-footer">
-      Rates are estimates and may change after shipment verification
-      and applicable charges.
-    </div>
+          <div className="sn-calc-field">
+            <label htmlFor="calc-weight">Package Weight (kg)</label>
+            <input
+              id="calc-weight"
+              type="number"
+              min="0.5"
+              step="0.01"
+              value={shipmentWeight}
+              onChange={(e) => {
+                setShipmentWeight(e.target.value);
+                setRateResults([]);
+                setRateError('');
+              }}
+              required
+            />
+            <small>Minimum chargeable weight is 0.5 kg</small>
+          </div>
+
+          <div className="sn-calc-field">
+            <label htmlFor="calc-value">Shipment Value (₹)</label>
+            <input
+              id="calc-value"
+              type="number"
+              min="1"
+              value={shipmentValue}
+              onChange={(e) => {
+                setShipmentValue(e.target.value);
+                setRateResults([]);
+                setRateError('');
+              }}
+              required
+            />
+          </div>
+
+        </div>
+
+        {rateError && (
+          <div className="sn-calc-error">{rateError}</div>
+        )}
+
+        <button
+          type="submit"
+          className="sn-calculate-btn"
+          disabled={
+            calculatingRate ||
+            checkingServiceability ||
+            Number(shipmentWeight) < 0.5 ||
+            Number(shipmentValue) <= 0
+          }
+        >
+          {calculatingRate
+            ? 'Comparing Courier Rates...'
+            : 'Calculate Rates'}
+
+          {!calculatingRate && <span>→</span>}
+        </button>
+
+      </form>
+    )}
 
   </div>
-)}
+
+  {/* RIGHT CARD: SHIPNEXT RATE COMPARISON */}
+  <div className="sn-rate-comparison-column">
+
+    {rateResults.length > 0 && (
+      <div className="sn-rate-results-section">
+
+        <div className="sn-rate-results-heading">
+          <div>
+            <span className="sn-eyebrow">
+              SHIPNEXT RATE COMPARISON
+            </span>
+            <h3>Serviceable Courier Partners</h3>
+            <p>{rateResults.length} available shipping options</p>
+          </div>
+
+          <span className="sn-rate-count">
+            {rateResults.length} RATES
+          </span>
+        </div>
+
+        <div className="sn-rate-results-list">
+
+          {rateResults.map((rate) => (
+            <div
+              className="sn-rate-option"
+              key={`${rate.courier}-${rate.mode}`}
+            >
+
+              <div className="sn-rate-option-left">
+
+                <div className="sn-rate-courier-icon">
+                  {getCourierName(rate.courier).charAt(0)}
+                </div>
+
+                <div className="sn-rate-courier-details">
+                  <strong>
+                    {getCourierName(rate.courier)} {modeNames[rate.mode]}
+                  </strong>
+
+                  <span className="sn-rate-mode-label">
+                    {modeNames[rate.mode]}
+                  </span>
+
+                  {rate.estimatedDeliveryDays != null && (
+                    <small>
+                      EDD within {rate.estimatedDeliveryDays} days
+                    </small>
+                  )}
+
+                  {rate.edd && <small>{rate.edd}</small>}
+                </div>
+
+              </div>
+
+              <div className="sn-rate-option-price">
+                <strong>{formatMoney(rate.total)}</strong>
+                <span>Estimated charge</span>
+              </div>
+
+              <div className="sn-rate-option-action">
+                <Link
+                  to="/book-shipment"
+                  state={{
+                    fromRateCalculator: true,
+                    pickupPincode,
+                    deliveryPincode,
+                    weight: shipmentWeight,
+                    shipmentValue,
+                    selectedCourier: rate.courier,
+                    selectedMode: rate.mode,
+                    estimatedRate: rate.total,
+                  }}
+                  className="sn-rate-book-btn"
+                >
+                  Book Shipment
+                  <ArrowRight size={16} />
+                </Link>
+              </div>
+
+            </div>
+          ))}
+
+        </div>
+
+        <div className="sn-rate-results-footer">
+          Rates are estimates and may change after shipment verification
+          and applicable charges.
+        </div>
+
+      </div>
+    )}
+
+  </div>
+
+</div>
+
     </div>
   );
 }
