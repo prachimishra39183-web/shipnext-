@@ -23208,3 +23208,98 @@ body,
     grid-template-columns: 1fr;
   }
 }
+
+/* =====================================
+   COMPANY LOGO UPLOAD
+===================================== */
+
+.label-logo-upload {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 10px;
+  background: #151515;
+  border: 1px solid #303030;
+  border-radius: 6px;
+}
+
+.label-logo-upload h3 {
+  margin: 0;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.label-logo-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 170px;
+  height: 100px;
+  padding: 12px;
+  background: #ffffff;
+  border: 1px solid #e5e5e5;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.label-preview-logo {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.label-logo-upload input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+
+.label-logo-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 11px 20px;
+  background: #ff4b2b;
+  color: #ffffff;
+  border: none;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.label-logo-upload-btn:hover {
+  background: #e63b1f;
+  transform: translateY(-1px);
+}
+
+.label-logo-upload small {
+  color: #999999;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* Mobile responsive */
+@media (max-width: 600px) {
+  .label-logo-upload {
+    padding: 15px;
+  }
+
+  .label-logo-preview {
+    width: 145px;
+    height: 85px;
+  }
+
+  .label-logo-upload-btn {
+    width: 100%;
+  }
+}

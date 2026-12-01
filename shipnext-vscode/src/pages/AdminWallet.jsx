@@ -624,74 +624,7 @@ const confirmWalletAdjustment = async () => {
           )}
         </section>
 
-        <section className="sn-wallet-section">
-          <div className="sn-wallet-section-heading">
-            <div>
-              <span className="sn-wallet-eyebrow">RECHARGE VERIFICATION</span>
-              <h2>Customer Payment Documents</h2>
-              <p>Review customer payment references and uploaded proof documents.</p>
-            </div>
-            <span className="sn-wallet-count">{paymentRequests.length} SUBMISSIONS</span>
-          </div>
-
-          {paymentLoading ? (
-            <div className="sn-wallet-empty">Loading payment documents...</div>
-          ) : paymentError ? (
-            <div className="sn-wallet-empty">
-              Unable to load payment documents: {paymentError}
-            </div>
-          ) : paymentRequests.length === 0 ? (
-            <div className="sn-wallet-empty">
-              <h3>No payment documents submitted</h3>
-              <p>Customer recharge submissions will appear here.</p>
-            </div>
-          ) : (
-            <div className="sn-wallet-table-wrap">
-              <table className="sn-wallet-table">
-                <thead>
-                  <tr>
-                    <th>Customer</th>
-                    <th>Amount</th>
-                    <th>Payment Method</th>
-                    <th>Reference ID</th>
-                    <th>Document</th>
-                    <th>Submitted</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paymentRequests.map((request) => (
-                    <tr key={request.id}>
-                      <td>
-                       
-                         <small className="sn-wallet-subtext">{request.customer}</small>
-                        <small className="sn-wallet-subtext">{request.email}</small>
-                        <small className="sn-wallet-subtext">{request.phone || '—'}</small>
-                      </td>
-                      <td className="sn-wallet-amount">
-                        ₹{Number(request.amount).toFixed(2)}
-                      </td>
-                      <td>{paymentMethodLabel(request.paymentMethod)}</td>
-                      <td>{request.reference || '—'}</td>
-                      <td>
-                        {request.fileName ? (
-                          <button
-                            className="sn-wallet-proof-button"
-                            type="button"
-                            onClick={() => viewPaymentProof(request.id)}
-                            disabled={openingProof === request.id}
-                          >
-                            {openingProof === request.id ? 'Opening...' : 'View Document'}
-                          </button>
-                        ) : 'No document'}
-                      </td>
-                      <td>{formatDate(request.createdAt)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+        
           <section className="admin-wallet-section">
   <div className="admin-wallet-section-header">
     <div>

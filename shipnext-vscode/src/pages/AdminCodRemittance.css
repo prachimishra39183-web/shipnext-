@@ -72,8 +72,9 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  background: #174f91;
   margin-bottom: 19px;
-  color: #0c3a88;
+  color: #f6f7fa;
   font-size: 12px;
   font-weight: 650;
   text-decoration: none;
@@ -83,7 +84,7 @@
 .cod-admin-header .sn-back-dashboard:hover {
   color: #ffffff;
   transform: translateX(-3px);
-  background: #174f91;
+  background: #0150aa;
 }
 
 .cod-eyebrow {

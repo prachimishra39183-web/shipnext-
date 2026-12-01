@@ -87,6 +87,7 @@ const defaultLabelSettings = {
   labelSize: '4X6',
   orientation: 'PORTRAIT',
   showLogo: true,
+    brandLogoUrl: '',
   showCompanyName: true,
   showSenderPhone: true,
   showReceiverPhone: true,
@@ -157,6 +158,8 @@ const handleInvoiceChange = (e) => {
     [name]: type === 'checkbox' ? checked : value
   }));
 };
+
+
 const getLabelSettings = async () => {
   setLabelLoading(true);
 
@@ -184,16 +187,82 @@ const getLabelSettings = async () => {
   }
 };
 
-const handleLabelChange = (e) => {
-  const { name, value, type, checked } = e.target;
 
-  setLabelSettings((prev) => ({
+const handleLogoUpload = async (e) => {
+  const file = e.target.files?.[0];
+
+  if (!file) return;
+
+  const allowedTypes = [
+    'image/png',
+    'image/jpeg',
+    'image/webp',
+  ];
+
+  if (!allowedTypes.includes(file.type)) {
+    setLabelMessage('Please select a PNG, JPG or WEBP image.');
+    e.target.value = '';
+    return;
+  }
+
+  if (file.size > 2 * 1024 * 1024) {
+    setLabelMessage('Logo size cannot exceed 2 MB.');
+    e.target.value = '';
+    return;
+  }
+
+  setLabelSaving(true);
+  setLabelMessage('');
+
+  try {
+    const token = sessionStorage.getItem('shipnextToken');
+
+    const formData = new FormData();
+    formData.append('logo', file);
+
+    const response = await fetch(
+      `${API_URL}/api/shipping-label-settings/logo`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || 'Logo upload failed.');
+    }
+
+    setLabelSettings(prev => ({
+      ...prev,
+      brandLogoUrl: data.logoUrl,
+    }));
+
+    setLabelMessage('Company logo uploaded successfully.');
+
+  } catch (error) {
+    console.error('Logo upload error:', error);
+    setLabelMessage(error.message || 'Logo upload failed.');
+
+  } finally {
+    setLabelSaving(false);
+    e.target.value = '';
+  }
+};
+
+const handleLabelChange = (key, value) => {
+  setLabelSettings(prev => ({
     ...prev,
-    [name]: type === 'checkbox' ? checked : value,
+    [key]: value,
   }));
 };
 
 const saveLabelSettings = async () => {
+  
   setLabelSaving(true);
   setLabelMessage('');
   
@@ -1168,7 +1237,30 @@ const deletePickup = async (id) => {
             </select>
 
             <h3>Label Information</h3>
-           
+           <h3>Company Logo</h3>
+
+<div className="label-logo-upload">
+  <div className="label-logo-preview">
+    <img
+      src={labelSettings.brandLogoUrl || '/logo.jpeg'}
+      alt="Company Logo"
+      className="label-preview-logo"
+    />
+  </div>
+
+  <label htmlFor="brandLogo" className="label-logo-upload-btn">
+    Upload Company Logo
+  </label>
+
+  <input
+    type="file"
+    id="brandLogo"
+    accept="image/png,image/jpeg,image/webp"
+    onChange={handleLogoUpload}
+  />
+
+  <small>PNG, JPG or WEBP. Maximum size: 2 MB.</small>
+</div>
             {[
               ['showLogo', 'Show company logo'],
               ['showCompanyName', 'Show company name'],
