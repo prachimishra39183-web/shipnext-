@@ -14721,6 +14721,60 @@ body,
   }
 }
 
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  body {
+    background: #ffffff !important;
+  }
+
+  body.print-label,
+  body.print-docket {
+    background: #ffffff !important;
+  }
+
+  body.print-label #shipnext-docket,
+  body.print-docket #shipnext-label {
+    display: none !important;
+  }
+
+  #shipnext-label,
+  #shipnext-docket {
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
+
+  body.print-docket #shipnext-docket {
+    display: block !important;
+    width: 100% !important;
+    min-height: auto !important;
+    margin: 0 !important;
+    padding: 10px !important;
+    page-break-inside: avoid;
+  }
+
+  body.print-label #shipnext-label {
+    display: block !important;
+    width: 4in !important;
+    height: 6in !important;
+    min-height: auto !important;
+    margin: 0 !important;
+    padding: 10px !important;
+    overflow: hidden !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}
+
+
 /* =========================================
    RESPONSIVE DESIGN
 ========================================= */
@@ -14752,42 +14806,58 @@ body,
   }
 }
 
-/* =========================================
-   PRINT SETTINGS
-========================================= */
-
 @media print {
   @page {
-    margin: 0;
+    size: A4 portrait;
+    margin: 10mm;
   }
 
-  body.print-label {
+  body {
     background: #ffffff !important;
   }
 
+  body.print-label,
   body.print-docket {
     background: #ffffff !important;
+  }
+
+  body.print-label #shipnext-docket,
+  body.print-docket #shipnext-label {
+    display: none !important;
   }
 
   #shipnext-label,
   #shipnext-docket {
     box-shadow: none !important;
     border-radius: 0 !important;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
-
-  body.print-label #shipnext-label {
-    width: 8in !important;
-min-height: auto !important;
-    padding: 10px !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
   }
 
   body.print-docket #shipnext-docket {
-    box-shadow: none !important;
+    display: block !important;
+    width: 100% !important;
+    min-height: auto !important;
+    margin: 0 !important;
+    padding: 10px !important;
+    page-break-inside: avoid;
+  }
+
+  body.print-label #shipnext-label {
+    display: block !important;
+    width: 4in !important;
+    height: 6in !important;
+    min-height: auto !important;
+    margin: 0 !important;
+    padding: 10px !important;
+    overflow: hidden !important;
+  }
+
+  .no-print {
+    display: none !important;
   }
 }
-
 
 
 /* ==========================================

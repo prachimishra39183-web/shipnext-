@@ -3,12 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import JsBarcode from 'jsbarcode';
 
-function DocketSlip({ shipment, documentType = 'label' }) {
+function DocketSlip({ shipment, documentType = 'docket' }) {
   const [qrCode, setQrCode] = useState('');
   const barcodeRef = useRef(null);
   const awbNumber = shipment?.trackingId || '';
 console.log('SHIPMENT DATA:', shipment);
-const courierName = (
+const courierName = String(
   shipment?.courierPartner ||
   shipment?.selectedCourier ||
   shipment?.courier ||
@@ -60,6 +60,89 @@ const courierName = (
 
    
 const paymentMode = shipment.paymentMode || 'PREPAID';
+
+const printSection = (section) => {
+  const isDocket = section === 'docket';
+
+  const element = document.getElementById(
+    isDocket ? 'shipnext-docket' : 'shipnext-label'
+  );
+
+  if (!element) {
+    alert(isDocket ? 'Docket not found.' : 'Shipping label not found.');
+    return;
+  }
+
+  // Remove any previous print styling
+  const oldStyle = document.getElementById('shipnext-print-style');
+  if (oldStyle) oldStyle.remove();
+
+  const printStyle = document.createElement('style');
+  printStyle.id = 'shipnext-print-style';
+
+  printStyle.textContent = `
+    @media print {
+      @page {
+        ${isDocket
+          ? 'size: A4 portrait; margin: 10mm;'
+          : 'size: 4in 6in; margin: 0;'}
+      }
+
+      html, body {
+        margin: 0 !important;
+        padding: 0 !important;
+        background: white !important;
+      }
+
+      body * {
+        visibility: hidden !important;
+      }
+
+      #${isDocket ? 'shipnext-docket' : 'shipnext-label'},
+      #${isDocket ? 'shipnext-docket' : 'shipnext-label'} * {
+        visibility: visible !important;
+      }
+
+      #${isDocket ? 'shipnext-docket' : 'shipnext-label'} {
+        position: absolute !important;
+        top: 0 !important;
+        left: 0 !important;
+        ${isDocket
+          ? 'width: 100% !important; max-width: 100% !important;'
+          : 'width: 4in !important; height: 6in !important;'}
+        margin: 0 !important;
+        background: white !important;
+        overflow: visible !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+    }
+  `;
+
+  document.head.appendChild(printStyle);
+
+  const cleanup = () => {
+    document.body.classList.remove('print-label', 'print-docket');
+    printStyle.remove();
+    window.removeEventListener('afterprint', cleanup);
+  };
+
+  window.addEventListener('afterprint', cleanup);
+
+  setTimeout(() => {
+    document.body.classList.remove('print-label', 'print-docket');
+
+document.body.classList.add(
+  isDocket ? 'print-docket' : 'print-label'
+);
+    window.print();
+  }, 300);
+};
+
   const headingStyle = {
     background: '#f3f4f6',
     padding: '7px 9px',

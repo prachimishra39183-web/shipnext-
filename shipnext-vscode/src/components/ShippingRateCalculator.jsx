@@ -50,7 +50,7 @@ const [codAmount, setCodAmount] = useState('');
   const [rateResult, setRateResult] = useState(null);
   const [shipmentValue, setShipmentValue] = useState('500');
 const [rateResults, setRateResults] = useState([]);
-
+const [showPaymentMode, setShowPaymentMode] = useState(false);
   // Only serviceable surface couriers can be selected.
   // Air modes always use Skyking.
   const serviceableSurfaceCouriers = courierResults
@@ -216,7 +216,7 @@ const calculateRate = async (e) => {
 
   setRateError('');
   setRateResults([]);
-
+setShowPaymentMode(false);
   try {
     if (!hasCheckedServiceability) {
       throw new Error('Please check PIN serviceability first.');
@@ -318,7 +318,7 @@ if (
       .sort((a, b) => a.total - b.total);
 
     setRateResults(successfulQuotes);
-
+setShowPaymentMode(true);
     if (successfulQuotes.length === 0) {
       throw new Error(
         'Rates could not be calculated for the available courier partners.'
@@ -518,46 +518,48 @@ if (
 
       </form>
     )}
-{/* PAYMENT METHOD - INSIDE WEIGHT CARD */}
-<div className="sn-calc-payment">
-  <span className="sn-calc-payment-label">Payment Mode</span>
+     {/* PAYMENT METHOD - SHOW AFTER RATE CALCULATION */}
+{showPaymentMode && (
+  <div className="sn-calc-payment">
+    <span className="sn-calc-payment-label">Payment Mode</span>
 
-  <div className="sn-calc-payment-options">
-    <label className={paymentMode === 'PREPAID' ? 'active' : ''}>
-      <input
-        type="radio"
-        name="calculatorPaymentMode"
-        value="PREPAID"
-        checked={paymentMode === 'PREPAID'}
-        onChange={() => setPaymentMode('PREPAID')}
-      />
-      <strong>Prepaid</strong>
-    </label>
+    <div className="sn-calc-payment-options">
+      <label className={paymentMode === 'PREPAID' ? 'active' : ''}>
+        <input
+          type="radio"
+          name="calculatorPaymentMode"
+          value="PREPAID"
+          checked={paymentMode === 'PREPAID'}
+          onChange={() => setPaymentMode('PREPAID')}
+        />
+        <strong>Prepaid</strong>
+      </label>
 
-    <label className={paymentMode === 'COD' ? 'active' : ''}>
+      <label className={paymentMode === 'COD' ? 'active' : ''}>
+        <input
+          type="radio"
+          name="calculatorPaymentMode"
+          value="COD"
+          checked={paymentMode === 'COD'}
+          onChange={() => setPaymentMode('COD')}
+        />
+        <strong>COD</strong>
+      </label>
+    </div>
+
+    {paymentMode === 'COD' && (
       <input
-        type="radio"
-        name="calculatorPaymentMode"
-        value="COD"
-        checked={paymentMode === 'COD'}
-        onChange={() => setPaymentMode('COD')}
+        className="sn-calc-cod-input"
+        type="number"
+        min="0.01"
+        step="0.01"
+        placeholder="COD collection amount (₹)"
+        value={codAmount}
+        onChange={(e) => setCodAmount(e.target.value)}
       />
-      <strong>COD</strong>
-    </label>
+    )}
   </div>
-
-  {paymentMode === 'COD' && (
-    <input
-      className="sn-calc-cod-input"
-      type="number"
-      min="0.01"
-      step="0.01"
-      placeholder="COD collection amount (₹)"
-      value={codAmount}
-      onChange={(e) => setCodAmount(e.target.value)}
-    />
-  )}
-</div>
+)}
   </div>
   
 
