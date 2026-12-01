@@ -887,3 +887,37 @@
   }
 }
 
+
+/* Individual report row download */
+
+.sn-row-download-heading {
+  text-align: center;
+  min-width: 110px;
+}
+
+.sn-row-download-cell {
+  text-align: center;
+  white-space: nowrap;
+}
+
+.sn-single-download-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 11px;
+  border: 1px solid #cbd9ef;
+  border-radius: 6px;
+  background: #f1f6ff;
+  color: #245db5;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.sn-single-download-btn:hover {
+  background: #245db5;
+  color: #ffffff;
+  border-color: #245db5;
+}

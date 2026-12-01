@@ -389,7 +389,21 @@ const eligibleCouriers = courierResults.filter(
               borderRadius: '12px',
               textAlign: 'left',
             }}>
-              <DocketSlip shipment={bookedShipment} />
+             {/* SHIPPING LABEL */}
+<div className="shipping-label-wrapper">
+  <DocketSlip
+    shipment={bookedShipment}
+    documentType="label"
+  />
+</div>
+
+{/* SEPARATE DOCKET SLIP */}
+<div className="shipping-docket-wrapper">
+  <DocketSlip
+    shipment={bookedShipment}
+    documentType="docket"
+  />
+</div>
               <div className="charge-row">
                 <span>ShipNext Tracking ID</span>
                 <strong>{bookedShipment.trackingId}</strong>

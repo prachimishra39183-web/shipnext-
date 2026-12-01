@@ -21,6 +21,10 @@ const courierNames = {
 const SURFACE_COURIERS = ['DELHIVERY', 'BLUEDART', 'SHADOWFAX'];
 
 function ShippingRateCalculator() {
+  const [paymentMode, setPaymentMode] = useState('PREPAID');
+const [codAmount, setCodAmount] = useState('');
+
+
   const [pickupPincode, setPickupPincode] = useState('');
   const [deliveryPincode, setDeliveryPincode] = useState('');
   const [shipmentWeight, setShipmentWeight] = useState('0.5');
@@ -220,6 +224,16 @@ const calculateRate = async (e) => {
 
     const weight = Number(shipmentWeight);
     const value = Number(shipmentValue);
+    if (paymentMode === 'COD' && (!codAmount || Number(codAmount) <= 0)) {
+  throw new Error('Please enter a valid COD collection amount.');
+}
+
+if (
+  paymentMode === 'COD' &&
+  Number(codAmount) > Number(shipmentValue)
+) {
+  throw new Error('COD amount cannot exceed shipment value.');
+}
 
     if (!Number.isFinite(weight) || weight < 0.5) {
       throw new Error('Minimum shipment weight is 0.5 kg.');
@@ -504,8 +518,48 @@ const calculateRate = async (e) => {
 
       </form>
     )}
+{/* PAYMENT METHOD - INSIDE WEIGHT CARD */}
+<div className="sn-calc-payment">
+  <span className="sn-calc-payment-label">Payment Mode</span>
 
+  <div className="sn-calc-payment-options">
+    <label className={paymentMode === 'PREPAID' ? 'active' : ''}>
+      <input
+        type="radio"
+        name="calculatorPaymentMode"
+        value="PREPAID"
+        checked={paymentMode === 'PREPAID'}
+        onChange={() => setPaymentMode('PREPAID')}
+      />
+      <strong>Prepaid</strong>
+    </label>
+
+    <label className={paymentMode === 'COD' ? 'active' : ''}>
+      <input
+        type="radio"
+        name="calculatorPaymentMode"
+        value="COD"
+        checked={paymentMode === 'COD'}
+        onChange={() => setPaymentMode('COD')}
+      />
+      <strong>COD</strong>
+    </label>
   </div>
+
+  {paymentMode === 'COD' && (
+    <input
+      className="sn-calc-cod-input"
+      type="number"
+      min="0.01"
+      step="0.01"
+      placeholder="COD collection amount (₹)"
+      value={codAmount}
+      onChange={(e) => setCodAmount(e.target.value)}
+    />
+  )}
+</div>
+  </div>
+  
 
   {/* RIGHT CARD: SHIPNEXT RATE COMPARISON */}
   <div className="sn-rate-comparison-column">
@@ -568,22 +622,21 @@ const calculateRate = async (e) => {
 
               <div className="sn-rate-option-action">
                 <Link
-                  to="/book-shipment"
-                  state={{
-                    fromRateCalculator: true,
-                    pickupPincode,
-                    deliveryPincode,
-                    weight: shipmentWeight,
-                    shipmentValue,
-                    selectedCourier: rate.courier,
-                    selectedMode: rate.mode,
-                    estimatedRate: rate.total,
-                  }}
-                  className="sn-rate-book-btn"
-                >
-                  Book Shipment
-                  <ArrowRight size={16} />
-                </Link>
+  to="/book-shipment"
+  state={{
+    fromRateCalculator: true,
+    pickupPincode,
+    deliveryPincode,
+    weight: shipmentWeight,
+    shipmentValue,
+    selectedCourier: rate.courier,
+    selectedMode: rate.mode,
+    estimatedRate: rate.total,
+    paymentMode,
+    codAmount: paymentMode === 'COD' ? Number(codAmount) : 0,
+  }}
+  className="sn-rate-book-btn"
+></Link>
               </div>
 
             </div>

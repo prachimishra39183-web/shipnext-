@@ -634,7 +634,6 @@ model CustomerInvoiceSettings {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
-
 model ShippingLabelSettings {
   id                String   @id @default(uuid())
   userId            String   @unique
@@ -647,6 +646,7 @@ model ShippingLabelSettings {
   showOrderId       Boolean  @default(true)
   showPaymentMode   Boolean  @default(true)
   barcodeFormat     String   @default("CODE128")
+  brandLogoUrl      String? 
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 

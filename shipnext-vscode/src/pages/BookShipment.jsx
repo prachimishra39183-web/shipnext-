@@ -135,6 +135,11 @@ const [formData, setFormData] = useState(() => ({
   deliveryPincode: calculatorData.deliveryPincode || '',
   weight: calculatorData.weight || '',
   productValue: calculatorData.shipmentValue || '',
+  paymentMode: calculatorData.paymentMode || 'PREPAID',
+  codAmount:
+    calculatorData.paymentMode === 'COD'
+      ? String(calculatorData.codAmount || '')
+      : '',
 }));
   const [pickupLocations, setPickupLocations] = useState([]);
 const [selectedPickupId, setSelectedPickupId] = useState('');
@@ -827,10 +832,9 @@ useEffect(() => {
       <>
         
 
-        <div className="sn-wizard-content">
-
+        <div className="sn-wizard-content sn-booking-two-column">
           {/* 1. PIN CODE SERVICEABILITY */}
-
+  <div className="sn-booking-column">
 {!fromRateCalculator && (
   <section className="sn-booking-section">
     <div className="sn-wizard-grid">
@@ -1134,6 +1138,7 @@ useEffect(() => {
   </section>
 )}
 
+               
               {/* 2. PICKUP ADDRESS */}
               <section className="sn-booking-section">
                 <div className="sn-booking-section-title">
@@ -1223,154 +1228,172 @@ useEffect(() => {
 </div>
               </section>
 
-              {/* 3. DELIVERY DETAILS */}
+
+            {/* 4. PAYMENT METHOD */}
+
+{fromRateCalculator ? (
+  <section className="sn-booking-section">
+    <div className="sn-booking-serviceability sn-payment-calculator-summary">
+      <h3>Payment Method Already Selected</h3>
+      <p>
+        Your payment preference was selected using the Shipping Rate Calculator.
+      </p>
+
+      <div className="sn-booking-rate-result">
+        <span>SELECTED PAYMENT METHOD</span>
+
+        <h3>
+          {formData.paymentMode === 'COD'
+            ? 'Cash on Delivery (COD)'
+            : 'Prepaid'}
+        </h3>
+
+        <p>
+          {formData.paymentMode === 'COD'
+            ? 'Receiver pays on delivery'
+            : 'Payment made in advance'}
+        </p>
+
+        {formData.paymentMode === 'COD' && (
+          <div className="sn-payment-cod-summary">
+            <span>COD Collection Amount</span>
+            <strong>
+              ₹{Number(formData.codAmount || 0).toFixed(2)}
+            </strong>
+          </div>
+        )}
+      </div>
+    </div>
+  </section>
+) : (
+  <section className="sn-booking-section">
+    <div className="sn-booking-section-title">
+      <span>04</span>
+      <div>
+        <h2>Payment Method</h2>
+        <p>Select the payment mode chosen by your buyer.</p>
+      </div>
+    </div>
+
+    <div className="sn-wizard-payment">
+      <label className={`sn-wizard-payment-card ${
+        formData.paymentMode === 'PREPAID' ? 'selected' : ''
+      }`}>
+        <input
+          type="radio"
+          name="paymentMode"
+          value="PREPAID"
+          checked={formData.paymentMode === 'PREPAID'}
+          onChange={handleChange}
+        />
+        <span className="sn-wizard-radio" />
+        <span>
+          <strong>Prepaid</strong>
+          <small>Payment made in advance</small>
+        </span>
+      </label>
+
+      <label className={`sn-wizard-payment-card ${
+        formData.paymentMode === 'COD' ? 'selected' : ''
+      }`}>
+        <input
+          type="radio"
+          name="paymentMode"
+          value="COD"
+          checked={formData.paymentMode === 'COD'}
+          onChange={handleChange}
+        />
+        <span className="sn-wizard-radio" />
+        <span>
+          <strong>Cash on Delivery (COD)</strong>
+          <small>Receiver pays on delivery</small>
+        </span>
+      </label>
+
+      {formData.paymentMode === 'COD' && (
+        <div className="sn-wizard-field sn-wizard-cod">
+          <label>COD Collection Amount (₹) *</label>
+          <input
+            type="number"
+            name="codAmount"
+            min="0.01"
+            step="0.01"
+            value={formData.codAmount}
+            onChange={handleChange}
+            placeholder="Enter amount to collect"
+          />
+        </div>
+      )}
+
+      <div className="sn-wizard-info">
+        COD shipments do not deduct shipping charges from your
+        ShipNext wallet. Prepaid bookings follow the existing
+        ShipNext wallet payment process.
+      </div>
+    </div>
+  </section>
+)}
+ {/* 7. RTO DETAILS */}
               <section className="sn-booking-section">
                 <div className="sn-booking-section-title">
-                  <span>03</span>
+                  <span>07</span>
                   <div>
-                    <h2>Delivery Details</h2>
-                    <p>Enter the receiver's delivery information.</p>
+                    <h2>RTO Details</h2>
+                    <p>Choose the return-to-origin address for this shipment.</p>
                   </div>
                 </div>
 
-                <div className="sn-wizard-grid">
-                  <Field
-                    {...fieldProps}
-                    label="Receiver Full Name"
-                    name="deliveryName"
+                <label className="sn-wizard-checkbox sn-wizard-rto-toggle">
+                  <input
+                    type="checkbox"
+                    checked={sameRto}
+                    onChange={(e) => setSameRto(e.target.checked)}
                   />
-                  <Field
-                    {...fieldProps}
-                    label="Contact Number"
-                    name="deliveryPhone"
-                    type="tel"
-                    maxLength={10}
-                    inputMode="numeric"
-                  />
-                  <Area
-                    {...fieldProps}
-                    label="Delivery Address"
-                    name="deliveryAddress"
-                  />
-                  <Field
-                    {...fieldProps}
-                    label="City"
-                    name="deliveryCity"
-                  />
-                  <Field
-                    {...fieldProps}
-                    label="Preferred Delivery Date"
-                    name="preferredDeliveryDate"
-                    type="date"
-                    required={false}
-                  />
+                  Use pickup address as RTO address
+                </label>
 
-                  <div className="sn-wizard-full sn-wizard-subsection">
-                    <label className="sn-wizard-checkbox">
-                      <input
-                        type="checkbox"
-                        checked={alternateEnabled}
-                        onChange={(e) =>
-                          setAlternateEnabled(e.target.checked)
-                        }
-                      />
-                      Add alternate receiver (optional)
-                    </label>
-                  </div>
-
-                  {alternateEnabled && (
-                    <>
-                      <Field
-                        {...fieldProps}
-                        label="Alternate Person Name"
-                        name="alternateName"
-                      />
-                      <Field
-                        {...fieldProps}
-                        label="Alternate Mobile Number"
-                        name="alternatePhone"
-                        type="tel"
-                        maxLength={10}
-                      />
-                      <Field
-                        {...fieldProps}
-                        label="Relationship"
-                        name="alternateRelation"
-                        required={false}
-                      />
-                    </>
-                  )}
-                </div>
-              </section>
-
-              {/* 4. PAYMENT METHOD */}
-              <section className="sn-booking-section">
-                <div className="sn-booking-section-title">
-                  <span>04</span>
-                  <div>
-                    <h2>Payment Method</h2>
-                    <p>Select the payment mode chosen by your buyer.</p>
-                  </div>
-                </div>
-
-                <div className="sn-wizard-payment">
-                  <label className={`sn-wizard-payment-card ${
-                    formData.paymentMode === 'PREPAID' ? 'selected' : ''
-                  }`}>
-                    <input
-                      type="radio"
-                      name="paymentMode"
-                      value="PREPAID"
-                      checked={formData.paymentMode === 'PREPAID'}
-                      onChange={handleChange}
+                {!sameRto && (
+                  <div className="sn-wizard-grid sn-wizard-rto-grid">
+                    <Field
+                      {...fieldProps}
+                      label="RTO Contact Name"
+                      name="rtoName"
                     />
-                    <span className="sn-wizard-radio" />
-                    <span>
-                      <strong>Prepaid</strong>
-                      <small>Payment made in advance</small>
-                    </span>
-                  </label>
-
-                  <label className={`sn-wizard-payment-card ${
-                    formData.paymentMode === 'COD' ? 'selected' : ''
-                  }`}>
-                    <input
-                      type="radio"
-                      name="paymentMode"
-                      value="COD"
-                      checked={formData.paymentMode === 'COD'}
-                      onChange={handleChange}
+                    <Field
+                      {...fieldProps}
+                      label="RTO Contact Number"
+                      name="rtoPhone"
+                      type="tel"
+                      maxLength={10}
                     />
-                    <span className="sn-wizard-radio" />
-                    <span>
-                      <strong>Cash on Delivery (COD)</strong>
-                      <small>Receiver pays on delivery</small>
-                    </span>
-                  </label>
+                    <Area
+                      {...fieldProps}
+                      label="RTO Address"
+                      name="rtoAddress"
+                    />
+                    <Field
+                      {...fieldProps}
+                      label="RTO City"
+                      name="rtoCity"
+                    />
+                    <Field
+                      {...fieldProps}
+                      label="RTO PIN Code"
+                      name="rtoPincode"
+                      maxLength={6}
+                      inputMode="numeric"
+                    />
+                  </div>
+                )}
 
-                  {formData.paymentMode === 'COD' && (
-                    <div className="sn-wizard-field sn-wizard-cod">
-                      <label>COD Collection Amount (₹) *</label>
-                      <input
-                        type="number"
-                        name="codAmount"
-                        min="0.01"
-                        step="0.01"
-                        value={formData.codAmount}
-                        onChange={handleChange}
-                        placeholder="Enter amount to collect"
-                      />
-                    </div>
-                  )}
-
+                {sameRto && (
                   <div className="sn-wizard-info">
-                    COD shipments do not deduct shipping charges from your
-                    ShipNext wallet. Prepaid bookings follow the existing
-                    ShipNext wallet payment process.
+                    Your pickup address will be used as the return address.
                   </div>
-                </div>
+                )}
               </section>
-
+</div>
+     <div className="sn-booking-column">
               {/* 5. PRODUCT DETAILS */}
               <section className="sn-booking-section">
                 <div className="sn-booking-section-title">
@@ -1463,36 +1486,39 @@ useEffect(() => {
                     step="0.01"
                   />
 
-                  <Field
-                    {...fieldProps}
-                    label="Length (cm)"
-                    name="length"
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    required={false}
-                  />
+                 {formData.shipmentType === 'NON_DOCUMENT' && (
+  <>
+    <Field
+      {...fieldProps}
+      label="Length (cm)"
+      name="length"
+      type="number"
+      min="0.01"
+      step="0.01"
+      required={false}
+    />
 
-                  <Field
-                    {...fieldProps}
-                    label="Width (cm)"
-                    name="width"
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    required={false}
-                  />
+    <Field
+      {...fieldProps}
+      label="Width (cm)"
+      name="width"
+      type="number"
+      min="0.01"
+      step="0.01"
+      required={false}
+    />
 
-                  <Field
-                    {...fieldProps}
-                    label="Height (cm)"
-                    name="height"
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    required={false}
-                  />
-
+    <Field
+      {...fieldProps}
+      label="Height (cm)"
+      name="height"
+      type="number"
+      min="0.01"
+      step="0.01"
+      required={false}
+    />
+  </>
+)}
                   <div className="sn-wizard-full sn-booking-weight-summary">
                     <div>
                       <span>Dead Weight</span>
@@ -1516,68 +1542,83 @@ useEffect(() => {
                 </div>
               </section>
 
-              {/* 7. RTO DETAILS */}
+             
+              {/* 3. DELIVERY DETAILS */}
               <section className="sn-booking-section">
                 <div className="sn-booking-section-title">
-                  <span>07</span>
+                  <span>03</span>
                   <div>
-                    <h2>RTO Details</h2>
-                    <p>Choose the return-to-origin address for this shipment.</p>
+                    <h2>Delivery Details</h2>
+                    <p>Enter the receiver's delivery information.</p>
                   </div>
                 </div>
 
-                <label className="sn-wizard-checkbox sn-wizard-rto-toggle">
-                  <input
-                    type="checkbox"
-                    checked={sameRto}
-                    onChange={(e) => setSameRto(e.target.checked)}
+                <div className="sn-wizard-grid">
+                  <Field
+                    {...fieldProps}
+                    label="Receiver Full Name"
+                    name="deliveryName"
                   />
-                  Use pickup address as RTO address
-                </label>
+                  <Field
+                    {...fieldProps}
+                    label="Contact Number"
+                    name="deliveryPhone"
+                    type="tel"
+                    maxLength={10}
+                    inputMode="numeric"
+                  />
+                  <Area
+                    {...fieldProps}
+                    label="Delivery Address"
+                    name="deliveryAddress"
+                  />
+                  <Field
+                    {...fieldProps}
+                    label="City"
+                    name="deliveryCity"
+                  />
+                
 
-                {!sameRto && (
-                  <div className="sn-wizard-grid sn-wizard-rto-grid">
-                    <Field
-                      {...fieldProps}
-                      label="RTO Contact Name"
-                      name="rtoName"
-                    />
-                    <Field
-                      {...fieldProps}
-                      label="RTO Contact Number"
-                      name="rtoPhone"
-                      type="tel"
-                      maxLength={10}
-                    />
-                    <Area
-                      {...fieldProps}
-                      label="RTO Address"
-                      name="rtoAddress"
-                    />
-                    <Field
-                      {...fieldProps}
-                      label="RTO City"
-                      name="rtoCity"
-                    />
-                    <Field
-                      {...fieldProps}
-                      label="RTO PIN Code"
-                      name="rtoPincode"
-                      maxLength={6}
-                      inputMode="numeric"
-                    />
+                  <div className="sn-wizard-full sn-wizard-subsection">
+                    <label className="sn-wizard-checkbox">
+                      <input
+                        type="checkbox"
+                        checked={alternateEnabled}
+                        onChange={(e) =>
+                          setAlternateEnabled(e.target.checked)
+                        }
+                      />
+                      Add alternate receiver (optional)
+                    </label>
                   </div>
-                )}
 
-                {sameRto && (
-                  <div className="sn-wizard-info">
-                    Your pickup address will be used as the return address.
-                  </div>
-                )}
+                  {alternateEnabled && (
+                    <>
+                      <Field
+                        {...fieldProps}
+                        label="Alternate Person Name"
+                        name="alternateName"
+                      />
+                      <Field
+                        {...fieldProps}
+                        label="Alternate Mobile Number"
+                        name="alternatePhone"
+                        type="tel"
+                        maxLength={10}
+                      />
+                      <Field
+                        {...fieldProps}
+                        label="Relationship"
+                        name="alternateRelation"
+                        required={false}
+                      />
+                    </>
+                  )}
+                </div>
               </section>
 
             
-
+  </div>
             </div>
 
                      {/* FINAL ACTION */}

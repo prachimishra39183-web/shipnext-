@@ -16,6 +16,7 @@ const defaults = {
   showOrderId: true,
   showPaymentMode: true,
   barcodeFormat: 'CODE128',
+  brandLogoUrl: null,
 };
 
 // GET label settings
@@ -57,6 +58,7 @@ router.put('/me', async (req, res) => {
       showOrderId,
       showPaymentMode,
       barcodeFormat,
+        brandLogoUrl,
     } = req.body;
 
     const allowedSizes = ['4X6', '4X4', 'A4'];

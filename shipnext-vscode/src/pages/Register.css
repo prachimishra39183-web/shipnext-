@@ -678,3 +678,37 @@
     transform: translateY(0);
   }
 }
+.sn-password-wrapper {
+  position: relative !important;
+  width: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+}
+
+.sn-password-wrapper input {
+  width: 100% !important;
+  padding-right: 50px !important;
+  box-sizing: border-box !important;
+}
+
+.sn-password-toggle {
+  position: absolute !important;
+  right: 12px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  width: 32px !important;
+  height: 32px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  background: white!important;
+  color: #02060c !important;
+  font-size: 19px !important;
+  cursor: pointer !important;
+  z-index: 10 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}

@@ -21,7 +21,10 @@ const {
   getShippingZone,
 } = require('../utils/shippingZone');
 
-const { getProcessingDate, generateDocketNumber } = require('../utils/shipmentUtils');
+const {
+  getProcessingDate,
+  generateDocketNumber,
+} = require('../utils/shipmentDocket');
 const router = express.Router();
 
 const VALID_MODES = [
@@ -37,7 +40,7 @@ const COURIERS = [
   'BLUEDART',
   'SHADOWFAX',
   'AMAZON',
-  'XPRESSBEES',
+  'XPRESBEES',
   'EKART',
 ];
 async function checkShadowfaxMode(pickupPincode, deliveryPincode, mode) {
@@ -161,6 +164,7 @@ router.post(
     try {
       const { mode, courier } = req.body;
       const requestedCourier = String(courier || '').toUpperCase();
+     
       const customerId = req.user.userId;
 
       if (!VALID_MODES.includes(mode)) {
@@ -663,7 +667,26 @@ router.post(
     try {
       const { shipments } = req.body;
       const customerId = req.user.userId;
+     // Fetch customer's active pickup locations
+const pickupLocations = await prisma.pickupLocation.findMany({
+  where: {
+    userId: customerId,
+    isActive: true,
+  },
+  orderBy: [
+    { isDefault: 'desc' },
+    { createdAt: 'asc' },
+  ],
+});
 
+const defaultPickup = pickupLocations[0];
+
+if (!defaultPickup) {
+  return res.status(400).json({
+    success: false,
+    message: 'Please add a pickup address and set it as your default address before bulk booking.',
+  });
+}
       if (!Array.isArray(shipments) || shipments.length === 0) {
         return res.status(400).json({
           success: false,
@@ -694,10 +717,7 @@ router.post(
         const rowNumber = Number(row.rowNumber) || index + 2;
 
         const requiredFields = [
-          'pickupName',
-          'pickupPhone',
-          'pickupAddress',
-          'pickupPincode',
+         
           'deliveryName',
           'deliveryPhone',
           'deliveryAddress',
@@ -830,11 +850,17 @@ router.post(
 
         validDrafts.push({
           customerId,
-
-          pickupName: String(row.pickupName).trim(),
-          pickupPhone,
-          pickupAddress: String(row.pickupAddress).trim(),
-          pickupPincode,
+            pickupName: defaultPickup.contactName,
+pickupPhone: defaultPickup.phone,
+pickupAddress: [
+  defaultPickup.address,
+  defaultPickup.landmark,
+].filter(Boolean).join(', '),
+pickupPincode: defaultPickup.pincode,
+pickupCity: [
+  defaultPickup.city,
+  defaultPickup.state,
+].filter(Boolean).join(', '),
 
           deliveryName: String(row.deliveryName).trim(),
           deliveryPhone,
@@ -925,6 +951,7 @@ router.post(
   authenticateToken,
   authorizeRole('CUSTOMER'),
   async (req, res) => {
+     let bookingStage = 'Starting bulk booking';
     try {
       const { shipments } = req.body;
       const customerId = req.user.userId;
@@ -963,7 +990,7 @@ router.post(
           });
         }
       }
-
+    let bookingStage = 'Starting booking transaction';
       const result = await prisma.$transaction(
         async (tx) => {
           const drafts = await tx.shipmentDraft.findMany({
@@ -1115,14 +1142,23 @@ const amount = Number(
               throw new Error('INVALID_CHARGE');
             }
 
-            preparedShipments.push({
-              draft,
-              mode: item.mode,
-              amount,
-              trackingId: generateTrackingId(),
-              docketNumber: generateDocketNumber(),
-              courierPartner: courier,
-            });
+          
+preparedShipments.push({
+  draft,
+  mode: item.mode,
+  amount,
+  trackingId: generateTrackingId(),
+
+  docketNumber: generateDocketNumber({
+    shippingMode: item.mode,
+    recipientPaymentMode: draft.paymentMode,
+    shipmentType: draft.shipmentType,
+    isMultiple: true,
+  }),
+
+  courierPartner: courier,
+});
+
           }
 
           
@@ -1179,7 +1215,7 @@ if (totalAmount > 0) {
                 shippingMode: mode,
               },
             });
-
+        bookingStage = 'Creating shipment';
             const shipment = await tx.shipment.create({
               data: {
                 draftId: draft.id,
@@ -1769,6 +1805,7 @@ router.post(
   authenticateToken,
   authorizeRole('CUSTOMER'),
   async (req, res) => {
+       let bookingStage = 'Starting booking';
     try {
       const { draftId, mode, courier } = req.body;
 const requestedCourier = String(courier || '').toUpperCase();
@@ -1788,14 +1825,15 @@ if (!allowedCouriers.includes(requestedCourier)) {
      const customer = await prisma.user.findUnique({
   where: { id: customerId },
   select: {
-    name: true,
-    email: true,
-    companyName: true,
+  name: true,
+  email: true,
+  companyName: true,
+
     address: true,
-    city: true,
-    state: true,
-    pincode: true,
-  },
+  city: true,
+  state: true,
+  pincode: true,
+},
 });
 
       if (!draftId) {
@@ -1868,6 +1906,7 @@ if (requestedCourier === 'SHADOWFAX') {
     });
   }
 }
+
       const result = await prisma.$transaction(
         
         async (tx) => {
@@ -2105,10 +2144,14 @@ const codCharge = isCod
 const codNetAmount = isCod
   ? Number((codAmount - codCharge).toFixed(2))
   : null;
-
 // Generate shipment identifiers before creating wallet transactions.
 const trackingId = generateTrackingId();
-const docketNumber = generateDocketNumber();
+
+const docketNumber = generateDocketNumber({
+  shippingMode: draft.shippingMode,
+  recipientPaymentMode: draft.paymentMode,
+  shipmentType: draft.shipmentType,
+});
 
 let wallet = null;
 
@@ -2164,7 +2207,7 @@ if (!isCod) {
               shippingMode: mode,
             },
           });
-
+bookingStage = 'Creating shipment';
 // Create confirmed ShipNext shipment.
 const shipment = await tx.shipment.create({
             data: {
@@ -2208,11 +2251,13 @@ codSettlementStatus: isCod ? 'PENDING' : null,
             },
           });
           // Automatically generate invoice for the confirmed shipment.
+          bookingStage = 'Generating invoice number';
 const invoiceNumber = await generateInvoiceNumber(tx, {
   shipmentType: draft.shipmentType,
   shippingMode: mode,
   paymentMode: draft.paymentMode,
 });
+bookingStage = 'Creating invoice';
 const invoice = await tx.shipmentInvoice.create({
   data: {
     invoiceNumber,
@@ -2221,7 +2266,7 @@ const invoice = await tx.shipmentInvoice.create({
     docketNumber: shipment.docketNumber,
 
     billingName: customer.companyName || customer.name,
-   billingGst: customer.gstNumber || null,
+   billingGst: null,
     billingAddress: customer.address || null,
     billingState: billingState,
     billingPincode: customer.pincode || null,
@@ -2240,6 +2285,7 @@ const invoice = await tx.shipmentInvoice.create({
     paymentStatus: isCod ? 'PENDING' : 'PAID',
   },
 });
+bookingStage = 'Creating admin notification';
            // Notify admins about the new shipment booking.
 await tx.adminNotification.create({
   data: {
@@ -2249,7 +2295,7 @@ await tx.adminNotification.create({
     link: '/admin/shipments',
   },
 });
-          
+          bookingStage = 'Fetching updated wallet';
 
        const updatedWallet = wallet
   ? await tx.wallet.findUnique({
@@ -2377,7 +2423,9 @@ if (requestedCourier === 'SHADOWFAX') {
   },
 });
     } catch (error) {
-      console.error('Shipment booking error:', error);
+  console.error('Shipment booking failed at:', bookingStage);
+  console.error('Actual error:', error);
+  console.error('Prisma error code:', error.code);
 
       if (error.code === 'DRAFT_NOT_FOUND') {
         return res.status(404).json({

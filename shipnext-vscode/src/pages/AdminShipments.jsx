@@ -153,6 +153,84 @@ function AdminShipments() {
     }).format(date);
   };
 
+const downloadCSV = (records, filename) => {
+  if (!records.length) {
+    alert('No shipment records available to download.');
+    return;
+  }
+
+  const exportData = records.map(shipment => ({
+    'Docket Number': shipment.docketNumber || '',
+    'Tracking ID': shipment.trackingId || '',
+    'Shipment ID': shipment.id || '',
+    'Customer Name': shipment.customer?.name || '',
+    'Customer Email': shipment.customer?.email || '',
+    'Pickup PIN': shipment.pickupPincode || '',
+    'Delivery PIN': shipment.deliveryPincode || '',
+    'Courier Partner': shipment.courierPartner || 'Not assigned',
+    'Weight (kg)': (
+      (Number(shipment.weightGrams) || 0) / 1000
+    ).toFixed(2),
+    'Shipping Charge': Number(shipment.shippingCharge || 0),
+    'Booking Date': shipment.createdAt
+      ? new Date(shipment.createdAt).toISOString()
+      : '',
+    'Processing Date': shipment.processingDate
+      ? new Date(shipment.processingDate).toISOString()
+      : '',
+    'Shipment Status': shipment.status || '',
+  }));
+
+  const columns = Object.keys(exportData[0]);
+
+  const escapeCSV = value => {
+    let text = String(value ?? '');
+
+    // Prevent spreadsheet formula execution.
+    if (/^[=+\-@\t\r]/.test(text)) {
+      text = `'${text}`;
+    }
+
+    return `"${text.replace(/"/g, '""')}"`;
+  };
+
+  const csv = [
+    columns.map(escapeCSV).join(','),
+    ...exportData.map(record =>
+      columns.map(column => escapeCSV(record[column])).join(',')
+    ),
+  ].join('\r\n');
+
+  const blob = new Blob(['\uFEFF' + csv], {
+    type: 'text/csv;charset=utf-8;',
+  });
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+
+  link.href = url;
+  link.download = filename;
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  URL.revokeObjectURL(url);
+};
+
+const downloadSingleShipment = shipment => {
+  const filename = `shipnext-shipment-${shipment.trackingId || shipment.id}.csv`;
+  downloadCSV([shipment], filename);
+};
+
+const downloadAllShipments = () => {
+  downloadCSV(shipments, 'shipnext-all-shipments.csv');
+};
+
+const downloadFilteredShipments = () => {
+  downloadCSV(filteredShipments, 'shipnext-filtered-shipments.csv');
+};
+
   return (
     <div className="admin-layout sn-shipments-page">
      
@@ -249,30 +327,59 @@ function AdminShipments() {
             </div>
           )}
 
-          <div className="sn-shipment-toolbar">
-            <div className="sn-shipment-search">
-              <span className="sn-search-symbol" aria-hidden="true">⌕</span>
-              <input
-                type="search"
-                placeholder="Search docket, tracking ID, customer or pincode..."
-                value={search}
-                onChange={event => setSearch(event.target.value)}
-              />
-              {search && (
-                <button
-                  type="button"
-                  className="sn-clear-search"
-                  onClick={() => setSearch('')}
-                >
-                  Clear
-                </button>
-              )}
-            </div>
+        
 
-            <span className="sn-search-result">
-              Showing {filteredShipments.length} of {shipments.length}
-            </span>
-          </div>
+          
+<div className="sn-shipment-toolbar">
+
+  <div className="sn-shipment-search">
+    <span className="sn-search-symbol" aria-hidden="true">⌕</span>
+
+    <input
+      type="search"
+      placeholder="Search docket, tracking ID, customer or pincode..."
+      value={search}
+      onChange={event => setSearch(event.target.value)}
+    />
+
+    {search && (
+      <button
+        type="button"
+        className="sn-clear-search"
+        onClick={() => setSearch('')}
+      >
+        Clear
+      </button>
+    )}
+  </div>
+
+  <div className="sn-shipment-export-actions">
+
+    <button
+      type="button"
+      className="sn-shipment-download-btn"
+      onClick={downloadFilteredShipments}
+      disabled={filteredShipments.length === 0}
+    >
+      ↓ Download Filtered
+    </button>
+
+    <button
+      type="button"
+      className="sn-shipment-download-all-btn"
+      onClick={downloadAllShipments}
+      disabled={shipments.length === 0}
+    >
+      ↓ Download All
+    </button>
+
+  </div>
+
+  <span className="sn-search-result">
+    Showing {filteredShipments.length} of {shipments.length}
+  </span>
+
+</div>
 
           {loading && (
             <div className="sn-shipment-state">

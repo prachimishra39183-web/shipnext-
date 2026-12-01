@@ -18,7 +18,6 @@ function getProcessingDate(now = new Date()) {
     parts.map((part) => [part.type, part.value])
   );
 
-  // Store the scheduled date as UTC midnight.
   const processingDate = new Date(
     Date.UTC(
       Number(values.year),
@@ -27,27 +26,89 @@ function getProcessingDate(now = new Date()) {
     )
   );
 
-  // At or after 4 PM IST, move to the next day.
   if (Number(values.hour) >= CUTOFF_HOUR) {
-    processingDate.setUTCDate(processingDate.getUTCDate() + 1);
+    processingDate.setUTCDate(
+      processingDate.getUTCDate() + 1
+    );
   }
 
   return processingDate;
 }
 
-function generateDocketNumber(now = new Date()) {
-  const date = new Intl.DateTimeFormat('en-CA', {
-    timeZone: TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now).replace(/-/g, '');
+function generateDocketNumber({
+  shippingMode,
+  recipientPaymentMode,
+  shipmentType,
+  isMultiple = false,
+  now = new Date(),
+}) {
+  const paymentMode = String(
+    recipientPaymentMode || 'PREPAID'
+  ).toUpperCase();
 
-  const uniqueCode = crypto.randomBytes(4)
+  if (!['PREPAID', 'COD'].includes(paymentMode)) {
+    throw new Error(`Invalid payment mode: ${paymentMode}`);
+  }
+
+  let prefix;
+
+  // Multiple shipments
+  if (isMultiple) {
+    prefix = paymentMode === 'COD' ? 'SNMC' : 'SNMP';
+  }
+
+  // Express Air Documents
+  else if (
+    shippingMode === 'EXPRESS_AIR' &&
+    shipmentType === 'DOCUMENT'
+  ) {
+    prefix = 'SNEA';
+  }
+
+  // Individual shipment prefixes
+  else {
+    const prefixMap = {
+      EXPRESS_AIR: {
+        PREPAID: 'SNEAP',
+        COD: 'SNEAC',
+      },
+      NORMAL_AIR: {
+        PREPAID: 'SNESP',
+        COD: 'SNESC',
+      },
+      EXPRESS_SURFACE: {
+        PREPAID: 'SNGEP',
+        COD: 'SNGEC',
+      },
+      NORMAL_SURFACE: {
+        PREPAID: 'SNGSP',
+        COD: 'SNGSC',
+      },
+    };
+
+    prefix = prefixMap[shippingMode]?.[paymentMode];
+  }
+
+  if (!prefix) {
+    throw new Error(
+      `Invalid docket configuration: ${shippingMode}, ${paymentMode}`
+    );
+  }
+
+  // Use existing ShipNext 4 PM IST processing-date rule
+  const processingDate = getProcessingDate(now);
+
+  const date = processingDate
+    .toISOString()
+    .slice(0, 10)
+    .replace(/-/g, '');
+
+  const uniqueCode = crypto
+    .randomBytes(4)
     .toString('hex')
     .toUpperCase();
 
-  return `SN-${date}-${uniqueCode}`;
+  return `${prefix}-${date}-${uniqueCode}`;
 }
 
 module.exports = {

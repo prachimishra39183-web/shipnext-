@@ -10,23 +10,45 @@ const MODE_LABELS = {
   EXPRESS_SURFACE: 'Express Surface',
   NORMAL_SURFACE: 'Normal Surface',
 };
-
 const CSV_HEADERS = [
-  'pickupName',
-  'pickupPhone',
-  'pickupAddress',
-  'pickupPincode',
-  'deliveryName',
-  'deliveryPhone',
-  'deliveryAddress',
-  'deliveryPincode',
+  'input_wbns',
+  'master_wbn',
+  'order_number',
+  'customer_name',
+  'city',
+  'state',
+  'country',
+  'customer_address',
+  'latitude',
+  'longitude',
+  'pincode',
+  'customer_number',
+  'customer_alternate_number',
+  'customer_email',
+  'is_MPS',
+  'mps_box_type',
+  'number_of_boxes',
   'weight',
-  'paymentMode',
-  'codAmount',
-  'shipmentType',
-  'itemCategory',
-  'itemName',
-  'itemDescription',
+  'length',
+  'height',
+  'width',
+  'invoice_number',
+  'invoice_date',
+  'ewaybill_number',
+  'total_amount',
+  'tax_percentage',
+  'cod_amount',
+  'payment_mode',
+  'category_of_goods',
+  'product_name',
+  'quantity',
+  'hsn_code',
+  'return_location_name',
+  'seller_name',
+  'seller_gst_tin',
+  'service',
+  'utm_campaign',
+  'utm_source',
 ];
 
 function parseCSV(text) {
@@ -50,7 +72,11 @@ function parseCSV(text) {
     } else if ((char === '\n' || char === '\r') && !insideQuotes) {
       if (char === '\r' && next === '\n') i++;
       row.push(value);
-      if (row.some((cell) => cell.trim() !== '')) rows.push(row);
+
+      if (row.some(cell => cell.trim() !== '')) {
+        rows.push(row);
+      }
+
       row = [];
       value = '';
     } else {
@@ -59,18 +85,21 @@ function parseCSV(text) {
   }
 
   row.push(value);
-  if (row.some((cell) => cell.trim() !== '')) rows.push(row);
+
+  if (row.some(cell => cell.trim() !== '')) {
+    rows.push(row);
+  }
 
   if (rows.length < 2) {
     throw new Error('The CSV file has no shipment rows.');
   }
 
-  const headers = rows[0].map((header) =>
+  const headers = rows[0].map(header =>
     header.replace(/^\uFEFF/, '').trim()
   );
 
   const missingHeaders = CSV_HEADERS.filter(
-    (header) => !headers.includes(header)
+    header => !headers.includes(header)
   );
 
   if (missingHeaders.length) {
@@ -79,31 +108,141 @@ function parseCSV(text) {
     );
   }
 
+  const normalizeCategory = (category) => {
+    const value = String(category || '').trim().toLowerCase();
+
+    if (
+      ['apparel', 'clothing', 'clothes', 'garments'].includes(value)
+    ) return 'Clothes';
+
+    if (['electronics', 'electronic'].includes(value)) {
+      return 'Electronics';
+    }
+
+    if (['accessories', 'accessory'].includes(value)) {
+      return 'Accessories';
+    }
+
+    if (['household items', 'household', 'home'].includes(value)) {
+      return 'Household Items';
+    }
+
+    if (['gifts', 'gift'].includes(value)) {
+      return 'Gifts';
+    }
+
+    return 'Other';
+  };
+
   return rows.slice(1).map((cells, index) => {
-    const data = {};
+    const source = {};
 
     headers.forEach((header, cellIndex) => {
-      data[header] = (cells[cellIndex] || '').trim();
+      source[header] = (cells[cellIndex] || '').trim();
     });
 
-    data.rowNumber = index + 2;
-    return data;
+    const rowNumber = index + 2;
+
+    const weightKg = Number(source.weight);
+
+    if (!Number.isFinite(weightKg) || weightKg < 0.5) {
+      throw new Error(
+        `Row ${rowNumber}: Minimum shipment weight is 0.5 KG.`
+      );
+    }
+
+    const paymentMode =
+      String(source.payment_mode || '').trim().toUpperCase();
+
+    if (!['PREPAID', 'COD'].includes(paymentMode)) {
+      throw new Error(
+        `Row ${rowNumber}: Payment mode must be PREPAID or COD.`
+      );
+    }
+
+    const codAmount =
+      paymentMode === 'COD' ? Number(source.cod_amount) : null;
+
+    if (
+      paymentMode === 'COD' &&
+      (!Number.isFinite(codAmount) || codAmount <= 0)
+    ) {
+      throw new Error(
+        `Row ${rowNumber}: Enter a valid COD amount.`
+      );
+    }
+
+    const quantity = Number(source.quantity || 1);
+
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      throw new Error(
+        `Row ${rowNumber}: Quantity must be at least 1.`
+      );
+    }
+
+    const category = normalizeCategory(source.category_of_goods);
+
+    return {
+      rowNumber,
+
+      // Pickup location will be resolved from the customer's
+      // saved default pickup address by the backend.
+     
+
+      // Delivery details
+      deliveryName: source.customer_name,
+      deliveryPhone: source.customer_number,
+      deliveryAddress: source.customer_address,
+      deliveryCity: [source.city, source.state]
+        .filter(Boolean)
+        .join(', '),
+      deliveryPincode: source.pincode,
+
+      // Shipment details
+      weight: weightKg,
+      paymentMode,
+      codAmount,
+      productValue: Number(source.total_amount || 0),
+
+      shipmentType: 'NON_DOCUMENT',
+      itemCategory: category,
+      itemName: source.product_name || source.category_of_goods || 'Goods',
+      itemDescription: source.product_name || source.category_of_goods || 'Goods',
+
+      quantity,
+      length: source.length || null,
+      width: source.width || null,
+      height: source.height || null,
+
+      // Original CSV information
+      orderNumber: source.order_number,
+      invoiceNumber: source.invoice_number,
+      invoiceDate: source.invoice_date,
+      ewaybillNumber: source.ewaybill_number,
+      taxPercentage: source.tax_percentage,
+      hsnCode: source.hsn_code,
+      service: source.service,
+      numberOfBoxes: source.number_of_boxes,
+      country: source.country,
+      customerEmail: source.customer_email,
+      alternatePhone: source.customer_alternate_number,
+      sellerName: source.seller_name,
+      sellerGstTin: source.seller_gst_tin,
+    };
   });
 }
 
 function downloadCSV(filename, rows) {
-  const csv = rows
-    .map((row) =>
-      row
-        .map((value) => {
-          const text = String(value ?? '');
-          return `"${text.replace(/"/g, '""')}"`;
-        })
-        .join(',')
-    )
+  const escapeCSV = (value) => {
+    const text = String(value ?? '');
+    return `"${text.replace(/"/g, '""')}"`;
+  };
+
+  const csvContent = rows
+    .map(row => row.map(escapeCSV).join(','))
     .join('\r\n');
 
-  const blob = new Blob([csv], {
+  const blob = new Blob(['\uFEFF' + csvContent], {
     type: 'text/csv;charset=utf-8;',
   });
 
@@ -112,11 +251,13 @@ function downloadCSV(filename, rows) {
 
   link.href = url;
   link.download = filename;
+
+  document.body.appendChild(link);
   link.click();
+  document.body.removeChild(link);
 
   URL.revokeObjectURL(url);
 }
-
 function getToken() {
   return sessionStorage.getItem('shipnextToken');
 }
@@ -137,32 +278,55 @@ function BulkBooking() {
     (sum, draft) => sum + (Number(draft.quote?.total) || 0),
     0
   );
+function downloadTemplate() {
+  const exampleRow = [
+    '',
+    '',
+    'SN10001',
+    'Amit Kumar',
+    'Bangalore',
+    'Karnataka',
+    'India',
+    'C6 A/28 Ardee City, Indiranagar',
+    '',
+    '',
+    '560008',
+    '9999967899',
+    '8888856788',
+    'amit@example.com',
+    'FALSE',
+    '',
+    '1',
+    '0.5',
+    '10',
+    '10',
+    '10',
+    'INV1001',
+    '2026-12-01',
+    '',
+    '118',
+    '18',
+    '0',
+    'PREPAID',
+    'Apparel',
+    'Cloth',
+    '1',
+    '',
+    '',
+    'ABC Enterprises',
+    '',
+    'EXPRESS',
+    '',
+    '',
+  ];
 
-  function downloadTemplate() {
-    const example = [
-      'Rahul Sharma',
-      '9876543210',
-      'House 10, Main Road',
-      '110001',
-      'Amit Verma',
-      '9876543211',
-      'Flat 20, Market Road',
-      '400001',
-      '0.5',
-      'PREPAID',
-      '',
-      'DOCUMENT',
-      '',
-      '',
-      '',
-    ];
+  downloadCSV(
+    'ShipNext_Bulk_Booking_Template.csv',
+    [CSV_HEADERS, exampleRow]
+  );
+}
 
-    downloadCSV('shipnext-bulk-booking-template.csv', [
-      CSV_HEADERS,
-      example,
-    ]);
-  }
-
+  
   async function handleUpload() {
     if (!file) {
       setError('Please select a CSV file first.');

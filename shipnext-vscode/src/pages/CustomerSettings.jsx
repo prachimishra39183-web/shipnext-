@@ -1,4 +1,5 @@
-
+import Barcode from 'react-barcode';
+import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -195,6 +196,7 @@ const handleLabelChange = (e) => {
 const saveLabelSettings = async () => {
   setLabelSaving(true);
   setLabelMessage('');
+  
 
   try {
     const token = sessionStorage.getItem('shipnextToken');
@@ -1066,7 +1068,7 @@ const deletePickup = async (id) => {
   <div className="invoice-preview-brand">
     {invoiceSettings.showLogo && (
       <img
-        src={form.companyLogoUrl || '/logo.jpeg'}
+        src={labelSettings.brandLogoUrl || '/logo.jpeg'}
         alt="Company Logo"
         className="invoice-preview-logo"
       />
@@ -1166,7 +1168,7 @@ const deletePickup = async (id) => {
             </select>
 
             <h3>Label Information</h3>
-
+           
             {[
               ['showLogo', 'Show company logo'],
               ['showCompanyName', 'Show company name'],
@@ -1216,7 +1218,7 @@ const deletePickup = async (id) => {
   <div className="label-preview-brand">
     {labelSettings.showLogo && (
       <img
-        src={form.companyLogoUrl || '/logo.jpeg'}
+        src={labelSettings.brandLogoUrl || '/logo.jpeg'}
         alt="ShipNext"
         className="label-preview-logo"
       />
@@ -1254,15 +1256,27 @@ const deletePickup = async (id) => {
             )}
 
             <div className="label-preview-barcode">
-              {labelSettings.barcodeFormat === 'QR' ? '▦ QR CODE' : '|||| ||| |||||| |||'}
-              <small>{labelSettings.barcodeFormat}</small>
-            </div>
+  {labelSettings.barcodeFormat === 'QR' ? (
+    <QRCodeSVG
+      value="SN-DEMO-2026-0001"
+      size={110}
+      level="M"
+    />
+  ) : (
+    <Barcode
+      value="SN-DEMO-2026-0001"
+      format="CODE128"
+      width={1.8}
+      height={55}
+      displayValue={true}
+      fontSize={12}
+      margin={5}
+    />
+  )}
+  <small>SHIPNEXT TRACKING</small>
+</div>
 
-            <img
-  src="/logo.jpeg"
-  alt="ShipNext"
-className="label-preview-logo"
-/>
+            
           </div>
         </div>
       </>

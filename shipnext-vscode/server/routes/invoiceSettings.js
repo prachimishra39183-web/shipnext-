@@ -11,6 +11,7 @@ const defaultSettings = {
   templateStyle: 'STANDARD',
   showLogo: true,
   showGst: true,
+  brandLogoUrl: '',
   showPan: false,
   footerNote: '',
   termsAndConditions: '',

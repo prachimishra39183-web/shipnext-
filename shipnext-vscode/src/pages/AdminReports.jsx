@@ -45,6 +45,7 @@ function getReportDates(period, startDate, endDate) {
 }
 
 function AdminReports() {
+  
   const [period, setPeriod] = useState('monthly');
   const [selectedReport, setSelectedReport] = useState('wallet');
   const [startDate, setStartDate] = useState('');
@@ -122,6 +123,55 @@ function AdminReports() {
   const handleDownloadPDF = () => {
     window.print();
   };
+
+const handleDownloadSingleRecord = (record, index) => {
+  if (!record) return;
+
+  const row = flattenRecord(record);
+  const recordColumns = Object.keys(row);
+
+  if (!recordColumns.length) {
+    alert('No data available for this record.');
+    return;
+  }
+
+  const escapeCSV = value =>
+    `"${String(value ?? '').replace(/"/g, '""')}"`;
+
+  const csv = [
+    recordColumns.map(escapeCSV).join(','),
+    recordColumns.map(column => escapeCSV(row[column])).join(','),
+  ].join('\n');
+
+  const blob = new Blob(['\uFEFF' + csv], {
+    type: 'text/csv;charset=utf-8;',
+  });
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+
+  const recordName =
+    record.name ||
+    record.fullName ||
+    record.customerName ||
+    record.email ||
+    record.id ||
+    `record-${index + 1}`;
+
+  const safeName = String(recordName)
+    .replace(/[^a-z0-9-_]/gi, '-')
+    .replace(/-+/g, '-');
+
+  link.href = url;
+  link.download = `shipnext-${selectedReport}-${safeName}.csv`;
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  URL.revokeObjectURL(url);
+};
+
 
   useEffect(() => {
     if (period === 'custom' && (!startDate || !endDate)) {
@@ -372,31 +422,48 @@ function AdminReports() {
               {reportRecords.length > 0 ? (
                 <div className="sn-report-table-wrapper">
                   <table className="sn-report-table">
-                    <thead>
-                      <tr>
-                        {columns.map(column => (
-                          <th key={column}>{column.replace(/_/g, ' ')}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {flattenedRows.map((row, index) => (
-                        <tr key={reportRecords[index].id || index}>
-                          {columns.map(column => {
-                            const value = row[column];
-                            return (
-                              <td key={column}>
-                                {value === null || value === undefined || value === ''
-                                  ? '—'
-                                  : typeof value === 'object'
-                                    ? JSON.stringify(value)
-                                    : String(value)}
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      ))}
-                    </tbody>
+                   <thead>
+  <tr>
+    {columns.map(column => (
+      <th key={column}>{column.replace(/_/g, ' ')}</th>
+    ))}
+    <th className="sn-row-download-heading">DOWNLOAD</th>
+  </tr>
+</thead>
+                   <tbody>
+  {flattenedRows.map((row, index) => (
+    <tr key={reportRecords[index].id || index}>
+
+      {columns.map(column => {
+        const value = row[column];
+
+        return (
+          <td key={column}>
+            {value === null || value === undefined || value === ''
+              ? '—'
+              : typeof value === 'object'
+                ? JSON.stringify(value)
+                : String(value)}
+          </td>
+        );
+      })}
+
+      <td className="sn-row-download-cell">
+        <button
+          type="button"
+          className="sn-single-download-btn"
+          onClick={() =>
+            handleDownloadSingleRecord(reportRecords[index], index)
+          }
+          title="Download this individual record"
+        >
+          ↓ Download
+        </button>
+      </td>
+
+    </tr>
+  ))}
+</tbody>
                   </table>
                 </div>
               ) : (

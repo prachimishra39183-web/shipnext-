@@ -1359,3 +1359,85 @@
     display: none !important;
   }
 }
+
+/* ===================================
+   SHIPMENT DOWNLOAD CONTROLS
+=================================== */
+
+.sn-shipment-export-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sn-shipment-download-btn,
+.sn-shipment-download-all-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 13px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.sn-shipment-download-btn {
+  background: #fff;
+  color: #245db5;
+  border: 1px solid #cbd9ef;
+}
+
+.sn-shipment-download-all-btn {
+  background: #245db5;
+  color: #fff;
+  border: 1px solid #245db5;
+}
+
+.sn-shipment-download-btn:hover {
+  background: #edf4ff;
+}
+
+.sn-shipment-download-all-btn:hover {
+  background: #174a98;
+}
+
+.sn-shipment-download-btn:disabled,
+.sn-shipment-download-all-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sn-shipment-row-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 10px;
+  background: #f1f6ff;
+  color: #245db5;
+  border: 1px solid #cbd9ef;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sn-shipment-row-download:hover {
+  background: #245db5;
+  color: white;
+}
+
+@media (max-width: 700px) {
+  .sn-shipment-export-actions {
+    width: 100%;
+  }
+
+  .sn-shipment-export-actions button {
+    flex: 1;
+  }
+}

@@ -1,10 +1,12 @@
-
+import { Eye, EyeOff } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import API_URL from '../config/api';
 import './Register.css';
 
 function Register() {
+  const [showPassword, setShowPassword] = useState(false);
+const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [formData, setFormData] = useState({
     fullName: '',
     email: '',
@@ -210,20 +212,33 @@ setTimeout(() => {
                 />
               </div>
 
-              <div className="sn-register-field">
-                <label htmlFor="confirmPassword">Confirm Password</label>
-                <input
-                  id="confirmPassword"
-                  name="confirmPassword"
-                  type="password"
-                  placeholder="Re-enter your password"
-                  minLength={8}
-                  value={formData.confirmPassword}
-                  onChange={handleChange}
-                  autoComplete="new-password"
-                  required
-                />
-              </div>
+      <div className="sn-register-field">
+  <label htmlFor="confirmPassword">Confirm Password</label>
+
+  <div className="sn-password-wrapper">
+    <input
+      id="confirmPassword"
+      name="confirmPassword"
+      type={showConfirmPassword ? 'text' : 'password'}
+      placeholder="Re-enter your password"
+      minLength={8}
+      value={formData.confirmPassword}
+      onChange={handleChange}
+      autoComplete="new-password"
+      required
+    />
+
+    <button
+      type="button"
+      className="sn-password-toggle"
+      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+      aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+    >
+     {showConfirmPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+    </button>
+  </div>
+</div>
+ 
             </div>
                {success && (
   <div className="sn-register-success">

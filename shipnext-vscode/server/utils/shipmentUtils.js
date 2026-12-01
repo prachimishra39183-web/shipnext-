@@ -20,22 +20,69 @@ function getProcessingDate(now = new Date()) {
   return new Date(Date.UTC(year, month, day));
 }
 
-function generateDocketNumber(now = new Date()) {
-  const indiaDate = new Intl.DateTimeFormat('en-CA', {
-    timeZone: TIME_ZONE,
+function generateDocketNumber({
+  shippingMode,
+  recipientPaymentMode,
+  shipmentType,
+  isMultiple = false,
+  now = new Date(),
+}) {
+  const paymentMode =
+    String(recipientPaymentMode || 'PREPAID').toUpperCase();
+
+  let prefix;
+
+  // Multiple shipments
+  if (isMultiple) {
+    prefix = paymentMode === 'COD' ? 'SNMC' : 'SNMP';
+  }
+
+  // Express Air Documents
+  else if (
+    shippingMode === 'EXPRESS_AIR' &&
+    shipmentType === 'DOCUMENT'
+  ) {
+    prefix = 'SNEA';
+  }
+
+  // Individual shipment prefixes
+  else {
+    const prefixMap = {
+      EXPRESS_AIR: {
+        PREPAID: 'SNEAP',
+        COD: 'SNEAC',
+      },
+      NORMAL_AIR: {
+        PREPAID: 'SNESP',
+        COD: 'SNESC',
+      },
+      EXPRESS_SURFACE: {
+        PREPAID: 'SNGEP',
+        COD: 'SNGEC',
+      },
+      NORMAL_SURFACE: {
+        PREPAID: 'SNGSP',
+        COD: 'SNGSC',
+      },
+    };
+
+    prefix = prefixMap[shippingMode]?.[paymentMode];
+  }
+
+  if (!prefix) {
+    throw new Error(
+      `Invalid docket configuration: ${shippingMode}, ${paymentMode}`
+    );
+  }
+
+  const date = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
   }).format(now).replace(/-/g, '');
 
-  const randomCode = crypto.randomBytes(4)
-    .toString('hex')
-    .toUpperCase();
+  const uniqueCode = crypto.randomBytes(4).toString('hex').toUpperCase();
 
-  return `SN-${indiaDate}-${randomCode}`;
+  return `${prefix}-${date}-${uniqueCode}`;
 }
-
-module.exports = {
-  getProcessingDate,
-  generateDocketNumber,
-};
