@@ -9,10 +9,15 @@ const {
 
 const {
   calculateShippingCharge,
+  calculateDelhiveryExpress,
+  calculateDelhiveryStandard,
+  calculateSkykingStandard,
+  calculateShadowfaxStandard,
 } = require('../utils/shippingPricing');
 
 const {
   getShippingZone,
+  getPartnerPricingZone,
 } = require('../utils/shippingZone');
 
 const {
@@ -262,54 +267,25 @@ router.post('/couriers/check', async (req, res) => {
     });
 
     // Shadowfax live serviceability
+    
+    // Shadowfax live serviceability
     try {
-      const [
-        pickupResponse,
-        returnResponse,
-        deliveryResponse,
-      ] = await Promise.all([
-        checkShadowfaxServiceability(
-          pickupPincode,
-          'seller_pickup'
-        ),
-        checkShadowfaxServiceability(
-          pickupPincode,
-          'seller_delivery'
-        ),
-        checkShadowfaxServiceability(
-          deliveryPincode,
-          'customer_delivery'
-        ),
-      ]);
-
-      const regularPickup = hasShadowfaxTier(
-        pickupResponse,
-        pickupPincode,
-        'Marketplace'
-      );
-
-      const regularReturn = hasShadowfaxTier(
-        returnResponse,
-        pickupPincode,
-        'RTS'
-      );
-
-      const regularDelivery = hasShadowfaxTier(
-        deliveryResponse,
-        deliveryPincode,
-        'Regular'
-      );
+      const [pickupResponse, deliveryResponse] =
+        await Promise.all([
+          checkShadowfaxServiceability(
+            pickupPincode,
+            'seller_pickup'
+          ),
+          checkShadowfaxServiceability(
+            deliveryPincode,
+            'customer_delivery'
+          ),
+        ]);
 
       const surfacePickup = hasShadowfaxTier(
         pickupResponse,
         pickupPincode,
         'Surface_Mkt'
-      );
-
-      const surfaceReturn = hasShadowfaxTier(
-        returnResponse,
-        pickupPincode,
-        'Surface_RTS'
       );
 
       const surfaceDelivery = hasShadowfaxTier(
@@ -318,75 +294,42 @@ router.post('/couriers/check', async (req, res) => {
         'Surface'
       );
 
-      const availableModes = [];
-
-      if (
-        regularPickup &&
-        regularReturn &&
-        regularDelivery
-      ) {
-        availableModes.push('REGULAR');
-      }
-
-      if (
-        surfacePickup &&
-        surfaceReturn &&
-        surfaceDelivery
-      ) {
-        availableModes.push('SURFACE');
-      }
-
       const shadowfaxBlocked = getCourierBlockages(
         blockedRecords,
         [pickupPincode, deliveryPincode],
         'SHADOWFAX'
       );
 
-      const pickupAvailable =
-        regularPickup || surfacePickup;
-
-      const returnAvailable =
-        regularReturn || surfaceReturn;
-
-      const deliveryAvailable =
-        regularDelivery || surfaceDelivery;
+      const surfaceAvailable =
+        surfacePickup &&
+        surfaceDelivery &&
+        shadowfaxBlocked.length === 0;
 
       courierResults.push({
         courier: 'SHADOWFAX',
-
-        serviceable:
-          availableModes.length > 0 &&
-          shadowfaxBlocked.length === 0,
-
+        serviceable: surfaceAvailable,
         blocked: shadowfaxBlocked.length > 0,
         blockedPincodes: shadowfaxBlocked,
-
         partiallyServiceable:
-          pickupAvailable ||
-          returnAvailable ||
-          deliveryAvailable,
+          surfacePickup || surfaceDelivery,
 
         pickup: {
-          available: pickupAvailable,
-          regular: regularPickup,
+          available: surfacePickup,
           surface: surfacePickup,
         },
 
-        sellerReturn: {
-          available: returnAvailable,
-          regular: regularReturn,
-          surface: surfaceReturn,
-        },
-
         delivery: {
-          available: deliveryAvailable,
-          regular: regularDelivery,
+          available: surfaceDelivery,
           surface: surfaceDelivery,
         },
 
-        availableModes,
+        availableModes: surfaceAvailable
+          ? ['EXPRESS_SURFACE']
+          : [],
+
         checkStatus: 'COMPLETED',
       });
+
     } catch (error) {
       console.error(
         'Shadowfax serviceability error:',
@@ -406,12 +349,12 @@ router.post('/couriers/check', async (req, res) => {
         blockedPincodes: shadowfaxBlocked,
         partiallyServiceable: false,
         pickup: { available: false },
-        sellerReturn: { available: false },
         delivery: { available: false },
         availableModes: [],
         checkStatus: 'UNAVAILABLE',
       });
     }
+
 
     return res.json({
       success: true,
@@ -552,97 +495,56 @@ router.post('/check', async (req, res) => {
     });
 
     // Shadowfax live serviceability
-    try {
-      const [
-        pickupResponse,
-        returnResponse,
-        deliveryResponse,
-      ] = await Promise.all([
-        checkShadowfaxServiceability(
-          pickupPincode,
-          'seller_pickup'
-        ),
-        checkShadowfaxServiceability(
-          pickupPincode,
-          'seller_delivery'
-        ),
-        checkShadowfaxServiceability(
-          deliveryPincode,
-          'customer_delivery'
-        ),
-      ]);
+   try {
+  const [pickupResponse, deliveryResponse] = await Promise.all([
+    checkShadowfaxServiceability(pickupPincode, 'seller_pickup'),
+    checkShadowfaxServiceability(deliveryPincode, 'customer_delivery'),
+  ]);
 
-      const regularAvailable =
-        hasShadowfaxTier(
-          pickupResponse,
-          pickupPincode,
-          'Marketplace'
-        ) &&
-        hasShadowfaxTier(
-          returnResponse,
-          pickupPincode,
-          'RTS'
-        ) &&
-        hasShadowfaxTier(
-          deliveryResponse,
-          deliveryPincode,
-          'Regular'
-        );
+  const pickupAvailable = hasShadowfaxTier(
+    pickupResponse,
+    pickupPincode,
+    'Surface_Mkt'
+  );
 
-      const surfaceAvailable =
-        hasShadowfaxTier(
-          pickupResponse,
-          pickupPincode,
-          'Surface_Mkt'
-        ) &&
-        hasShadowfaxTier(
-          returnResponse,
-          pickupPincode,
-          'Surface_RTS'
-        ) &&
-        hasShadowfaxTier(
-          deliveryResponse,
-          deliveryPincode,
-          'Surface'
-        );
+  const deliveryAvailable = hasShadowfaxTier(
+    deliveryResponse,
+    deliveryPincode,
+    'Surface'
+  );
 
-      const shadowfaxBlocked = getCourierBlockages(
-        blockedRecords,
-        [pickupPincode, deliveryPincode],
-        'SHADOWFAX'
-      );
+  const surfaceAvailable = pickupAvailable && deliveryAvailable;
 
-      const shadowfaxModes = [];
+  const shadowfaxBlocked = getCourierBlockages(
+    'SHADOWFAX',
+    pickupPincode,
+    deliveryPincode
+  );
 
-      if (shadowfaxBlocked.length === 0) {
-        if (regularAvailable) {
-          shadowfaxModes.push('NORMAL_SURFACE');
-        }
+  const shadowfaxModes = [];
 
-        if (surfaceAvailable) {
-          shadowfaxModes.push('EXPRESS_SURFACE');
-        }
-      }
+  if (surfaceAvailable && shadowfaxBlocked.length === 0) {
+    shadowfaxModes.push('EXPRESS_SURFACE');
+  }
 
-      courierResults.push({
-        courier: 'SHADOWFAX',
-        serviceable: shadowfaxModes.length > 0,
-        blocked: shadowfaxBlocked.length > 0,
-        blockedPincodes: shadowfaxBlocked,
-        availableModes: shadowfaxModes,
+  courierResults.push({
+    courier: 'SHADOWFAX',
+    serviceable: shadowfaxModes.length > 0,
+    blocked: shadowfaxBlocked.length > 0,
+    blockedPincodes: shadowfaxBlocked,
+    partiallyServiceable: pickupAvailable || deliveryAvailable,
+    pickup: {
+      available: pickupAvailable,
+    },
+    delivery: {
+      available: deliveryAvailable,
+    },
+    availableModes: shadowfaxModes,
+    checkStatus: 'COMPLETED',
+  });
+}
 
-        pickup: {
-          available: regularAvailable || surfaceAvailable,
-        },
-
-        delivery: {
-          available: regularAvailable || surfaceAvailable,
-        },
-
-        checkStatus: 'COMPLETED',
-      });
-
-    } catch (error) {
+    catch (error) {
       console.error(
         'Shadowfax serviceability error:',
         error.message
@@ -797,92 +699,76 @@ router.post('/quote', async (req, res) => {
     let zonePickup;
     let zoneDelivery;
 
-    if (courier === 'SHADOWFAX') {
-      const [
-        pickupResponse,
-        returnResponse,
-        deliveryResponse,
-      ] = await Promise.all([
-        checkShadowfaxServiceability(
-          pickupPincode,
-          'seller_pickup'
-        ),
-        checkShadowfaxServiceability(
-          pickupPincode,
-          'seller_delivery'
-        ),
-        checkShadowfaxServiceability(
-          deliveryPincode,
-          'customer_delivery'
-        ),
-      ]);
+   
+if (courier === 'SHADOWFAX') {
+  const [
+    pickupResponse,
+    deliveryResponse,
+  ] = await Promise.all([
+    checkShadowfaxServiceability(
+      pickupPincode,
+      'seller_pickup'
+    ),
+    checkShadowfaxServiceability(
+      deliveryPincode,
+      'customer_delivery'
+    ),
+  ]);
 
-      const isRegular = mode === 'NORMAL_SURFACE';
+  const pickupAvailable = hasShadowfaxTier(
+    pickupResponse,
+    pickupPincode,
+    'Surface_Mkt'
+  );
 
-      const pickupAvailable = hasShadowfaxTier(
-        pickupResponse,
-        pickupPincode,
-        isRegular ? 'Marketplace' : 'Surface_Mkt'
-      );
+  const deliveryAvailable = hasShadowfaxTier(
+    deliveryResponse,
+    deliveryPincode,
+    'Surface'
+  );
 
-      const returnAvailable = hasShadowfaxTier(
-        returnResponse,
-        pickupPincode,
-        isRegular ? 'RTS' : 'Surface_RTS'
-      );
+  if (!pickupAvailable || !deliveryAvailable) {
+    return res.status(404).json({
+      success: false,
+      message: 'Shadowfax Surface service is not available for this PIN combination.',
+    });
+  }
 
-      const deliveryAvailable = hasShadowfaxTier(
-        deliveryResponse,
-        deliveryPincode,
-        isRegular ? 'Regular' : 'Surface'
-      );
+  // Use existing PIN location data to determine ShipNext zone.
+  const zoneCourier = COURIERS.find((name) => {
+    const pickup = locationRecords.find(
+      (item) =>
+        item.courier === name &&
+        item.pincode === pickupPincode
+    );
 
-      if (
-        !pickupAvailable ||
-        !returnAvailable ||
-        !deliveryAvailable
-      ) {
-        return res.status(404).json({
-          success: false,
-          message: `Shadowfax does not support ${mode} for this PIN combination.`,
-        });
-      }
+    const delivery = locationRecords.find(
+      (item) =>
+        item.courier === name &&
+        item.pincode === deliveryPincode
+    );
 
-      // Use PIN location data to determine ShipNext zone.
-      const zoneCourier = COURIERS.find((name) => {
-        const pickup = locationRecords.find(
-          (item) =>
-            item.courier === name &&
-            item.pincode === pickupPincode
-        );
+    return pickup && delivery;
+  });
 
-        const delivery = locationRecords.find(
-          (item) =>
-            item.courier === name &&
-            item.pincode === deliveryPincode
-        );
+  if (!zoneCourier) {
+    return res.status(404).json({
+      success: false,
+      message: 'Unable to determine the shipping zone for this route.',
+    });
+  }
 
-        return pickup && delivery;
-      });
+  zonePickup = locationRecords.find(
+    (item) =>
+      item.courier === zoneCourier &&
+      item.pincode === pickupPincode
+  );
 
-      if (!zoneCourier) {
-        return res.status(404).json({
-          success: false,
-          message: 'Unable to determine the shipping zone for this route.',
-        });
-      }
-
-      zonePickup = locationRecords.find(
-        (item) =>
-          item.courier === zoneCourier &&
-          item.pincode === pickupPincode
-      );
-
-      zoneDelivery = locationRecords.find(
-        (item) =>
-          item.courier === zoneCourier &&
-          item.pincode === deliveryPincode
-      );
+  zoneDelivery = locationRecords.find(
+    (item) =>
+      item.courier === zoneCourier &&
+      item.pincode === deliveryPincode
+  );
 
     } else {
       zonePickup = locationRecords.find(
@@ -922,27 +808,88 @@ router.post('/quote', async (req, res) => {
       }
     }
 
-    const zone = getShippingZone(
-      zonePickup,
-      zoneDelivery
-    );
+    const parcelWeight = Number(weight);
+const weightGrams = parcelWeight * 1000;
 
-    const pricingMode = isAirMode ? 'AIR' : 'SURFACE';
+let total;
+let pricingBasis;
 
-    const charge = calculateShippingCharge(
-      zone,
-      pricingMode,
-      Number(weight)
-    );
+// NORMAL SHIPMENTS — COURIER STANDARD RATES
+if (mode === 'NORMAL_AIR' && courier === 'SKYKING') {
+  const pricingZone = getPartnerPricingZone(
+    zonePickup,
+    zoneDelivery
+  );
 
-    return res.json({
-      success: true,
-      courier,
-      mode,
-      ...charge,
-      pricingBasis: 'SHIPNEXT_TARIFF',
-      message: 'Shipping charge calculated successfully.',
-    });
+  total = calculateSkykingStandard(
+    weightGrams,
+    pricingZone
+  );
+
+  pricingBasis = 'SKYKING_STANDARD';
+} else if (
+  mode === 'NORMAL_SURFACE' &&
+  courier === 'DELHIVERY'
+) {
+  const pricingZone = getPartnerPricingZone(
+    zonePickup,
+    zoneDelivery
+  );
+
+  total = calculateDelhiveryStandard(
+    weightGrams,
+    pricingZone
+  );
+
+  pricingBasis = 'DELHIVERY_STANDARD';
+} else if (
+  mode === 'NORMAL_SURFACE' &&
+  courier === 'SHADOWFAX'
+) {
+  const pricingZone = getPartnerPricingZone(
+    zonePickup,
+    zoneDelivery
+  );
+
+  total = calculateShadowfaxStandard(
+    weightGrams,
+    pricingZone
+  );
+
+  pricingBasis = 'SHADOWFAX_STANDARD';
+} else {
+  // EXISTING SHIPNEXT CALCULATOR
+  // Preserves Express calculations and Blue Dart pricing.
+  const shipNextZone = getShippingZone(
+    zonePickup,
+    zoneDelivery
+  );
+
+  const pricingMode = isAirMode ? 'AIR' : 'SURFACE';
+
+  const existingCharge = calculateShippingCharge(
+    shipNextZone,
+    pricingMode,
+    parcelWeight
+  );
+
+  total = existingCharge.total;
+  pricingBasis = 'SHIPNEXT_TARIFF';
+}
+
+return res.json({
+  success: true,
+  courier,
+  mode,
+  weight: parcelWeight,
+  total,
+  base: total,
+  additionalSlabs: 0,
+  additionalCharge: 0,
+  pricingBasis,
+  message: 'Shipping charge calculated successfully.',
+});
+
 
   } catch (error) {
     console.error('Shipping quote error:', error);

@@ -452,7 +452,7 @@ model CourierPincodeServiceability {
   pincode   String
   stateCode String?
   district  String?
-
+  pricingZone String?
   prepaid       Boolean @default(false)
   reversePickup Boolean @default(false)
   repl          Boolean @default(false)
@@ -471,6 +471,7 @@ model CourierPincodeServiceability {
   @@unique([courier, pincode])
   @@index([pincode])
   @@index([courier, pincode])
+  
 }
 
 model BlockedPincode {

@@ -233,72 +233,35 @@ useEffect(() => {
   // PIN CODE SERVICEABILITY
   const [pickupPincode, setPickupPincode] = useState('');
   const [deliveryPincode, setDeliveryPincode] = useState('');
-  const [courierResults, setCourierResults] = useState([]);
+
   const [checkingServiceability, setCheckingServiceability] = useState(false);
+  
   const [serviceabilityError, setServiceabilityError] = useState('');
+  const [courierResults, setCourierResults] = useState([]);
   const [availableModes, setAvailableModes] = useState([]);
 const [assignedMode, setAssignedMode] = useState('');
 
 // HOMEPAGE SHIPPING RATE CALCULATOR
-
-
-const [rateMode, setRateMode] = useState('EXPRESS_AIR');
-const [selectedCourier, setSelectedCourier] = useState('SKYKING');
+// HOMEPAGE SHIPPING RATE CALCULATOR
 const [shipmentWeight, setShipmentWeight] = useState('0.5');
-const [rateResult, setRateResult] = useState(null);
+const [shipmentValue, setShipmentValue] = useState('500');
+const [calculatingRate, setCalculatingRate] = useState(false);
+const [rateResults, setRateResults] = useState([]);
 const [rateError, setRateError] = useState('');
+const [pickupLocation, setPickupLocation] = useState(null);
+const [deliveryLocation, setDeliveryLocation] = useState(null);
 
-
-const calculateRate = async () => {
-  try {
-    setRateError('');
-    setRateResult(null);
-
-    const response = await fetch(
-      `${API_URL}/api/serviceability/quote`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-       body: JSON.stringify({
-  pickupPincode: pickupPincode.trim(),
-  deliveryPincode: deliveryPincode.trim(),
-  weight: Number(shipmentWeight),
-  mode: rateMode,
-  courier:
-    rateMode === 'EXPRESS_AIR' || rateMode === 'NORMAL_AIR'
-      ? 'SKYKING'
-      : selectedCourier,
-}),
-      }
-    );
-
-    const data = await response.json();
-
-    if (!response.ok || !data.success) {
-      throw new Error(
-        data.message || 'Unable to calculate shipping charges.'
-      );
-    }
-
-    setRateResult(data);
-  } catch (error) {
-    setRateError(
-      error.message || 'Unable to calculate shipping charges.'
-    );
-  }
-};
-
-const handleRateCalculation = (e) => {
-  e.preventDefault();
-  calculateRate();
-};
+const [hasCheckedServiceability, setHasCheckedServiceability] =
+  useState(false);
 
 
 const handleServiceabilityCheck = async (e) => {
   e.preventDefault();
-
+setHasCheckedServiceability(false);
+setPickupLocation(null);
+setDeliveryLocation(null);
+setRateResults([]);
+setRateError('');
   setCheckingServiceability(true);
   setServiceabilityError('');
   setCourierResults([]);
@@ -329,6 +292,8 @@ const handleServiceabilityCheck = async (e) => {
     }
 
     setCourierResults(data.courierResults || []);
+    setPickupLocation(data.pickupLocation || null);
+setDeliveryLocation(data.deliveryLocation || null);
 
     // Check available shipping modes
     try {
@@ -361,11 +326,13 @@ const handleServiceabilityCheck = async (e) => {
       } else {
         setAvailableModes([]);
         setAssignedMode('');
+        
       }
     } catch (error) {
       console.error('Mode check failed:', error);
       setAvailableModes([]);
       setAssignedMode('');
+      
     }
   } catch (error) {
     console.error('Serviceability check failed:', error);
@@ -375,6 +342,7 @@ const handleServiceabilityCheck = async (e) => {
   } finally {
     setCheckingServiceability(false);
   }
+  setHasCheckedServiceability(true);
 };
 
 const courierNames = {
@@ -383,22 +351,136 @@ const courierNames = {
   BLUEDART: 'Blue Dart',
   SHADOWFAX: 'Shadowfax',
 };
+const modeNames = {
+  EXPRESS_AIR: 'Express Air',
+  NORMAL_AIR: 'Normal Air',
+  EXPRESS_SURFACE: 'Express Surface',
+  NORMAL_SURFACE: 'Normal Surface',
+};
+
+const formatMoney = (amount) =>
+  `₹${Number(amount || 0).toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
+const getCourierName = (courier) =>
+  courierNames[courier] || courier || 'Not available';
+
+const SURFACE_COURIERS = ['DELHIVERY', 'BLUEDART', 'SHADOWFAX'];
 
 const serviceableSurfaceCouriers = courierResults
-  .filter((item) => item.serviceable)
-  .map((item) => item.courier)
-  .filter((courier) =>
-    ['DELHIVERY', 'SKYKING', 'BLUEDART', 'SHADOWFAX'].includes(courier)
-  );
+  .filter(
+    (item) =>
+      item.serviceable &&
+      SURFACE_COURIERS.includes(item.courier)
+  )
+  .map((item) => item.courier);
 
-useEffect(() => {
-  if (
-    serviceableSurfaceCouriers.length > 0 &&
-    !serviceableSurfaceCouriers.includes(selectedCourier)
-  ) {
-    setSelectedCourier(serviceableSurfaceCouriers[0]);
+const calculateRate = async (e) => {
+  e.preventDefault();
+
+  if (calculatingRate || checkingServiceability) return;
+
+  setRateError('');
+  setRateResults([]);
+
+  try {
+    if (!hasCheckedServiceability) {
+      throw new Error('Please check PIN serviceability first.');
+    }
+
+    const weight = Number(shipmentWeight);
+    const value = Number(shipmentValue);
+
+    if (!Number.isFinite(weight) || weight < 0.5) {
+      throw new Error('Minimum shipment weight is 0.5 kg.');
+    }
+
+    if (!Number.isFinite(value) || value <= 0) {
+      throw new Error('Please enter a valid shipment value.');
+    }
+
+    const quoteRequests = [];
+
+    availableModes.forEach((mode) => {
+      const eligibleCouriers = mode.includes('AIR')
+        ? ['SKYKING']
+        : serviceableSurfaceCouriers;
+
+      eligibleCouriers.forEach((courier) => {
+        quoteRequests.push({ mode, courier });
+      });
+    });
+
+    if (quoteRequests.length === 0) {
+      throw new Error('No serviceable courier options are available.');
+    }
+
+    setCalculatingRate(true);
+
+    const responses = await Promise.allSettled(
+      quoteRequests.map(async ({ mode, courier }) => {
+        const response = await fetch(
+          `${API_URL}/api/serviceability/quote`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              pickupPincode: pickupPincode.trim(),
+              deliveryPincode: deliveryPincode.trim(),
+              weight,
+              shipmentValue: value,
+              mode,
+              courier,
+            }),
+          }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || 'Quote unavailable');
+        }
+
+        if (
+          data.total === undefined ||
+          !Number.isFinite(Number(data.total))
+        ) {
+          throw new Error('Invalid rate received');
+        }
+
+        return {
+          ...data,
+          courier,
+          mode,
+          total: Number(data.total),
+        };
+      })
+    );
+
+    const successfulQuotes = responses
+      .filter((result) => result.status === 'fulfilled')
+      .map((result) => result.value)
+      .sort((a, b) => a.total - b.total);
+
+    if (successfulQuotes.length === 0) {
+      throw new Error(
+        'Rates could not be calculated for the available courier partners.'
+      );
+    }
+
+    setRateResults(successfulQuotes);
+  } catch (error) {
+    setRateError(
+      error.message || 'Unable to calculate shipping charges.'
+    );
+  } finally {
+    setCalculatingRate(false);
   }
-}, [courierResults, selectedCourier]);
+};
 
   const movingServices1 = [
   "Air Cargo",
@@ -467,15 +549,20 @@ D2C & B2B Logistics // 19,300+ PIN Codes · AI Carrier Core · Smart NDR.
               
         </section>
              
-<section className="quick-tools" id="track">
 
-  {/* TRACK SHIPMENT */}
-  <div className="tool-card">
+<section
+  className={`quick-tools sn-home-tools-grid ${
+    rateResults.length > 0 ? 'has-rate-results' : 'without-rate-results'
+  }`}
+  id="track"
+>
+
+  {/* COLUMN 1: TRACK SHIPMENT */}
+  <div className="tool-card sn-track-card">
     <div className="tool-icon">📍</div>
 
     <div className="tool-content">
       <h3>Track your shipment</h3>
-
       <p>Enter your ShipNext tracking ID to follow your parcel.</p>
 
       <form onSubmit={handleTrackShipment}>
@@ -487,334 +574,281 @@ D2C & B2B Logistics // 19,300+ PIN Codes · AI Carrier Core · Smart NDR.
           required
         />
 
-        <button type="submit">
-          Track →
-        </button>
+        <button type="submit">Track →</button>
       </form>
     </div>
-    
   </div>
 
-  {/* CHECK SERVICEABILITY */}
-  <div className="tool-card" id="rate-calculator">
-    <div className="tool-icon">🚚</div>
-
+  {/* COLUMN 2: SHIPPING CALCULATOR INPUTS */}
+  <div className="tool-card sn-home-calculator">
     <div className="tool-content">
-      <h3>Check serviceability and Rate Calculator</h3>
+      <div className="sn-calculator-card">
 
-      <p>
-        Check courier availability between your pickup and delivery PIN codes.
-      </p>
+        <div className="sn-calculator-heading">
+          <div>
+            <span className="sn-eyebrow">SMART SHIPPING ESTIMATE</span>
+            <h2>Shipping Calculator</h2>
+            <p>Check PIN codes and estimate charges.</p>
+          </div>
+          <div className="sn-calculator-icon">₹</div>
+        </div>
 
-      <form onSubmit={handleServiceabilityCheck}>
-        <input
-          type="text"
-          placeholder="Pickup PIN code"
-          value={pickupPincode}
-          onChange={(e) =>
-            setPickupPincode(e.target.value.replace(/\D/g, '').slice(0, 6))
-          }
-          pattern="[0-9]{6}"
-          maxLength={6}
-          required
-        />
-
-        <input
-          type="text"
-          placeholder="Delivery PIN code"
-          value={deliveryPincode}
-          onChange={(e) =>
-            setDeliveryPincode(e.target.value.replace(/\D/g, '').slice(0, 6))
-          }
-          pattern="[0-9]{6}"
-          maxLength={6}
-          required
-        />
-
-        <button type="submit" disabled={checkingServiceability}>
-          {checkingServiceability ? 'Checking...' : 'Check →'}
-        </button>
-      </form>
-
-      {serviceabilityError && (
-        <p style={{ color: '#dc2626', marginTop: '12px' }}>
-          {serviceabilityError}
-        </p>
-      )}
-
-      
-{courierResults.length > 0 && (
-  <div className="shipnext-serviceability-result" style={{ marginTop: '20px' }}>
-    <h3>ShipNext Serviceability</h3>
-
-    {(() => {
-      const pickupAvailable = courierResults.some(
-        (courier) => courier.pickup?.available
-      );
-
-      const deliveryAvailable = courierResults.some(
-        (courier) => courier.delivery?.available
-      );
-
-      const overallAvailable = courierResults.some(
-        (courier) => courier.serviceable
-      );
-
-      const prepaidAvailable = courierResults.some(
-        (courier) =>
-          courier.serviceable && courier.delivery?.prepaid
-      );
-
-      const rows = [
-        {
-          label: 'Overall Availability',
-          available: overallAvailable,
-        },
-        {
-          label: 'Pickup PIN',
-          available: pickupAvailable,
-        },
-        {
-          label: 'Delivery PIN',
-          available: deliveryAvailable,
-        },
-        {
-          label: 'Prepaid',
-          available: prepaidAvailable,
-        },
-      ];
-
-      return (
-        <>
-          {rows.map((item) => (
-            <div
-              key={item.label}
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                padding: '13px 15px',
-                marginTop: '10px',
-                background: '#fff7f4',
-                border: '1px solid #ffddd5',
-                borderRadius: '10px',
-              }}
-            >
-              <strong style={{ color: '#334155' }}>
-                {item.label}
-              </strong>
-
-              <strong
-                style={{
-                  color: item.available ? '#15803d' : '#dc2626',
+        {/* PIN CODE CHECK */}
+        <form onSubmit={handleServiceabilityCheck}>
+          <div className="sn-calc-pin-grid">
+            <div className="sn-calc-field">
+              <label htmlFor="home-calc-pickup">Pickup PIN</label>
+              <input
+                id="home-calc-pickup"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="Pickup PIN"
+                value={pickupPincode}
+                onChange={(e) => {
+                  setPickupPincode(e.target.value.replace(/\D/g, '').slice(0, 6));
+                  setHasCheckedServiceability(false);
+                  setCourierResults([]);
+                  setAvailableModes([]);
+                  setAssignedMode('');
+                  setRateResults([]);
+                  setRateError('');
+                  setServiceabilityError('');
                 }}
-              >
-                {item.available ? 'Available' : 'Not Available'}
-              </strong>
+                required
+              />
             </div>
-          ))}
 
-          
-{/* SHIPPING RATE CALCULATOR */}
-
-<div className="integrated-rate-calculator">
-
-  <div className="integrated-rate-heading">
-    <h3>Calculate Shipping Charges</h3>
-    <p>Choose your shipping mode, courier and parcel weight.</p>
-  </div>
-
-  <form className="rate-calculator-form" onSubmit={handleRateCalculation}>
-
-    <div className="rate-calculator-grid">
-
-      <div className="rate-calculator-field">
-        <label>Shipping Mode</label>
-        <select
-          value={rateMode}
-          onChange={(e) => {
-            const newMode = e.target.value;
-            setRateMode(newMode);
-
-            if (newMode === 'EXPRESS_AIR' || newMode === 'NORMAL_AIR') {
-              setSelectedCourier('SKYKING');
-            }
-
-            setRateResult(null);
-            setRateError('');
-          }}
-          required
-        >
-          <option value="EXPRESS_AIR">Express Air</option>
-          <option value="NORMAL_AIR">Normal Air</option>
-          <option value="EXPRESS_SURFACE">Express Surface</option>
-          <option value="NORMAL_SURFACE">Normal Surface</option>
-        </select>
-      </div>
-
-      <div className="rate-calculator-field">
-        <label>Courier Partner</label>
-
-        {rateMode === 'EXPRESS_AIR' || rateMode === 'NORMAL_AIR' ? (
-          <div className="selected-courier-display">
-            <strong>Skyking</strong>
-            <span>Automatically assigned for Air</span>
+            <div className="sn-calc-field">
+              <label htmlFor="home-calc-delivery">Delivery PIN</label>
+              <input
+                id="home-calc-delivery"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="Delivery PIN"
+                value={deliveryPincode}
+                onChange={(e) => {
+                  setDeliveryPincode(e.target.value.replace(/\D/g, '').slice(0, 6));
+                  setHasCheckedServiceability(false);
+                  setCourierResults([]);
+                  setAvailableModes([]);
+                  setAssignedMode('');
+                  setRateResults([]);
+                  setRateError('');
+                  setServiceabilityError('');
+                }}
+                required
+              />
+            </div>
           </div>
-        ) : serviceableSurfaceCouriers.length > 0 ? (
-          <select
-            value={selectedCourier}
-            onChange={(e) => {
-              setSelectedCourier(e.target.value);
-              setRateResult(null);
-              setRateError('');
-            }}
-            required
+
+          <button
+            type="submit"
+            className="sn-check-pin-btn"
+            disabled={checkingServiceability || calculatingRate}
           >
-            {serviceableSurfaceCouriers.map((courier) => (
-              <option key={courier} value={courier}>
-                {courierNames[courier]}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <div className="no-courier-message">
-            No surface courier available for these PIN codes.
-          </div>
+            {checkingServiceability ? 'Checking...' : 'Check PIN →'}
+          </button>
+        </form>
+
+        {serviceabilityError && (
+          <div className="sn-calc-error">{serviceabilityError}</div>
+        )}
+
+        {hasCheckedServiceability && (
+          <>
+            <div className="sn-calc-location-grid">
+              <div className="sn-calc-location">
+                <strong>Pickup</strong>
+                <p>
+                  {pickupLocation
+                    ? `${pickupLocation.district || 'District unavailable'}, ${pickupLocation.stateCode || 'State unavailable'}`
+                    : 'Location unavailable'}
+                </p>
+                <small>PIN: {pickupPincode}</small>
+              </div>
+
+              <div className="sn-calc-location">
+                <strong>Delivery</strong>
+                <p>
+                  {deliveryLocation
+                    ? `${deliveryLocation.district || 'District unavailable'}, ${deliveryLocation.stateCode || 'State unavailable'}`
+                    : 'Location unavailable'}
+                </p>
+                <small>PIN: {deliveryPincode}</small>
+              </div>
+            </div>
+
+            <div className="sn-serviceability-success">
+              <span className="sn-success-dot"></span>
+              PIN serviceability checked
+            </div>
+
+            {availableModes.length > 0 ? (
+              <form onSubmit={calculateRate} className="sn-rate-form">
+
+                <div className="sn-rate-form-heading">
+                  <span className="sn-eyebrow">SHIPMENT DETAILS</span>
+                  <h3>Package Information</h3>
+                </div>
+
+                <div className="sn-calc-pin-grid">
+                  <div className="sn-calc-field">
+                    <label htmlFor="home-calc-weight">Weight (kg)</label>
+                    <input
+                      id="home-calc-weight"
+                      type="number"
+                      min="0.5"
+                      step="0.01"
+                      value={shipmentWeight}
+                      onChange={(e) => {
+                        setShipmentWeight(e.target.value);
+                        setRateResults([]);
+                        setRateError('');
+                      }}
+                      required
+                    />
+                  </div>
+
+                  <div className="sn-calc-field">
+                    <label htmlFor="home-calc-value">Value (₹)</label>
+                    <input
+                      id="home-calc-value"
+                      type="number"
+                      min="1"
+                      value={shipmentValue}
+                      onChange={(e) => {
+                        setShipmentValue(e.target.value);
+                        setRateResults([]);
+                        setRateError('');
+                      }}
+                      required
+                    />
+                  </div>
+                </div>
+
+                {rateError && (
+                  <div className="sn-calc-error">{rateError}</div>
+                )}
+
+                <button
+                  type="submit"
+                  className="sn-calculate-btn"
+                  disabled={
+                    calculatingRate ||
+                    checkingServiceability ||
+                    Number(shipmentWeight) < 0.5 ||
+                    Number(shipmentValue) <= 0
+                  }
+                >
+                  {calculatingRate ? 'Calculating...' : 'Calculate Rates →'}
+                </button>
+              </form>
+            ) : (
+              <p className="no-shipping-modes">
+                No shipping modes available for these PIN codes.
+              </p>
+            )}
+          </>
         )}
       </div>
-
-      <div className="rate-calculator-field">
-        <label>Shipment Weight (kg)</label>
-        <input
-          type="number"
-          min="0.5"
-          step="0.01"
-          placeholder="Example: 1.5"
-          value={shipmentWeight}
-          onChange={(e) => {
-            setShipmentWeight(e.target.value);
-            setRateResult(null);
-          }}
-          required
-        />
-      </div>
-
     </div>
+  </div>
 
-    <button
-      type="submit"
-      className="rate-calculator-button"
-      disabled={
-        checkingServiceability ||
-        (rateMode !== 'EXPRESS_AIR' &&
-         rateMode !== 'NORMAL_AIR' &&
-         serviceableSurfaceCouriers.length === 0)
-      }
-    >
-      Calculate Shipping Charges →
-    </button>
+  {/* COLUMN 3: RATE COMPARISON */}
+{rateResults.length > 0 && (
+  <div className="tool-card sn-home-results">
+    <div className="tool-content">
+      <div className="sn-rate-results-section">
 
-  </form>
-
-  {rateError && <p className="rate-error">{rateError}</p>}
-
-  {rateResult && (
-    <div className="rate-result">
-      <div className="rate-result-header">
-        <span>YOUR ESTIMATED SHIPPING CHARGE</span>
-        <h2>₹{Number(rateResult.total).toFixed(2)}</h2>
-      </div>
-
-      <div className="rate-result-details">
-        <div>
-          <span>Shipping Mode</span>
-          <strong>{rateResult.mode}</strong>
-        </div>
-        <div>
-          <span>Chargeable Weight</span>
-          <strong>{rateResult.weight} kg</strong>
-        </div>
-        <div>
-          <span>First 500g</span>
-          <strong>₹{Number(rateResult.base).toFixed(2)}</strong>
-        </div>
-        <div>
-          <span>Additional Weight Charges</span>
-          <strong>₹{Number(rateResult.additionalCharge).toFixed(2)}</strong>
-        </div>
-      </div>
-
-      <p className="rate-result-note">
-        Estimated tariff only. Final charges are subject to shipment
-        verification and applicable taxes or fees.
-      </p>
-    </div>
-  )}
-
-</div>
-
-         
-<div className="available-shipping-modes">
-  <h4>Available Shipping Modes</h4>
-
-  {availableModes.length > 0 ? (
-    <div className="shipping-mode-list">
-      {availableModes.map((mode) => {
-        const modeNames = {
-          EXPRESS_AIR: 'Express Air',
-          NORMAL_AIR: 'Normal Air',
-          EXPRESS_SURFACE: 'Express Surface',
-          NORMAL_SURFACE: 'Normal Surface',
-        };
-
-        return (
-          <div className="shipping-mode-item" key={mode}>
-            <span>
-              <span className="mode-check">✓</span>
-              {modeNames[mode] || mode}
-            </span>
-
-            {assignedMode === mode && (
-              <span className="recommended-mode">
-                Recommended
-              </span>
-            )}
+        <div className="sn-rate-results-heading">
+          <div>
+            <span className="sn-eyebrow">SHIPNEXT ESTIMATE</span>
+            <h3>Rate Comparison</h3>
+            <p>
+              {rateResults.length > 0
+                ? `${rateResults.length} available options`
+                : 'Your estimated courier rates will appear here.'}
+            </p>
           </div>
-        );
-      })}
+
+          {rateResults.length > 0 && (
+            <span className="sn-rate-count">
+              {rateResults.length} RATES
+            </span>
+          )}
+        </div>
+
+        {rateResults.length > 0 ? (
+          <>
+            <div className="sn-rate-results-list">
+              {rateResults.map((rate) => (
+                <div
+                  className="sn-rate-option"
+                  key={`${rate.courier}-${rate.mode}`}
+                >
+                  <div className="sn-rate-option-left">
+                    <div className="sn-rate-courier-icon">
+                      {getCourierName(rate.courier).charAt(0)}
+                    </div>
+
+                    <div className="sn-rate-courier-details">
+                      <strong>{getCourierName(rate.courier)}</strong>
+                      <span className="sn-rate-mode-label">
+                        {modeNames[rate.mode] || rate.mode}
+                      </span>
+
+                      {rate.estimatedDeliveryDays != null && (
+                        <small>
+                          EDD within {rate.estimatedDeliveryDays} days
+                        </small>
+                      )}
+
+                      {rate.edd && <small>{rate.edd}</small>}
+                    </div>
+                  </div>
+
+                  <div className="sn-rate-option-price">
+                    <strong>{formatMoney(rate.total)}</strong>
+                    <span>Estimated charge</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="sn-rate-results-footer">
+              Rates are estimates and subject to shipment verification.
+            </div>
+          </>
+        ) : (
+          <div className="sn-rate-empty">
+            <div className="sn-rate-empty-icon">₹</div>
+            <strong>No rates calculated yet</strong>
+            <p>
+              Check your pickup and delivery PIN codes, enter shipment
+              details, and calculate rates to see the comparison here.
+            </p>
+          </div>
+        )}
+
+        <p className="sn-calc-disclaimer">
+          Final charges may vary after shipment verification.
+        </p>
+      </div>
     </div>
-  ) : (
-    <p className="no-shipping-modes">
-      No shipping modes available for this PIN-code combination.
-    </p>
+  </div>
   )}
-</div>
-
-          <p
-            style={{
-              fontSize: '12px',
-              color: '#64748b',
-              marginTop: '12px',
-            }}
-          >
-            Serviceability is based on ShipNext's available PIN-code
-            records and is subject to final booking confirmation.
-          </p>
-        </>
-      );
-    })()}
-  </div>
-)}
-
-    </div>
-    
-  </div>
- 
 
 </section>
 
 
-
+<br></br>
+<br></br>
+<br></br>
+<br></br>
+<br></br>
+<br></br>
 <div className="restricted-items-section">
   <div className="restricted-header">
     <span className="restricted-eyebrow">SHIPMENT SAFETY GUIDELINES</span>

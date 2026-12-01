@@ -52,7 +52,7 @@ function calculateShippingCharge(zone, mode, weight) {
   };
 }
 
-// DELHIVERY EXPRESS — WORKBOOK RATES
+// DELHIVERY EXPRESS — EXISTING RATES UNCHANGED
 const DELHIVERY_EXPRESS_RATES = {
   A: { first500g: 31, additional500g: 12 },
   B: { first500g: 35, additional500g: 15 },
@@ -62,18 +62,45 @@ const DELHIVERY_EXPRESS_RATES = {
   F: { first500g: 56, additional500g: 48 },
 };
 
-// DELHIVERY STANDARD — WORKBOOK RATES
+// DELHIVERY GROUND STANDARD — WEBSITE RATES SHEET2
 const DELHIVERY_STANDARD_RATES = {
-  A:  { base2kg: 65,  slab2to4: 26,  slab4to5: 100, slab5to6: 20 },
-  B:  { base2kg: 75,  slab2to4: 32,  slab4to5: 125, slab5to6: 22 },
-  C1: { base2kg: 83,  slab2to4: 39,  slab4to5: 165, slab5to6: 25 },
-  C2: { base2kg: 83,  slab2to4: 39,  slab4to5: 165, slab5to6: 25 },
-  D1: { base2kg: 95,  slab2to4: 42,  slab4to5: 170, slab5to6: 29 },
-  D2: { base2kg: 98,  slab2to4: 43,  slab4to5: 170, slab5to6: 29 },
-  E:  { base2kg: 125, slab2to4: 56,  slab4to5: 230, slab5to6: 38 },
-  F:  { base2kg: 138, slab2to4: 62,  slab4to5: 260, slab5to6: 45 },
+  A:  { base2kg: 106.4, slab2to4: 40.6, base5kg: 168, slab5to6: 32.2, base10kg: 275.8, above10: 23.8 },
+  B:  { base2kg: 120.4, slab2to4: 50, base5kg: 200, slab5to6: 35, base10kg: 330, above10: 30 },
+  C1: { base2kg: 135, slab2to4: 60, base5kg: 280, slab5to6: 40, base10kg: 410, above10: 40 },
+  C2: { base2kg: 135, slab2to4: 60, base5kg: 280, slab5to6: 40, base10kg: 410, above10: 40 },
+  D1: { base2kg: 150, slab2to4: 65, base5kg: 280, slab5to6: 44.8, base10kg: 420, above10: 40 },
+  D2: { base2kg: 155, slab2to4: 65, base5kg: 280, slab5to6: 44.8, base10kg: 420, above10: 40 },
+  E:  { base2kg: 195, slab2to4: 85, base5kg: 380, slab5to6: 60, base10kg: 530, above10: 60 },
+  F:  { base2kg: 220, slab2to4: 100, base5kg: 420, slab5to6: 70, base10kg: 100, above10: 70 },
 };
 
+// SKYKING STANDARD AIR — WEBSITE RATES SHEET2
+const SKYKING_STANDARD_RATES = {
+  C1: { first500g: 120, additionalPerKg: 180 },
+  C2: { first500g: 120, additionalPerKg: 180 },
+  D1: { first500g: 130.2, additionalPerKg: 190 },
+  D2: { first500g: 130.2, additionalPerKg: 190 },
+  E: { first500g: 180, additionalPerKg: 270 },
+  F: { first500g: 180, additionalPerKg: 270 },
+};
+
+// SHADOWFAX GROUND STANDARD — WEBSITE RATES SHEET2
+const SHADOWFAX_STANDARD_RATES = {
+  A: 58.8,
+  B: 60,
+  C1: 90,
+  C2: 90,
+  D1: 90,
+  D2: 90,
+  E: 110,
+  F: 110,
+};
+
+function roundRate(value) {
+  return Number(value.toFixed(2));
+}
+
+// DELHIVERY EXPRESS
 function calculateDelhiveryExpress(weightGrams, zone) {
   const weight = Number(weightGrams);
   const rates = DELHIVERY_EXPRESS_RATES[zone];
@@ -88,13 +115,13 @@ function calculateDelhiveryExpress(weightGrams, zone) {
 
   const slabs = Math.ceil(weight / 500);
 
-  const total =
+  return roundRate(
     rates.first500g +
-    Math.max(0, slabs - 1) * rates.additional500g;
-
-  return Number(total.toFixed(2));
+    Math.max(0, slabs - 1) * rates.additional500g
+  );
 }
 
+// DELHIVERY GROUND STANDARD
 function calculateDelhiveryStandard(weightGrams, zone) {
   const weight = Number(weightGrams);
   const rates = DELHIVERY_STANDARD_RATES[zone];
@@ -107,38 +134,94 @@ function calculateDelhiveryStandard(weightGrams, zone) {
     throw new Error('Invalid Delhivery Standard zone.');
   }
 
-  // Workbook does not specify the 6–9 kg slab.
-  if (weight > 6000) {
+  const kg = weight / 1000;
+  let total;
+
+  if (kg <= 2) {
+    total = rates.base2kg;
+  } else if (kg <= 4) {
+    total =
+      rates.base2kg +
+      Math.ceil(kg - 2) * rates.slab2to4;
+  } else if (kg <= 5) {
+    total = rates.base5kg;
+  } else if (kg <= 6) {
+    total =
+      rates.base5kg +
+      Math.ceil(kg - 5) * rates.slab5to6;
+  } else if (kg < 9) {
     throw new Error(
-      'Standard rate unavailable above 6 kg: the workbook does not specify the 6–9 kg slab.'
+      'Delhivery Standard rate unavailable between 6 kg and 9 kg in Sheet2.'
+    );
+  } else if (kg <= 10) {
+    total = rates.base10kg;
+  } else {
+    total =
+      rates.base10kg +
+      Math.ceil(kg - 10) * rates.above10;
+  }
+
+  return roundRate(total);
+}
+
+// SKYKING STANDARD AIR
+function calculateSkykingStandard(weightGrams, zone) {
+  const weight = Number(weightGrams);
+  const rates = SKYKING_STANDARD_RATES[zone];
+
+  if (!Number.isFinite(weight) || weight < 500) {
+    throw new Error('Skyking Standard requires at least 500 grams.');
+  }
+
+  if (!rates) {
+    throw new Error(
+      'Skyking Standard rate is unavailable for this zone.'
     );
   }
 
-  let total = rates.base2kg;
+  const additionalKg = Math.ceil(
+    Math.max(0, weight - 500) / 1000
+  );
+
+  return roundRate(
+    rates.first500g +
+    additionalKg * rates.additionalPerKg
+  );
+}
+
+// SHADOWFAX GROUND STANDARD
+function calculateShadowfaxStandard(weightGrams, zone) {
+  const weight = Number(weightGrams);
+  const rate = SHADOWFAX_STANDARD_RATES[zone];
+
+  if (!Number.isFinite(weight) || weight < 500) {
+    throw new Error('Shadowfax Standard requires at least 500 grams.');
+  }
+
+  if (rate === undefined) {
+    throw new Error('Invalid Shadowfax Standard zone.');
+  }
 
   if (weight > 2000) {
-    total += Math.min(
-      2,
-      Math.ceil((weight - 2000) / 1000)
-    ) * rates.slab2to4;
+    throw new Error(
+      'Shadowfax Standard rate above 2 kg is not specified in Sheet2.'
+    );
   }
 
-  if (weight > 4000) {
-    total += rates.slab4to5;
-  }
-
-  if (weight > 5000) {
-    total += rates.slab5to6;
-  }
-
-  return Number(total.toFixed(2));
+  return roundRate(rate);
 }
 
 module.exports = {
   SHIPPING_RATES,
   calculateShippingCharge,
+
   DELHIVERY_EXPRESS_RATES,
   DELHIVERY_STANDARD_RATES,
+  SKYKING_STANDARD_RATES,
+  SHADOWFAX_STANDARD_RATES,
+
   calculateDelhiveryExpress,
   calculateDelhiveryStandard,
+  calculateSkykingStandard,
+  calculateShadowfaxStandard,
 };

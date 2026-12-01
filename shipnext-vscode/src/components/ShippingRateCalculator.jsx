@@ -622,24 +622,26 @@ setShowPaymentMode(true);
                 <span>Estimated charge</span>
               </div>
 
-              <div className="sn-rate-option-action">
-                <Link
-  to="/book-shipment"
-  state={{
-    fromRateCalculator: true,
-    pickupPincode,
-    deliveryPincode,
-    weight: shipmentWeight,
-    shipmentValue,
-    selectedCourier: rate.courier,
-    selectedMode: rate.mode,
-    estimatedRate: rate.total,
-    paymentMode,
-    codAmount: paymentMode === 'COD' ? Number(codAmount) : 0,
-  }}
-  className="sn-rate-book-btn"
-></Link>
-              </div>
+           <div className="sn-rate-option-action">
+  <Link
+    to="/book-shipment"
+    state={{
+      fromRateCalculator: true,
+      pickupPincode,
+      deliveryPincode,
+      weight: shipmentWeight,
+      shipmentValue,
+      selectedCourier: rate.courier,
+      selectedMode: rate.mode,
+      estimatedRate: rate.total,
+      paymentMode,
+      codAmount: paymentMode === 'COD' ? Number(codAmount) : 0,
+    }}
+    className="sn-rate-book-btn"
+  >
+    Book Shipment →
+  </Link>
+</div>
 
             </div>
           ))}

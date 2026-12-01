@@ -632,3 +632,32 @@
   color: #7654d6;
   text-decoration: underline;
 }
+
+.sn-password-wrapper {
+  position: relative;
+  width: 100%;
+}
+
+.sn-password-wrapper input {
+  width: 100%;
+  padding-right: 48px;
+}
+
+.sn-password-toggle {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: #7b8494;
+  cursor: pointer;
+  padding: 5px;
+}
+
+.sn-password-toggle:hover {
+  color: #ff3b1f;
+}

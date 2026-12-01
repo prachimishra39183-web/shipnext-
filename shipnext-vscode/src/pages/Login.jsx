@@ -1,5 +1,6 @@
 
 import { useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import API_URL from '../config/api';
 import './Login.css';
@@ -7,6 +8,7 @@ import './Login.css';
 function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [docketNumber, setDocketNumber] = useState('');
   const [loginMethod, setLoginMethod] = useState('account');
   const [error, setError] = useState('');
@@ -193,18 +195,32 @@ function Login() {
                 />
               </div>
 
-              <div className="sn-login-field">
-                <label htmlFor="password">PASSWORD</label>
-                <input
-                  id="password"
-                  type="password"
-                  placeholder="Enter your password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="current-password"
-                  required
-                />
-              </div>
+             
+<div className="sn-login-field">
+  <label htmlFor="password">PASSWORD</label>
+
+  <div className="sn-password-wrapper">
+    <input
+      id="password"
+      type={showPassword ? 'text' : 'password'}
+      placeholder="Enter your password"
+      value={password}
+      onChange={(e) => setPassword(e.target.value)}
+      autoComplete="current-password"
+      required
+    />
+
+    <button
+      type="button"
+      className="sn-password-toggle"
+      onClick={() => setShowPassword((prev) => !prev)}
+      aria-label={showPassword ? 'Hide password' : 'Show password'}
+    >
+      {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+    </button>
+  </div>
+</div>
+
                  <div className="sn-forgot-password-row">
   <a href="mailto:YOUR_SUPPORT_EMAIL?subject=ShipNext%20Password%20Reset%20Request">
     Forgot Password?

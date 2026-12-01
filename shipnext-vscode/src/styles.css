@@ -9026,10 +9026,10 @@ body,
 .quick-tools {
   position: relative;
   z-index: 3;
-  width: min(1160px, 92%);
+  width: min(560px, 92%);
   margin: 45px auto 90px;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(1, minmax(0, 1fr));
   gap: 25px;
   background: transparent !important;
 }
@@ -22212,5 +22212,999 @@ body,
   .bulk-primary-button,
   .bulk-secondary-button {
     width: 100%;
+  }
+}
+
+/* =========================================
+   SHIPNEXT HOMEPAGE SHIPPING CALCULATOR
+   Compact, responsive premium layout
+========================================= */
+
+#rate-calculator {
+  width: 100%;
+  padding: 12px;
+  box-sizing: border-box;
+}
+
+#rate-calculator .tool-content {
+  width: 100%;
+}
+
+#rate-calculator .sn-calculator-card {
+  width: 100%;
+  max-width: 1050px;
+  margin: 0 auto;
+  padding: 22px;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 16px;
+  background: linear-gradient(145deg, #17191f, #101116);
+  box-shadow:
+    0 12px 35px rgba(0, 0, 0, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  color: #f5f5f6;
+}
+
+/* HEADING */
+
+#rate-calculator .sn-calculator-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+#rate-calculator .sn-eyebrow {
+  display: inline-block;
+  margin-bottom: 5px;
+  color: #ff684f;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.3px;
+  text-transform: uppercase;
+}
+
+#rate-calculator .sn-calculator-heading h2 {
+  margin: 0 0 5px;
+  color: #fff;
+  font-size: 23px;
+  line-height: 1.2;
+  font-weight: 750;
+}
+
+#rate-calculator .sn-calculator-heading p {
+  margin: 0;
+  color: #a4a6ae;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+#rate-calculator .sn-calculator-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  border: 1px solid rgba(255, 75, 43, 0.3);
+  border-radius: 12px;
+  background: rgba(255, 75, 43, 0.1);
+  color: #ff684f;
+  font-size: 23px;
+  font-weight: 800;
+}
+
+/* PIN AND SHIPMENT INPUT GRID */
+
+#rate-calculator .sn-calc-pin-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+#rate-calculator .sn-calc-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 5px;
+}
+
+#rate-calculator .sn-calc-field label {
+  color: #d9dbe0;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+#rate-calculator .sn-calc-field input {
+  width: 100%;
+  height: 39px;
+  padding: 0 11px;
+  box-sizing: border-box;
+  outline: none;
+  border: 1px solid #343740;
+  border-radius: 8px;
+  background: #202229;
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+#rate-calculator .sn-calc-field input::placeholder {
+  color: #777b85;
+}
+
+#rate-calculator .sn-calc-field input:focus {
+  border-color: #ff4b2b;
+  box-shadow: 0 0 0 3px rgba(255, 75, 43, 0.1);
+}
+
+#rate-calculator .sn-calc-field small {
+  color: #858994;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+/* BUTTONS */
+
+#rate-calculator .sn-check-pin-btn,
+#rate-calculator .sn-calculate-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 39px;
+  margin-top: 13px;
+  padding: 9px 15px;
+  border: 0;
+  border-radius: 8px;
+  background: linear-gradient(110deg, #ff4b2b, #e9361b);
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s, opacity 0.2s;
+}
+
+#rate-calculator .sn-check-pin-btn:hover,
+#rate-calculator .sn-calculate-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 16px rgba(255, 75, 43, 0.2);
+}
+
+#rate-calculator .sn-check-pin-btn:disabled,
+#rate-calculator .sn-calculate-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+#rate-calculator .sn-check-pin-btn span,
+#rate-calculator .sn-calculate-btn span {
+  font-size: 16px;
+  line-height: 1;
+}
+
+/* ERROR MESSAGE */
+
+#rate-calculator .sn-calc-error {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border: 1px solid rgba(255, 90, 90, 0.25);
+  border-radius: 7px;
+  background: rgba(255, 65, 65, 0.08);
+  color: #ff9292;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* LOCATION DETAILS */
+
+#rate-calculator .sn-calc-location-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 15px;
+}
+
+#rate-calculator .sn-calc-location {
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid #30333c;
+  border-radius: 9px;
+  background: #1d2027;
+}
+
+#rate-calculator .sn-calc-location strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #ff795f;
+  font-size: 10px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+#rate-calculator .sn-calc-location p {
+  margin: 0 0 4px;
+  color: #f0f0f2;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+#rate-calculator .sn-calc-location small {
+  color: #9296a1;
+  font-size: 10px;
+}
+
+/* SERVICEABILITY SUCCESS */
+
+#rate-calculator .sn-serviceability-success {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 11px;
+  color: #79d9a0;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+#rate-calculator .sn-success-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #48c77b;
+  box-shadow: 0 0 8px rgba(72, 199, 123, 0.4);
+}
+
+/* TWO-COLUMN RATE WORKSPACE */
+
+#rate-calculator .sn-rate-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  align-items: start;
+  gap: 15px;
+  margin-top: 17px;
+}
+
+#rate-calculator .sn-rate-input-column,
+#rate-calculator .sn-rate-comparison-column {
+  min-width: 0;
+}
+
+#rate-calculator .sn-rate-form {
+  padding: 15px;
+  border: 1px solid #30333c;
+  border-radius: 10px;
+  background: #1b1e25;
+}
+
+#rate-calculator .sn-rate-form-heading {
+  margin-bottom: 13px;
+}
+
+#rate-calculator .sn-rate-form-heading h3 {
+  margin: 0 0 5px;
+  color: #fff;
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 750;
+}
+
+#rate-calculator .sn-rate-form-heading p {
+  margin: 0;
+  color: #9b9ea8;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+/* RATE RESULTS */
+
+#rate-calculator .sn-rate-results-section {
+  padding: 15px;
+  border: 1px solid #30333c;
+  border-radius: 10px;
+  background: #1b1e25;
+}
+
+#rate-calculator .sn-rate-results-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+#rate-calculator .sn-rate-results-heading h3 {
+  margin: 0 0 4px;
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.3;
+  font-weight: 750;
+}
+
+#rate-calculator .sn-rate-results-heading p {
+  margin: 0;
+  color: #969aa5;
+  font-size: 10px;
+}
+
+#rate-calculator .sn-rate-count {
+  flex-shrink: 0;
+  padding: 5px 8px;
+  border: 1px solid rgba(255, 75, 43, 0.25);
+  border-radius: 6px;
+  background: rgba(255, 75, 43, 0.09);
+  color: #ff795f;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+/* INDIVIDUAL RATE ROW */
+
+#rate-calculator .sn-rate-results-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+#rate-calculator .sn-rate-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid #343741;
+  border-radius: 8px;
+  background: #22252d;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+#rate-calculator .sn-rate-option:hover {
+  border-color: rgba(255, 75, 43, 0.5);
+  background: #262932;
+}
+
+#rate-calculator .sn-rate-option-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+#rate-calculator .sn-rate-courier-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 31px;
+  height: 31px;
+  border: 1px solid rgba(255, 75, 43, 0.22);
+  border-radius: 8px;
+  background: rgba(255, 75, 43, 0.1);
+  color: #ff795f;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+#rate-calculator .sn-rate-courier-details {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+#rate-calculator .sn-rate-courier-details strong {
+  color: #f1f1f3;
+  font-size: 11px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+#rate-calculator .sn-rate-mode-label {
+  color: #a5a8b1;
+  font-size: 9px;
+}
+
+#rate-calculator .sn-rate-courier-details small {
+  color: #858a96;
+  font-size: 9px;
+}
+
+#rate-calculator .sn-rate-option-price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+  gap: 3px;
+}
+
+#rate-calculator .sn-rate-option-price strong {
+  color: #7de0a5;
+  font-size: 15px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+#rate-calculator .sn-rate-option-price span {
+  color: #9296a0;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+/* RESULTS FOOTER */
+
+#rate-calculator .sn-rate-results-footer {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid #343741;
+  color: #898d98;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+/* NO SHIPPING MODES */
+
+#rate-calculator .no-shipping-modes {
+  margin: 15px 0 0;
+  padding: 11px;
+  border: 1px solid #343741;
+  border-radius: 8px;
+  background: #1d2027;
+  color: #b5b8c0;
+  font-size: 11px;
+  text-align: center;
+}
+
+/* DISCLAIMER */
+
+#rate-calculator .sn-calc-disclaimer {
+  margin: 14px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  color: #858995;
+  font-size: 9px;
+  line-height: 1.55;
+}
+
+/* TABLET */
+
+@media (max-width: 768px) {
+  #rate-calculator {
+    padding: 8px;
+  }
+
+  #rate-calculator .sn-calculator-card {
+    padding: 17px;
+  }
+
+  #rate-calculator .sn-rate-workspace {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  #rate-calculator .sn-rate-form,
+  #rate-calculator .sn-rate-results-section {
+    padding: 13px;
+  }
+}
+
+/* MOBILE */
+
+@media (max-width: 520px) {
+  #rate-calculator .sn-calculator-card {
+    padding: 14px;
+    border-radius: 12px;
+  }
+
+  #rate-calculator .sn-calculator-heading {
+    margin-bottom: 14px;
+  }
+
+  #rate-calculator .sn-calculator-heading h2 {
+    font-size: 19px;
+  }
+
+  #rate-calculator .sn-calculator-heading p {
+    font-size: 11px;
+  }
+
+  #rate-calculator .sn-calculator-icon {
+    width: 36px;
+    height: 36px;
+    font-size: 19px;
+  }
+
+  #rate-calculator .sn-calc-pin-grid,
+  #rate-calculator .sn-calc-location-grid {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+
+  #rate-calculator .sn-calc-field input {
+    height: 38px;
+  }
+
+  #rate-calculator .sn-check-pin-btn,
+  #rate-calculator .sn-calculate-btn {
+    min-height: 38px;
+    font-size: 11px;
+  }
+
+  #rate-calculator .sn-rate-results-heading h3 {
+    font-size: 13px;
+  }
+
+  #rate-calculator .sn-rate-option {
+    padding: 9px;
+  }
+
+  #rate-calculator .sn-rate-option-price strong {
+    font-size: 13px;
+  }
+}
+
+/* ===================================
+   SHIPNEXT THREE-COLUMN HOMEPAGE
+=================================== */
+
+.quick-tools.sn-home-tools-grid {
+  display: grid;
+  grid-template-columns: 0.78fr 1.25fr 1.05fr;
+  align-items: stretch;
+  gap: 13px;
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.sn-home-tools-grid > .tool-card {
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 15px;
+  box-sizing: border-box;
+  border-radius: 13px;
+}
+
+.sn-home-tools-grid .tool-content {
+  width: 100%;
+  min-width: 0;
+}
+
+.sn-home-tools-grid .sn-calculator-card {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* TRACK SHIPMENT */
+
+.sn-track-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+
+.sn-track-card .tool-icon {
+  font-size: 23px;
+  margin-bottom: 12px;
+}
+
+.sn-track-card h3 {
+  margin: 0 0 7px;
+  font-size: 17px;
+}
+
+.sn-track-card p {
+  margin: 0 0 14px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.sn-track-card form {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.sn-track-card input {
+  width: 100%;
+  height: 37px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  font-size: 11px;
+}
+
+.sn-track-card button {
+  width: 100%;
+  min-height: 37px;
+  font-size: 11px;
+}
+
+/* CALCULATOR HEADING */
+
+.sn-home-calculator .sn-calculator-heading {
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.sn-home-calculator .sn-calculator-heading h2 {
+  font-size: 18px;
+  margin: 0 0 4px;
+}
+
+.sn-home-calculator .sn-calculator-heading p {
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.sn-home-calculator .sn-calculator-icon {
+  width: 34px;
+  height: 34px;
+  font-size: 18px;
+  border-radius: 9px;
+}
+
+.sn-home-tools-grid .sn-eyebrow {
+  font-size: 8px;
+  margin-bottom: 4px;
+}
+
+/* COMPACT INPUTS */
+
+.sn-home-tools-grid .sn-calc-pin-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sn-home-tools-grid .sn-calc-field {
+  gap: 4px;
+}
+
+.sn-home-tools-grid .sn-calc-field label {
+  font-size: 10px;
+}
+
+.sn-home-tools-grid .sn-calc-field input {
+  height: 35px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+.sn-home-tools-grid .sn-calc-field small {
+  font-size: 9px;
+}
+
+/* COMPACT BUTTONS */
+
+.sn-home-tools-grid .sn-check-pin-btn,
+.sn-home-tools-grid .sn-calculate-btn {
+  width: 100%;
+  min-height: 35px;
+  margin-top: 9px;
+  padding: 7px 10px;
+  font-size: 10px;
+}
+
+/* LOCATION BOXES */
+
+.sn-home-tools-grid .sn-calc-location-grid {
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.sn-home-tools-grid .sn-calc-location {
+  padding: 8px;
+  border-radius: 7px;
+}
+
+.sn-home-tools-grid .sn-calc-location strong {
+  font-size: 9px;
+}
+
+.sn-home-tools-grid .sn-calc-location p {
+  font-size: 10px;
+}
+
+.sn-home-tools-grid .sn-calc-location small {
+  font-size: 9px;
+}
+
+.sn-home-tools-grid .sn-serviceability-success {
+  margin-top: 8px;
+  font-size: 9px;
+}
+
+/* SHIPMENT DETAILS */
+
+.sn-home-tools-grid .sn-rate-form {
+  margin-top: 12px;
+  padding: 10px;
+  border-radius: 8px;
+}
+
+.sn-home-tools-grid .sn-rate-form-heading {
+  margin-bottom: 9px;
+}
+
+.sn-home-tools-grid .sn-rate-form-heading h3 {
+  font-size: 12px;
+  margin: 0;
+}
+
+/* RATE COMPARISON */
+
+.sn-home-results .sn-rate-results-section {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.sn-home-results .sn-rate-results-heading {
+  align-items: flex-start;
+  margin-bottom: 12px;
+}
+
+.sn-home-results .sn-rate-results-heading h3 {
+  font-size: 16px;
+  margin: 0 0 4px;
+}
+
+.sn-home-results .sn-rate-results-heading p {
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.sn-home-results .sn-rate-count {
+  font-size: 8px;
+  padding: 4px 6px;
+}
+
+.sn-home-results .sn-rate-results-list {
+  gap: 7px;
+}
+
+.sn-home-results .sn-rate-option {
+  gap: 6px;
+  padding: 8px;
+  border-radius: 7px;
+}
+
+.sn-home-results .sn-rate-option-left {
+  gap: 7px;
+}
+
+.sn-home-results .sn-rate-courier-icon {
+  width: 27px;
+  height: 27px;
+  font-size: 11px;
+}
+
+.sn-home-results .sn-rate-courier-details strong {
+  font-size: 10px;
+}
+
+.sn-home-results .sn-rate-mode-label,
+.sn-home-results .sn-rate-courier-details small {
+  font-size: 8px;
+}
+
+.sn-home-results .sn-rate-option-price strong {
+  font-size: 13px;
+}
+
+.sn-home-results .sn-rate-option-price span {
+  font-size: 8px;
+}
+
+.sn-home-results .sn-rate-results-footer,
+.sn-home-results .sn-calc-disclaimer {
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.sn-home-results .sn-rate-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 180px;
+  padding: 15px 10px;
+  text-align: center;
+  border: 1px dashed rgba(255, 255, 255, 0.13);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.sn-home-results .sn-rate-empty-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 35px;
+  height: 35px;
+  margin-bottom: 10px;
+  border-radius: 9px;
+  background: rgba(255, 75, 43, 0.1);
+  color: #ff684f;
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.sn-home-results .sn-rate-empty strong {
+  color: #eee;
+  font-size: 11px;
+}
+
+.sn-home-results .sn-rate-empty p {
+  max-width: 220px;
+  margin: 6px 0 0;
+  color: #969aa5;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+/* DISCLAIMER */
+
+.sn-home-tools-grid .sn-calc-disclaimer {
+  margin-top: 10px;
+  font-size: 8px;
+  line-height: 1.4;
+}
+
+/* TABLET */
+
+@media (max-width: 1000px) {
+  .quick-tools.sn-home-tools-grid {
+    grid-template-columns: 0.8fr 1.2fr;
+  }
+
+  .sn-home-results {
+    grid-column: 1 / -1;
+  }
+}
+
+/* MOBILE */
+
+@media (max-width: 650px) {
+  .quick-tools.sn-home-tools-grid {
+    grid-template-columns: 1fr;
+    gap: 11px;
+  }
+
+  .sn-home-results {
+    grid-column: auto;
+  }
+
+  .sn-home-tools-grid > .tool-card {
+    padding: 13px;
+  }
+}
+
+/* =====================================
+   FIX OVERSIZED HOMEPAGE INPUT BOXES
+===================================== */
+
+/* Track shipment input */
+.sn-home-tools-grid .sn-track-card input {
+  width: 100% !important;
+  height: 40px !important;
+  min-height: 40px !important;
+  max-height: 40px !important;
+  padding: 0 11px !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+  font-size: 12px !important;
+  line-height: normal !important;
+  border-radius: 8px !important;
+}
+
+/* Pickup and delivery PIN inputs */
+.sn-home-tools-grid .sn-home-calculator input[type="text"] {
+  height: 38px !important;
+  min-height: 38px !important;
+  max-height: 38px !important;
+  padding: 0 10px !important;
+  box-sizing: border-box !important;
+  font-size: 12px !important;
+  line-height: normal !important;
+}
+
+/* Weight and shipment value inputs */
+.sn-home-tools-grid .sn-home-calculator input[type="number"] {
+  height: 38px !important;
+  min-height: 38px !important;
+  max-height: 38px !important;
+  padding: 0 10px !important;
+  box-sizing: border-box !important;
+  font-size: 12px !important;
+  line-height: normal !important;
+}
+
+/* Prevent global input styles from stretching forms */
+.sn-home-tools-grid input {
+  flex: none !important;
+  display: block;
+}
+
+/* Compact form spacing */
+.sn-home-tools-grid .sn-calc-field {
+  gap: 5px !important;
+}
+
+.sn-home-tools-grid .sn-calc-pin-grid {
+  gap: 9px !important;
+}
+
+/* Compact tracking form */
+.sn-home-tools-grid .sn-track-card form {
+  gap: 9px !important;
+}
+
+.sn-home-tools-grid .sn-track-card button {
+  height: 39px !important;
+  min-height: 39px !important;
+  padding: 0 12px !important;
+}
+
+/* Compact calculator buttons */
+.sn-home-tools-grid .sn-check-pin-btn,
+.sn-home-tools-grid .sn-calculate-btn {
+  height: 38px !important;
+  min-height: 38px !important;
+  padding: 0 12px !important;
+}
+
+/* Prevent oversized inputs on mobile too */
+@media (max-width: 650px) {
+  .sn-home-tools-grid input {
+    height: 38px !important;
+    min-height: 38px !important;
+    max-height: 38px !important;
+  }
+}
+
+/* TWO-COLUMN LAYOUT BEFORE RATE CALCULATION */
+
+.quick-tools.sn-home-tools-grid.without-rate-results {
+  grid-template-columns: 0.75fr 1.25fr;
+}
+
+/* THREE-COLUMN LAYOUT AFTER RATE CALCULATION */
+
+.quick-tools.sn-home-tools-grid.has-rate-results {
+  grid-template-columns: 0.78fr 1.25fr 1.05fr;
+}
+
+@media (max-width: 1000px) {
+  .quick-tools.sn-home-tools-grid.without-rate-results {
+    grid-template-columns: 0.8fr 1.2fr;
+  }
+
+  .quick-tools.sn-home-tools-grid.has-rate-results {
+    grid-template-columns: 0.8fr 1.2fr;
+  }
+}
+
+@media (max-width: 650px) {
+  .quick-tools.sn-home-tools-grid.without-rate-results,
+  .quick-tools.sn-home-tools-grid.has-rate-results {
+    grid-template-columns: 1fr;
   }
 }
