@@ -166,7 +166,7 @@ const [pickupError, setPickupError] = useState('');
 );
 
 const [selectedCourier, setSelectedCourier] = useState(
-  calculatorData.selectedCourier || 'SKYKING'
+  calculatorData.selectedCourier || ''
 );
 const [shipmentWeight, setShipmentWeight] = useState(
   calculatorData.weight || '0.5'
@@ -320,362 +320,197 @@ useEffect(() => {
   };
 
   // CHECK PIN CODE SERVICEABILITY
-  const handleServiceabilityCheck = async (e) => {
-    e?.preventDefault?.();
-
-    const pickup = formData.pickupPincode.trim();
-    const delivery = formData.deliveryPincode.trim();
-
-    if (!/^\d{6}$/.test(pickup) || !/^\d{6}$/.test(delivery)) {
-      setServiceabilityError('Please enter valid six-digit PIN codes.');
-      return;
-    }
-
-    setCheckingServiceability(true);
-    setServiceabilityError('');
-    setCourierResults([]);
-    setAvailableModes([]);
-    setPickupLocation(null);
-    setDeliveryLocation(null);
-    setAssignedMode('');
-    setRateResult(null);
-    setRateError('');
-    setHasCheckedServiceability(false);
-
-    try {
-      const response = await fetch(
-        `${API_URL}/api/serviceability/couriers/check`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            pickupPincode: pickup,
-            deliveryPincode: delivery,
-          }),
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          data.message || 'Unable to check PIN-code serviceability.'
-        );
-      }
-
-      setPickupLocation(data.pickupLocation || null);
-      setDeliveryLocation(data.deliveryLocation || null);
-
-      const results = data.courierResults || [];
-      setCourierResults(results);
-
-      const modeResponse = await fetch(
-        `${API_URL}/api/serviceability/check`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            pickupPincode: pickup,
-            deliveryPincode: delivery,
-          }),
-        }
-      );
-
-      const modeData = await modeResponse.json();
-
-      if (modeData.blocked) {
-        throw new Error(
-          modeData.message || 'Service is unavailable for these PIN codes.'
-        );
-      }
-
-      if (!modeResponse.ok || !modeData.success) {
-        throw new Error(
-          modeData.message || 'Unable to check available shipping modes.'
-        );
-      }
-
-      const modes = Array.isArray(modeData.availableModes)
-        ? modeData.availableModes
-        : [];
-
-      setAvailableModes(modes);
-      setAssignedMode(modeData.assignedMode || '');
-
-      const defaultMode =
-        modeData.assignedMode && modes.includes(modeData.assignedMode)
-          ? modeData.assignedMode
-          : modes[0];
-
-      if (defaultMode) {
-        setRateMode(defaultMode);
-
-        setSelectedCourier(
-          defaultMode.includes('AIR')
-            ? 'SKYKING'
-            : (
-                results.find(
-                  (item) =>
-                    item.serviceable &&
-                    ['DELHIVERY', 'BLUEDART', 'SHADOWFAX'].includes(item.courier)
-                )?.courier || 'DELHIVERY'
-              )
-        );
-      }
-
-      setHasCheckedServiceability(true);
-    } catch (error) {
-      setServiceabilityError(
-        error.message || 'Unable to check serviceability.'
-      );
-    } finally {
-      setCheckingServiceability(false);
-    }
-  };
   
-useEffect(() => {
-  if (fromRateCalculator) {
-    handleServiceabilityCheck();
+const handleServiceabilityCheck = async (e) => {
+  e?.preventDefault?.();
+
+  const pickup = formData.pickupPincode.trim();
+  const delivery = formData.deliveryPincode.trim();
+
+  if (!/^\d{6}$/.test(pickup) || !/^\d{6}$/.test(delivery)) {
+    setServiceabilityError('Please enter valid six-digit PIN codes.');
+    return;
   }
-}, []);
-  // CALCULATE SHIPPING RATE
-  const calculateRate = async () => {
-    console.log('SHIPNEXT: calculateRate() STARTED');
-    try {
-      setRateError('');
-      setRateResult(null);
 
-      if (!hasCheckedServiceability) {
-        throw new Error('Please check PIN-code serviceability first.');
+  setCheckingServiceability(true);
+  setServiceabilityError('');
+  setCourierResults([]);
+  setAvailableModes([]);
+  setPickupLocation(null);
+  setDeliveryLocation(null);
+  setAssignedMode('');
+  setRateResult(null);
+  setRateError('');
+  setHasCheckedServiceability(false);
+  setSelectedCourier('');
+
+  try {
+    // STEP 1: Check courier serviceability
+    const response = await fetch(
+      `${API_URL}/api/serviceability/couriers/check`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pickupPincode: pickup,
+          deliveryPincode: delivery,
+        }),
       }
+    );
 
-      if (!availableModes.includes(rateMode)) {
-        throw new Error(
-          'This shipping mode is not available for these PIN codes.'
-        );
-      }
+    const data = await response.json();
 
-      if (
-        !rateMode.includes('AIR') &&
-        !serviceableSurfaceCouriers.includes(selectedCourier)
-      ) {
-        throw new Error('Please select an available surface courier.');
-      }
-
-      if (Number(shipmentWeight) < 0.5) {
-        throw new Error('Minimum shipment weight is 0.5 kg.');
-      }
-
-      const response = await fetch(
-        `${API_URL}/api/serviceability/quote`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            pickupPincode: formData.pickupPincode.trim(),
-            deliveryPincode: formData.deliveryPincode.trim(),
-            weight: Number(shipmentWeight),
-            mode: rateMode,
-            courier: rateMode.includes('AIR') ? 'SKYKING' : selectedCourier,
-          }),
-        }
-      );
-
-      const data = await response.json();
-      console.log('SHIPNEXT: QUOTE API RESPONSE:', {
-  status: response.status,
-  data,
-});
-
-      if (!response.ok || !data.success) {
-        throw new Error(
-          data.message || 'Unable to calculate shipping charges.'
-        );
-      }
-
-      setRateResult(data);
-    } catch (error) {
-      setRateError(
-        error.message || 'Unable to calculate shipping charges.'
+    if (!response.ok || !data.success) {
+      throw new Error(
+        data.message || 'Unable to check PIN-code serviceability.'
       );
     }
-  };
-useEffect(() => {
-  if (fromRateCalculator && hasCheckedServiceability) {
-    calculateRate();
+
+    setPickupLocation(data.pickupLocation || null);
+    setDeliveryLocation(data.deliveryLocation || null);
+
+    const results = (data.courierResults || []).map((item) => ({
+      ...item,
+      courier: String(item.courier || '').trim().toUpperCase(),
+    }));
+
+    setCourierResults(results);
+
+    // STEP 2: Check available shipping modes
+    const modeResponse = await fetch(
+      `${API_URL}/api/serviceability/check`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pickupPincode: pickup,
+          deliveryPincode: delivery,
+        }),
+      }
+    );
+
+    const modeData = await modeResponse.json();
+
+    if (modeData.blocked) {
+      throw new Error(
+        modeData.message || 'Service is unavailable for these PIN codes.'
+      );
+    }
+
+    if (!modeResponse.ok || !modeData.success) {
+      throw new Error(
+        modeData.message || 'Unable to check available shipping modes.'
+      );
+    }
+
+    const modes = Array.isArray(modeData.availableModes)
+      ? modeData.availableModes
+      : [];
+
+    setAvailableModes(modes);
+    setAssignedMode(modeData.assignedMode || '');
+
+    const defaultMode =
+      modeData.assignedMode && modes.includes(modeData.assignedMode)
+        ? modeData.assignedMode
+        : modes[0];
+
+    if (defaultMode) {
+      setRateMode(defaultMode);
+
+      // Skyking is the only Air courier.
+      if (defaultMode.includes('AIR')) {
+        setSelectedCourier('SKYKING');
+      } else {
+        // Surface courier must be selected manually.
+        setSelectedCourier('');
+      }
+    }
+
+    console.log('SHIPNEXT COURIER RESULTS:', results);
+
+    // Mark serviceability check as completed.
+    setHasCheckedServiceability(true);
+
+  } catch (error) {
+    setServiceabilityError(
+      error.message || 'Unable to check serviceability.'
+    );
+  } finally {
+    setCheckingServiceability(false);
   }
-}, [hasCheckedServiceability]);
+};
 
-useEffect(() => {
-  console.log('SHIPNEXT RATE RESULT STATE:', rateResult);
-}, [rateResult]);
-  const handleRateCalculation = (e) => {
-    e.preventDefault();
-    calculateRate();
-  };
-
-  // VALIDATION
-  const validateStep = (stepToValidate) => {
-    const d = formData;
-
-    if (stepToValidate === 0) {
-      if (
-        !/^\d{6}$/.test(d.pickupPincode) ||
-        !/^\d{6}$/.test(d.deliveryPincode)
-      ) {
-        alert('Please enter valid six-digit pickup and delivery PIN codes.');
-        return false;
-      }
-
-      if (!hasCheckedServiceability) {
-        alert('Please check PIN code serviceability first.');
-        return false;
-      }
-
-      if (!availableModes.length) {
-        alert('No shipping mode is available for these PIN codes.');
-        return false;
-      }
-      console.log('SHIPNEXT RATE DEBUG:', {
-  hasCheckedServiceability,
-  availableModes,
-  rateMode,
-  selectedCourier,
-  shipmentWeight,
-  rateResult,
-  rateError,
-});
-
-      if (!rateResult) {
-        alert('Please calculate shipping charges before continuing.');
-        return false;
-      }
-    }
-
-    if (stepToValidate === 1) {
-      if (
-        !d.pickupName.trim() ||
-        !/^\d{10}$/.test(d.pickupPhone) ||
-        !d.pickupAddress.trim() ||
-        !d.pickupCity.trim()
-      ) {
-        alert('Please complete all required pickup details.');
-        return false;
-      }
-    }
-
-    if (stepToValidate === 2) {
-      if (
-        !String(d.deliveryName || '').trim() ||
-        !/^\d{10}$/.test(String(d.deliveryPhone || '').trim()) ||
-        !String(d.deliveryAddress || '').trim() ||
-        !String(d.deliveryCity || '').trim()
-      ) {
-        alert('Please complete all required delivery details.');
-        return false;
-      }
-
-      if (
-        alternateEnabled &&
-        (
-          !String(d.alternateName || '').trim() ||
-          !/^\d{10}$/.test(String(d.alternatePhone || '').trim())
-        )
-      ) {
-        alert(
-          'Please enter a valid alternate receiver name and mobile number.'
-        );
-        return false;
-      }
-    }
-
-    if (stepToValidate === 3 && d.paymentMode === 'COD') {
-      if (
-        !d.codAmount ||
-        !Number.isFinite(Number(d.codAmount)) ||
-        Number(d.codAmount) <= 0
-      ) {
-        alert('Please enter a valid COD collection amount.');
-        return false;
-      }
-    }
-
-    if (stepToValidate === 4) {
-      if (!d.itemName.trim()) {
-        alert('Please enter the product or item name.');
-        return false;
-      }
-
-      if (
-        !d.productValue ||
-        !Number.isFinite(Number(d.productValue)) ||
-        Number(d.productValue) <= 0
-      ) {
-        alert('Please enter a valid declared value.');
-        return false;
-      }
-
-      if (d.shipmentType === 'NON_DOCUMENT' && !d.itemCategory) {
-        alert('Please select an item category.');
-        return false;
-      }
-
-      if (
-        Number(d.quantity) < 1 ||
-        !Number.isInteger(Number(d.quantity))
-      ) {
-        alert('Please enter a valid quantity.');
-        return false;
-      }
-    }
-
-    if (stepToValidate === 5) {
-      if (
-        !d.weight ||
-        !Number.isFinite(Number(d.weight)) ||
-        Number(d.weight) < 0.5
-      ) {
-        alert('Minimum parcel weight must be 0.5 kg.');
-        return false;
-      }
-
-      const dimensions = [d.length, d.width, d.height];
-
-      if (
-        dimensions.some((value) =>
-          value !== '' &&
-          (!Number.isFinite(Number(value)) || Number(value) <= 0)
-        )
-      ) {
-        alert('Please enter valid parcel dimensions.');
-        return false;
-      }
-
-      if (Number(shipmentWeight) !== Number(d.weight)) {
-        alert(
-          'Your parcel weight has changed. Please recalculate shipping charges.'
-        );
-        return false;
-      }
-    }
-
-    if (stepToValidate === 6 && !sameRto) {
-      if (
-        !d.rtoName.trim() ||
-        !/^\d{10}$/.test(d.rtoPhone) ||
-        !d.rtoAddress.trim() ||
-        !d.rtoCity.trim() ||
-        !/^\d{6}$/.test(d.rtoPincode)
-      ) {
-        alert('Please complete the RTO address details.');
-        return false;
-      }
-    }
-
-    return true;
-  };
-
+  
   // BUILD DRAFT PAYLOAD
+
+const handleRateCalculation = async () => {
+  if (!hasCheckedServiceability) {
+    setRateError('Please check PIN code serviceability first.');
+    return;
+  }
+
+  if (!rateMode) {
+    setRateError('Please select a shipping mode.');
+    return;
+  }
+
+  const courier = rateMode.includes('AIR')
+    ? 'SKYKING'
+    : selectedCourier;
+
+  if (!courier) {
+    setRateError('Please select a Surface courier partner.');
+    return;
+  }
+
+  if (!shipmentWeight || Number(shipmentWeight) < 0.5) {
+    setRateError('Minimum shipment weight is 0.5 kg.');
+    return;
+  }
+
+  setRateError('');
+  setRateResult(null);
+
+  try {
+    const response = await fetch(
+      `${API_URL}/api/serviceability/quote`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          pickupPincode: formData.pickupPincode,
+          deliveryPincode: formData.deliveryPincode,
+          weight: Number(shipmentWeight),
+          mode: rateMode,
+          courier,
+        }),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok || !data.success) {
+      throw new Error(
+        data.message || 'Unable to calculate shipping charges.'
+      );
+    }
+
+    setRateResult({
+      ...data,
+      total: Number(data.total ?? data.shippingCharge ?? data.rate),
+      courier,
+      mode: rateMode,
+    });
+  } catch (error) {
+    setRateError(
+      error.message || 'Unable to calculate shipping charges.'
+    );
+  }
+};
+
   const buildDraftPayload = () => {
     const d = formData;
 
@@ -766,6 +601,61 @@ useEffect(() => {
   };
 
   // FINAL SUBMISSION
+
+const validateStep = (step) => {
+  const requiredFields = {
+    0: ['pickupPincode', 'deliveryPincode'],
+    1: ['pickupName', 'pickupPhone', 'pickupAddress', 'pickupCity'],
+    2: ['deliveryName', 'deliveryPhone', 'deliveryAddress', 'deliveryCity'],
+    3: [],
+    4: ['itemName', 'productValue'],
+    5: ['weight'],
+    6: [],
+  };
+
+  const missingFields = (requiredFields[step] || []).filter(
+    (field) => !String(formData[field] ?? '').trim()
+  );
+
+  if (missingFields.length > 0) {
+    alert('Please complete all required fields before continuing.');
+    return false;
+  }
+
+  if (step === 0 && !fromRateCalculator && !hasCheckedServiceability) {
+    alert('Please check PIN code serviceability first.');
+    return false;
+  }
+
+  if (step === 0 && fromRateCalculator && !rateResult) {
+    alert('The selected shipping rate is missing. Please return to the rate calculator.');
+    return false;
+  }
+
+  if (
+    step === 1 &&
+    !/^\d{10}$/.test(formData.pickupPhone)
+  ) {
+    alert('Please enter a valid 10-digit pickup phone number.');
+    return false;
+  }
+
+  if (
+    step === 2 &&
+    !/^\d{10}$/.test(formData.deliveryPhone)
+  ) {
+    alert('Please enter a valid 10-digit delivery phone number.');
+    return false;
+  }
+
+  if (step === 5 && Number(formData.weight) < 0.5) {
+    alert('Minimum shipment weight is 0.5 kg.');
+    return false;
+  }
+
+  return true;
+};
+
   const handleSubmit = async () => {
     for (let currentStep = 0; currentStep <= 6; currentStep++) {
       if (!validateStep(currentStep)) {
@@ -967,9 +857,7 @@ useEffect(() => {
                                     if (newMode.includes('AIR')) {
                                       setSelectedCourier('SKYKING');
                                     } else {
-                                      setSelectedCourier(
-                                        serviceableSurfaceCouriers[0] || ''
-                                      );
+                                      setSelectedCourier('');
                                     }
                                   }}
                                 >
@@ -988,12 +876,14 @@ useEffect(() => {
                                 ) : serviceableSurfaceCouriers.length > 0 ? (
                                   <select
                                     value={selectedCourier}
+                                    
                                     onChange={(e) => {
                                       setSelectedCourier(e.target.value);
                                       setRateResult(null);
                                       setRateError('');
                                     }}
                                   >
+                                     <option value="">Select courier partner</option>
                                     {serviceableSurfaceCouriers.map((courier) => (
                                       <option key={courier} value={courier}>
                                         {courierNames[courier]}

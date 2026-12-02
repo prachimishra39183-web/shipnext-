@@ -23,6 +23,9 @@ const {
 const {
   checkServiceability: checkShadowfaxServiceability,
 } = require('../integrations/shadowfax');
+const {
+  checkServiceability: checkDelhiveryServiceability,
+} = require('../integrations/delhivery');
 
 const router = express.Router();
 
@@ -47,7 +50,39 @@ const ALLOWED_COURIERS = [
 function validPincode(pin) {
   return /^\d{6}$/.test(String(pin || '').trim());
 }
+// Check Delhivery live PIN-code serviceability.
+async function getDelhiveryPinStatus(pincode) {
+  const response = await checkDelhiveryServiceability(pincode);
 
+  const postalCode = response?.delivery_codes
+    ?.map((item) => item.postal_code)
+    ?.find(
+      (item) => String(item?.pin) === String(pincode)
+    );
+
+  if (!postalCode) {
+    return { available: false };
+  }
+
+  const remarks = String(
+    postalCode.remarks ?? postalCode.remark ?? ''
+  ).trim();
+
+  const available =
+    remarks.toLowerCase() !== 'embargo';
+
+  return {
+    available,
+    pickup: available && postalCode.pickup === 'Y',
+    prepaid: postalCode.pre_paid === 'Y',
+    cod: postalCode.cod === 'Y',
+    repl: postalCode.repl === 'Y',
+    cash: postalCode.cash === 'Y',
+    district: postalCode.district || null,
+    stateCode: postalCode.state_code || null,
+    remarks,
+  };
+}
 // Normalize courier names between blockage records and serviceability data.
 function getBlockageCourierKey(courier) {
   return courier === 'BLUEDART' ? 'BLUE_DART' : courier;
@@ -190,7 +225,9 @@ router.post('/couriers/check', async (req, res) => {
       ])
     );
 
-    const courierResults = COURIERS.map((courier) => {
+    const courierResults = COURIERS
+  .filter((courier) => courier !== 'DELHIVERY')
+  .map((courier) => {
       const pickup = recordMap.get(
         `${courier}:${pickupPincode}`
       );
@@ -355,7 +392,64 @@ router.post('/couriers/check', async (req, res) => {
       });
     }
 
+// Delhivery live serviceability
+try {
+  const [pickupStatus, deliveryStatus] = await Promise.all([
+    getDelhiveryPinStatus(pickupPincode),
+    getDelhiveryPinStatus(deliveryPincode),
+  ]);
 
+  const delhiveryBlocked = getCourierBlockages(
+    blockedRecords,
+    [pickupPincode, deliveryPincode],
+    'DELHIVERY'
+  );
+
+  const serviceable =
+    pickupStatus.available &&
+    deliveryStatus.available &&
+    pickupStatus.pickup &&
+    delhiveryBlocked.length === 0;
+
+  courierResults.push({
+    courier: 'DELHIVERY',
+    serviceable,
+    blocked: delhiveryBlocked.length > 0,
+    blockedPincodes: delhiveryBlocked,
+    partiallyServiceable:
+      pickupStatus.available || deliveryStatus.available,
+
+    pickup: pickupStatus,
+    delivery: deliveryStatus,
+
+    availableModes: serviceable
+      ? ['EXPRESS_SURFACE', 'NORMAL_SURFACE']
+      : [],
+
+    checkStatus: 'COMPLETED',
+  });
+
+} catch (error) {
+  console.error('Delhivery serviceability error:', error.message);
+
+  const delhiveryBlocked = getCourierBlockages(
+    blockedRecords,
+    [pickupPincode, deliveryPincode],
+    'DELHIVERY'
+  );
+
+  courierResults.push({
+    courier: 'DELHIVERY',
+    serviceable: false,
+    blocked: delhiveryBlocked.length > 0,
+    blockedPincodes: delhiveryBlocked,
+    partiallyServiceable: false,
+    pickup: { available: false },
+    delivery: { available: false },
+    availableModes: [],
+    checkStatus: 'UNAVAILABLE',
+  });
+}
     return res.json({
       success: true,
       pickupPincode,
@@ -417,7 +511,9 @@ router.post('/check', async (req, res) => {
       },
     });
 
-    const courierResults = COURIERS.map((courier) => {
+    const courierResults = COURIERS
+  .filter((courier) => courier !== 'DELHIVERY')
+  .map((courier) => {
       const pickup = records.find(
         (item) =>
           item.courier === courier &&
@@ -482,15 +578,29 @@ router.post('/check', async (req, res) => {
         blockedPincodes: courierBlocked,
         availableModes,
 
-        pickup: {
-          available: pickupAvailable,
-          firstMile: pickup?.firstMile ?? null,
-        },
+      pickup: {
+  available: pickupAvailable,
+  firstMile: pickup?.firstMile ?? null,
+  prepaid: pickup?.prepaid ?? false,
+  reversePickup: pickup?.reversePickup ?? false,
+  repl: pickup?.repl ?? false,
+  cod: pickup?.cod ?? false,
+  cash: pickup?.cash ?? false,
+  district: pickup?.district ?? null,
+  stateCode: pickup?.stateCode ?? null,
+},
 
-        delivery: {
-          available: deliveryAvailable,
-          lastMile: delivery?.lastMile ?? null,
-        },
+delivery: {
+  available: deliveryAvailable,
+  lastMile: delivery?.lastMile ?? null,
+  prepaid: delivery?.prepaid ?? false,
+  reversePickup: delivery?.reversePickup ?? false,
+  repl: delivery?.repl ?? false,
+  cod: delivery?.cod ?? false,
+  cash: delivery?.cash ?? false,
+  district: delivery?.district ?? null,
+  stateCode: delivery?.stateCode ?? null,
+},
       };
     });
 
@@ -567,7 +677,69 @@ const shadowfaxBlocked = getCourierBlockages(
         checkStatus: 'UNAVAILABLE',
       });
     }
+// Delhivery live serviceability
+try {
+  const [pickupStatus, deliveryStatus] = await Promise.all([
+    getDelhiveryPinStatus(pickupPincode),
+    getDelhiveryPinStatus(deliveryPincode),
+  ]);
 
+  const delhiveryBlocked = getCourierBlockages(
+    blockedRecords,
+    [pickupPincode, deliveryPincode],
+    'DELHIVERY'
+  );
+
+  const surfaceAvailable =
+    pickupStatus.available &&
+    deliveryStatus.available &&
+    pickupStatus.pickup;
+
+  const delhiveryModes = [];
+
+  if (surfaceAvailable && delhiveryBlocked.length === 0) {
+    delhiveryModes.push(
+      'EXPRESS_SURFACE',
+      'NORMAL_SURFACE'
+    );
+  }
+
+  courierResults.push({
+    courier: 'DELHIVERY',
+    serviceable: delhiveryModes.length > 0,
+    blocked: delhiveryBlocked.length > 0,
+    blockedPincodes: delhiveryBlocked,
+    partiallyServiceable:
+      pickupStatus.available || deliveryStatus.available,
+
+    pickup: pickupStatus,
+    delivery: deliveryStatus,
+
+    availableModes: delhiveryModes,
+    checkStatus: 'COMPLETED',
+  });
+
+} catch (error) {
+  console.error('Delhivery serviceability error:', error.message);
+
+  const delhiveryBlocked = getCourierBlockages(
+    blockedRecords,
+    [pickupPincode, deliveryPincode],
+    'DELHIVERY'
+  );
+
+  courierResults.push({
+    courier: 'DELHIVERY',
+    serviceable: false,
+    blocked: delhiveryBlocked.length > 0,
+    blockedPincodes: delhiveryBlocked,
+    partiallyServiceable: false,
+    pickup: { available: false },
+    delivery: { available: false },
+    availableModes: [],
+    checkStatus: 'UNAVAILABLE',
+  });
+}
     const serviceableCouriers = courierResults.filter(
       (item) => item.serviceable
     );
@@ -677,29 +849,41 @@ router.post('/quote', async (req, res) => {
       });
     }
 
-    const isAirMode = mode.endsWith('_AIR');
-
-    if (courier === 'SHADOWFAX' && isAirMode) {
-      return res.status(400).json({
-        success: false,
-        message: 'Air service is not currently confirmed for Shadowfax.',
-      });
-    }
-
-    const locationRecords =
-      await prisma.courierPincodeServiceability.findMany({
-        where: {
-          courier: { in: COURIERS },
-          pincode: {
-            in: [pickupPincode, deliveryPincode],
-          },
-        },
-      });
-
-    let zonePickup;
-    let zoneDelivery;
-
    
+const isAirMode = mode.endsWith('_AIR');
+
+// Skyking is the only supported Air courier.
+if (isAirMode && courier !== 'SKYKING') {
+  return res.status(400).json({
+    success: false,
+    message: 'Air shipments are currently available only through Skyking.',
+  });
+}
+
+// Delhivery and Shadowfax are Surface-only.
+if (
+  (courier === 'DELHIVERY' || courier === 'SHADOWFAX') &&
+  isAirMode
+) {
+  return res.status(400).json({
+    success: false,
+    message: `${courier} Air service is not currently enabled.`,
+  });
+}
+
+const locationRecords =
+  await prisma.courierPincodeServiceability.findMany({
+    where: {
+      courier: { in: COURIERS },
+      pincode: {
+        in: [pickupPincode, deliveryPincode],
+      },
+    },
+  });
+
+let zonePickup;
+let zoneDelivery;
+
 if (courier === 'SHADOWFAX') {
   const [
     pickupResponse,
@@ -734,7 +918,7 @@ if (courier === 'SHADOWFAX') {
     });
   }
 
-  // Use existing PIN location data to determine ShipNext zone.
+  // Use existing PIN location data to determine the ShipNext zone.
   const zoneCourier = COURIERS.find((name) => {
     const pickup = locationRecords.find(
       (item) =>
@@ -770,43 +954,65 @@ if (courier === 'SHADOWFAX') {
       item.pincode === deliveryPincode
   );
 
-    } else {
-      zonePickup = locationRecords.find(
-        (item) =>
-          item.courier === courier &&
-          item.pincode === pickupPincode
-      );
+} else {
+  // Skyking, Delhivery and Blue Dart use their own PIN records.
+  zonePickup = locationRecords.find(
+    (item) =>
+      item.courier === courier &&
+      item.pincode === pickupPincode
+  );
 
-      zoneDelivery = locationRecords.find(
-        (item) =>
-          item.courier === courier &&
-          item.pincode === deliveryPincode
-      );
+  zoneDelivery = locationRecords.find(
+    (item) =>
+      item.courier === courier &&
+      item.pincode === deliveryPincode
+  );
 
-      if (
-        !isCourierPinUsable(zonePickup, courier) ||
-        !isCourierPinUsable(zoneDelivery, courier)
-      ) {
-        return res.status(404).json({
-          success: false,
-          message: `${courier} does not serve both PIN codes.`,
-        });
-      }
+  if (
+    !isCourierPinUsable(zonePickup, courier) ||
+    !isCourierPinUsable(zoneDelivery, courier)
+  ) {
+    return res.status(404).json({
+      success: false,
+      message: `${courier} does not serve both PIN codes.`,
+    });
+  }
 
-      if (
-        courier === 'SKYKING' &&
-        isAirMode &&
-        (
-          zonePickup?.firstMile !== true ||
-          zoneDelivery?.lastMile !== true
-        )
-      ) {
-        return res.status(404).json({
-          success: false,
-          message: 'Skyking Air requires First Mile pickup and Last Mile delivery serviceability.',
-        });
-      }
+  // Skyking Air requires First Mile pickup and Last Mile delivery.
+  if (
+    courier === 'SKYKING' &&
+    isAirMode &&
+    (
+      zonePickup?.firstMile !== true ||
+      zoneDelivery?.lastMile !== true
+    )
+  ) {
+    return res.status(404).json({
+      success: false,
+      message: 'Skyking Air requires First Mile pickup and Last Mile delivery serviceability.',
+    });
+  }
+
+  // Verify Delhivery PIN codes using its live API.
+  if (courier === 'DELHIVERY') {
+    const [pickupStatus, deliveryStatus] = await Promise.all([
+      getDelhiveryPinStatus(pickupPincode),
+      getDelhiveryPinStatus(deliveryPincode),
+    ]);
+
+    if (
+      !pickupStatus.available ||
+      !deliveryStatus.available ||
+      !pickupStatus.pickup
+    ) {
+      return res.status(404).json({
+        success: false,
+        message: 'Delhivery does not support pickup and delivery for this PIN combination.',
+      });
     }
+  }
+}
+
 
     const parcelWeight = Number(weight);
 const weightGrams = parcelWeight * 1000;
@@ -821,12 +1027,26 @@ if (mode === 'NORMAL_AIR' && courier === 'SKYKING') {
     zoneDelivery
   );
 
+ try {
   total = calculateSkykingStandard(
     weightGrams,
     pricingZone
   );
 
   pricingBasis = 'SKYKING_STANDARD';
+} catch (error) {
+  console.warn(
+    'Skyking rate unavailable:',
+    error.message
+  );
+
+  return res.status(400).json({
+    success: false,
+    courier: 'SKYKING',
+    unavailable: true,
+    message: 'Skyking rate is unavailable for this zone.',
+  });
+}
 } else if (
   mode === 'NORMAL_SURFACE' &&
   courier === 'DELHIVERY'

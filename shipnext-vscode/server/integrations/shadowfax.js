@@ -146,7 +146,32 @@ async function trackShipment(awbNumber) {
     `/v4/clients/orders/${encodeURIComponent(awbNumber)}/track/`
   );
 }
+async function testShadowfaxPickup(pincode) {
+  const services = [
+    'seller_pickup',
+    'seller_delivery',
+    'regular',
+    'warehouse_pickup',
+  ];
 
+  for (const service of services) {
+    try {
+      const response = await checkServiceability(pincode, service);
+
+      console.log('SHADOWFAX PICKUP TEST:', {
+        pincode,
+        service,
+        response,
+      });
+    } catch (error) {
+      console.error('SHADOWFAX PICKUP TEST ERROR:', {
+        pincode,
+        service,
+        message: error.message,
+      });
+    }
+  }
+}
 // 4. Cancel shipment
 async function cancelShipment(awbNumber, remarks = 'ShipNext test order cancellation') {
   const awb = String(awbNumber || '').trim();
@@ -182,4 +207,5 @@ module.exports = {
   createShipment,
   trackShipment,
   cancelShipment,
+  testShadowfaxPickup,
 };

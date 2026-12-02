@@ -312,18 +312,31 @@ if (
     );
 
     // Keep only successful quotes.
-    const successfulQuotes = responses
-      .filter((result) => result.status === 'fulfilled')
-      .map((result) => result.value)
-      .sort((a, b) => a.total - b.total);
+   
+const successfulQuotes = responses
+  .filter((result) => result.status === 'fulfilled')
+  .map((result) => result.value)
+  .sort((a, b) => a.total - b.total);
 
-    setRateResults(successfulQuotes);
+const failedQuotes = responses
+  .filter((result) => result.status === 'rejected')
+  .map((result) => result.reason?.message || 'Unknown quote error');
+
+setRateResults(successfulQuotes);
 setShowPaymentMode(true);
-    if (successfulQuotes.length === 0) {
-      throw new Error(
-        'Rates could not be calculated for the available courier partners.'
-      );
-    }
+
+if (successfulQuotes.length === 0) {
+  throw new Error(
+    `No courier rates available. ${failedQuotes.join(' | ')}`
+  );
+}
+
+if (failedQuotes.length > 0) {
+  setRateError(
+    `Some courier rates could not be calculated: ${failedQuotes.join(' | ')}`
+  );
+}
+
   } catch (error) {
     setRateError(
       error.message || 'Unable to calculate shipping charges.'
@@ -494,32 +507,7 @@ setShowPaymentMode(true);
           </div>
 
         </div>
-
-        {rateError && (
-          <div className="sn-calc-error">{rateError}</div>
-        )}
-
-        <button
-          type="submit"
-          className="sn-calculate-btn"
-          disabled={
-            calculatingRate ||
-            checkingServiceability ||
-            Number(shipmentWeight) < 0.5 ||
-            Number(shipmentValue) <= 0
-          }
-        >
-          {calculatingRate
-            ? 'Comparing Courier Rates...'
-            : 'Calculate Rates'}
-
-          {!calculatingRate && <span>→</span>}
-        </button>
-
-      </form>
-    )}
-     {/* PAYMENT METHOD - SHOW AFTER RATE CALCULATION */}
-{showPaymentMode && (
+         {/* PAYMENT METHOD */}
   <div className="sn-calc-payment">
     <span className="sn-calc-payment-label">Payment Mode</span>
 
@@ -559,7 +547,32 @@ setShowPaymentMode(true);
       />
     )}
   </div>
-)}
+
+        {rateError && (
+          <div className="sn-calc-error">{rateError}</div>
+        )}
+
+        <button
+          type="submit"
+          className="sn-calculate-btn"
+          disabled={
+            calculatingRate ||
+            checkingServiceability ||
+            Number(shipmentWeight) < 0.5 ||
+            Number(shipmentValue) <= 0
+          }
+        >
+          {calculatingRate
+            ? 'Comparing Courier Rates...'
+            : 'Calculate Rates'}
+
+          {!calculatingRate && <span>→</span>}
+        </button>
+
+      </form>
+    )}
+     {/* PAYMENT METHOD - SHOW AFTER RATE CALCULATION */}
+
   </div>
   
 

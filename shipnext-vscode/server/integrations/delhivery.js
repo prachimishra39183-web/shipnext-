@@ -1,69 +1,21 @@
+
 require('dotenv').config();
+
 const BASE_URL =
   process.env.DELHIVERY_BASE_URL ||
-  'https://ltl-clients-api-dev.delhivery.com';
-
-let cachedToken = null;
-let tokenExpiry = 0;
-
-async function getDelhiveryToken() {
-  if (cachedToken && Date.now() < tokenExpiry) {
-    return cachedToken;
-  }
-
-  const username = process.env.DELHIVERY_USERNAME;
-  const password = process.env.DELHIVERY_PASSWORD;
-
-  if (!username || !password) {
-    throw new Error('Delhivery credentials are not configured.');
-  }
-
-  const response = await fetch(`${BASE_URL}/ums/login`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    body: JSON.stringify({ username, password }),
-  });
-
-  const data = await response.json();
-
- if (!response.ok) {
-  console.error('Delhivery Login Debug:', {
-    status: response.status,
-    message: data.message || data.detail || data,
-  });
-
-  throw new Error(
-    `Delhivery login failed (${response.status}): ${
-      data.message || data.detail || 'Unknown error'
-    }`
-  );
-}
-  const token =
-    data.token ||
-    data.access_token ||
-    data.data?.token;
-
-  if (!token) {
-    throw new Error('Delhivery login response did not contain a token.');
-  }
-
-  cachedToken = token;
-  // Reuse for 23 hours; Delhivery tokens are valid for 24 hours.
-  tokenExpiry = Date.now() + 23 * 60 * 60 * 1000;
-
-  return cachedToken;
-}
+  'https://track.delhivery.com';
 
 async function delhiveryRequest(path, options = {}) {
-  const token = await getDelhiveryToken();
+  const token = process.env.DELHIVERY_API_TOKEN;
+
+  if (!token) {
+    throw new Error('Delhivery API token is not configured.');
+  }
 
   const response = await fetch(`${BASE_URL}${path}`, {
     ...options,
     headers: {
-      Authorization: `Bearer ${token}`,
+      Authorization: `Token ${token}`,
       Accept: 'application/json',
       ...(options.headers || {}),
     },
@@ -72,10 +24,11 @@ async function delhiveryRequest(path, options = {}) {
   const text = await response.text();
 
   let data;
+
   try {
     data = text ? JSON.parse(text) : {};
   } catch {
-    throw new Error('Delhivery returned an invalid response.');
+    throw new Error('Invalid response from Delhivery.');
   }
 
   if (!response.ok) {
@@ -87,6 +40,7 @@ async function delhiveryRequest(path, options = {}) {
     throw new Error(
       data.message ||
       data.detail ||
+      JSON.stringify(data) ||
       `Delhivery API error: ${response.status}`
     );
   }
@@ -94,18 +48,56 @@ async function delhiveryRequest(path, options = {}) {
   return data;
 }
 
-async function checkServiceability(pincode, weight = 1) {
+// CHECK PINCODE SERVICEABILITY
+async function checkServiceability(pincode) {
   if (!/^\d{6}$/.test(String(pincode))) {
     throw new Error('Invalid delivery pincode.');
   }
 
   return delhiveryRequest(
-    `/pincode-service/${encodeURIComponent(pincode)}?weight=${encodeURIComponent(weight)}`
+    `/c/api/pin-codes/json/?filter_codes=${encodeURIComponent(pincode)}`
+  );
+}
+
+// CREATE DELHIVERY SHIPMENT
+async function createDelhiveryShipment(shipment) {
+  const payload = {
+    shipments: [shipment],
+    pickup_location: {
+      name: 'SHIPNEXT C2C',
+    },
+  };
+
+  const body = new URLSearchParams({
+    format: 'json',
+    data: JSON.stringify(payload),
+  });
+
+  return delhiveryRequest('/api/cmu/create.json', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: body.toString(),
+  });
+}
+
+// TRACK DELHIVERY SHIPMENT
+async function trackDelhiveryShipment(awbNumber) {
+  if (!awbNumber || !String(awbNumber).trim()) {
+    throw new Error('Delhivery AWB number is required.');
+  }
+
+  return delhiveryRequest(
+    `/api/v1/packages/json/?waybill=${encodeURIComponent(
+      String(awbNumber).trim()
+    )}&ref_ids=`
   );
 }
 
 module.exports = {
-  getDelhiveryToken,
   delhiveryRequest,
   checkServiceability,
+  createDelhiveryShipment,
+  trackDelhiveryShipment,
 };

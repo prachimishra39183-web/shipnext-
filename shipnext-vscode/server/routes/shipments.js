@@ -2,12 +2,20 @@
 const express = require('express');
 const crypto = require('crypto');
 const prisma = require('../prisma');
+
+
 const {
   checkServiceability: checkShadowfaxServiceability,
   getAvailableServices,
   createShipment: createShadowfaxShipment,
   trackShipment: trackShadowfaxShipment,
+  testShadowfaxPickup,
 } = require('../integrations/shadowfax');
+
+const {
+  trackDelhiveryShipment,
+  createDelhiveryShipment,
+} = require('../integrations/delhivery');
 const {
   authenticateToken,
   authorizeRole,
@@ -53,8 +61,7 @@ async function checkShadowfaxMode(pickupPincode, deliveryPincode, mode) {
         [deliveryPincode, 'customer_delivery', 'Regular'],
       ]
     : [
-        [pickupPincode, 'seller_pickup', 'Surface_Mkt'],
-        [pickupPincode, 'seller_delivery', 'Surface_RTS'],
+        [pickupPincode, 'seller_pickup', null],
         [deliveryPincode, 'customer_delivery', 'Surface'],
       ];
 
@@ -62,7 +69,19 @@ async function checkShadowfaxMode(pickupPincode, deliveryPincode, mode) {
     const response = await checkShadowfaxServiceability(pincode, service);
     const result = getAvailableServices(response, pincode);
 
-    if (!result.services.includes(requiredTier)) {
+    console.log('SHADOWFAX MODE CHECK:', {
+      pincode,
+      service,
+      requiredTier,
+      returnedServices: result.services,
+      serviceable: result.serviceable,
+    });
+
+    if (!result.serviceable) {
+      return false;
+    }
+
+    if (requiredTier && !result.services.includes(requiredTier)) {
       return false;
     }
   }
@@ -1100,24 +1119,26 @@ if (isAirMode) {
 
   courier = 'SKYKING';
 } else {
-  // Surface shipments: retain existing allocation.
-  courier = COURIERS.find((name) => {
-    const hasPickup = serviceabilityRecords.some(
-      (record) =>
-        record.courier === name &&
-        record.pincode === draft.pickupPincode
-    );
+  // Preserve the courier selected during rate preparation.
+  courier = String(draft.selectedCourier || '').toUpperCase();
 
-    const hasDelivery = serviceabilityRecords.some(
-      (record) =>
-        record.courier === name &&
-        record.pincode === draft.deliveryPincode
-    );
+  if (!COURIERS.includes(courier) || courier === 'SKYKING') {
+    throw new Error('NOT_SERVICEABLE');
+  }
 
-    return hasPickup && hasDelivery;
-  });
+  const hasPickup = serviceabilityRecords.some(
+    (record) =>
+      record.courier === courier &&
+      record.pincode === draft.pickupPincode
+  );
 
-  if (!courier) {
+  const hasDelivery = serviceabilityRecords.some(
+    (record) =>
+      record.courier === courier &&
+      record.pincode === draft.deliveryPincode
+  );
+
+  if (!hasPickup || !hasDelivery) {
     throw new Error('NOT_SERVICEABLE');
   }
 }
@@ -2323,7 +2344,11 @@ if (requestedCourier === 'SHADOWFAX') {
 
   const isCod = draft.paymentMode === 'COD';
   
-
+console.log('LIVE COURIER BOOKING CHECK:', {
+  requestedCourier,
+  courierPartner: result.shipment.courierPartner,
+  trackingId: result.shipment.trackingId,
+});
   const shadowfaxPayload = {
     customer_details: {
       name: draft.deliveryName,
@@ -2369,7 +2394,7 @@ if (requestedCourier === 'SHADOWFAX') {
         sku_id: draft.id,
         price: Number(draft.productValue),
         additional_details: {
-          quantity: 1,
+          quantity: Number(draft.quantity) || 1,
           mode: mode.endsWith('_AIR') ? 'air' : 'surface',
         },
       },
@@ -2404,6 +2429,192 @@ if (requestedCourier === 'SHADOWFAX') {
     result.shipment.trackingId,
   trackingId: result.shipment.trackingId,
 });
+  }
+}
+// Create a live Delhivery order after the database transaction commits.
+if (requestedCourier === 'DELHIVERY') {
+  try {
+    const draft = await prisma.shipmentDraft.findUnique({
+      where: { id: draftId },
+    });
+
+    if (!draft) {
+      throw new Error('Shipment draft not found.');
+    }
+
+    const isCod = draft.paymentMode === 'COD';
+
+    // Split receiver name into first and last name.
+    const receiverName = String(draft.deliveryName || '').trim();
+    const nameParts = receiverName.split(/\s+/);
+    const firstName = nameParts.shift() || 'Customer';
+    const lastName = nameParts.join(' ') || firstName;
+
+    // Read package dimensions from the draft.
+    const length = Number(draft.lengthCm ?? draft.length);
+    const breadth = Number(draft.width);
+    const height = Number(draft.heightCm ?? draft.height);
+
+    const weight = Number(draft.weightGrams) / 1000;
+
+    if (
+      !draft.deliveryPhone ||
+      !draft.deliveryAddress ||
+      !draft.deliveryPincode ||
+      !draft.pickupName ||
+      !draft.pickupPhone ||
+      !draft.pickupAddress ||
+      !draft.pickupPincode
+    ) {
+      throw new Error('Required pickup or delivery details are missing.');
+    }
+const isDocument = draft.shipmentType === 'DOCUMENT';
+
+if (!Number.isFinite(weight) || weight <= 0) {
+  throw new Error('Valid shipment weight is required for Delhivery.');
+}
+
+if (
+  !isDocument &&
+  (
+    !Number.isFinite(length) ||
+    !Number.isFinite(breadth) ||
+    !Number.isFinite(height) ||
+    length <= 0 ||
+    breadth <= 0 ||
+    height <= 0
+  )
+) {
+  throw new Error('Valid parcel dimensions are required for Delhivery.');
+}
+
+// Delhivery still requires dimensions in its API payload.
+// Use standard document-package dimensions when the customer
+// has selected DOCUMENT and no dimensions were provided.
+const delhiveryLength = isDocument ? (length > 0 ? length : 30) : length;
+const delhiveryBreadth = isDocument ? (breadth > 0 ? breadth : 25) : breadth;
+const delhiveryHeight = isDocument ? (height > 0 ? height : 2) : height;
+const deliveryPin = String(draft.deliveryPincode || '').trim();
+
+if (!/^\d{6}$/.test(deliveryPin)) {
+  throw new Error(
+    `Invalid Delhivery destination PIN: ${deliveryPin}`
+  );
+}
+
+console.log('Delhivery destination details:', {
+  pin: deliveryPin,
+  city: draft.deliveryCity,
+  address: draft.deliveryAddress,
+});
+console.log('DELHIVERY DESTINATION CHECK:', {
+  pin: deliveryPin,
+  city: draft.deliveryCity,
+  address: draft.deliveryAddress,
+  trackingId: result.shipment.trackingId,
+});
+
+console.log('DELHIVERY CONDITION CHECK:', {
+  requestedCourier,
+  isDelhivery: requestedCourier === 'DELHIVERY',
+});
+    
+const delhiveryPayload = {
+  name: draft.deliveryName,
+  add: draft.deliveryAddress,
+  pin: String(deliveryPin),
+  city: draft.deliveryCity || '',
+  country: 'India',
+  phone: String(draft.deliveryPhone),
+
+  // ShipNext tracking ID as the Delhivery order reference.
+  order: result.shipment.trackingId,
+
+  payment_mode: isCod ? 'COD' : 'Prepaid',
+
+  products_desc: draft.itemName || 'Shipment',
+  quantity: String(Number(draft.quantity) || 1),
+  total_amount: String(Number(draft.productValue) || 0),
+
+  // Delhivery expects weight in grams.
+  weight: String(Number(draft.weightGrams)),
+
+  shipment_length: String(delhiveryLength),
+  shipment_width: String(delhiveryBreadth),
+  shipment_height: String(delhiveryHeight),
+
+  shipping_mode: mode.endsWith('_AIR') ? 'Express' : 'Surface',
+
+  ...(isCod
+    ? { cod_amount: String(Number(draft.codAmount) || 0) }
+    : {}),
+};
+
+console.log(
+  'Creating Delhivery shipment through direct REST API:',
+  result.shipment.trackingId
+);
+
+const delhiveryResult = await createDelhiveryShipment(
+  delhiveryPayload
+);
+
+console.log(
+  'Delhivery REST API response:',
+  JSON.stringify(delhiveryResult, null, 2)
+);
+
+// Extract AWB from Delhivery's shipment creation response.
+const delhiveryAwb =
+  delhiveryResult?.packages?.[0]?.waybill ||
+  delhiveryResult?.waybill ||
+  delhiveryResult?.awb ||
+  delhiveryResult?.awb_number;
+
+if (!delhiveryAwb) {
+  console.error(
+    'Delhivery did not return an AWB:',
+    JSON.stringify(delhiveryResult, null, 2)
+  );
+
+  throw new Error(
+    delhiveryResult?.rmk ||
+    delhiveryResult?.message ||
+    'Delhivery did not return an AWB. Check the order before retrying.'
+  );
+}
+
+// Save Delhivery AWB in ShipNext.
+result.shipment = await prisma.shipment.update({
+  where: { id: result.shipment.id },
+  data: {
+    courierAwb: String(delhiveryAwb),
+    awbAssignedAt: new Date(),
+  },
+});
+
+console.log('Delhivery AWB assigned:', delhiveryAwb);
+
+
+  } catch (delhiveryError) {
+    console.error(
+      'Delhivery live booking error:',
+      delhiveryError
+    );
+
+    await prisma.shipment.update({
+      where: { id: result.shipment.id },
+      data: { status: 'PENDING' },
+    });
+
+    return res.status(502).json({
+      success: false,
+      paymentStatus: result.isCod ? 'NOT_REQUIRED' : 'PAID',
+      message:
+        'ShipNext created the shipment, but Delhivery confirmation is pending. Do not book again. Contact ShipNext support with tracking ID: ' +
+        result.shipment.trackingId,
+      trackingId: result.shipment.trackingId,
+    });
   }
 }
      return res.status(201).json({
@@ -3211,7 +3422,25 @@ router.get('/track/:trackingId', async (req, res) => {
         message: 'No shipment found with this tracking ID.',
       });
     }
+console.log('\n========== DELHIVERY AWB CHECK ==========');
 
+console.log({
+  shipNextTrackingId: shipment.trackingId,
+  courierPartner: shipment.courierPartner,
+  courierAwb: shipment.courierAwb,
+  awbAssignedAt: shipment.awbAssignedAt,
+});
+
+console.log(
+  'Other Delhivery/order fields:',
+  Object.fromEntries(
+    Object.entries(shipment).filter(([key]) =>
+      /delhivery|awb|order/i.test(key)
+    )
+  )
+);
+
+console.log('=========================================\n');
     let courierTracking = null;
     let courierTrackingError = null;
 
@@ -3229,7 +3458,26 @@ router.get('/track/:trackingId', async (req, res) => {
         courierTrackingError = 'Unable to fetch the latest courier tracking update.';
       }
     }
+      // Fetch live tracking from Delhivery
+    if (
+      shipment.courierPartner?.toUpperCase() === 'DELHIVERY' &&
+      shipment.courierAwb
+    ) {
+      try {
+        courierTracking = await trackDelhiveryShipment(
+          shipment.courierAwb
+        );
+          console.log(
+      'DELHIVERY TRACKING RESPONSE:',
+      JSON.stringify(courierTracking, null, 2)
+    );
 
+      } catch (error) {
+        console.error('Delhivery tracking error:', error.message);
+        courierTrackingError =
+          'Unable to fetch the latest Delhivery tracking update.';
+      }
+    }
     return res.json({
       success: true,
       shipment,

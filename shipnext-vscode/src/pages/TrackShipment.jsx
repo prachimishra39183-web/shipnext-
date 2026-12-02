@@ -78,6 +78,23 @@ console.log(
     if (!status) return 'STATUS UNAVAILABLE';
     return status.replaceAll('_', ' ').toUpperCase();
   };
+  // NORMALIZE COURIER TRACKING EVENTS
+const trackingEvents =
+  shipment?.courierPartner?.toUpperCase() === 'DELHIVERY'
+    ? (
+        courierTracking?.ShipmentData?.[0]?.Shipment?.Scans || []
+      )
+        .map((item) => {
+          const scan = item.ScanDetail || {};
+
+          return {
+            status: scan.Instructions || scan.Scan || 'Shipment update',
+            created: scan.ScanDateTime || scan.StatusDateTime,
+            remarks: scan.Instructions || scan.Scan || '',
+            location: scan.ScannedLocation || '',
+          };
+        })
+    : courierTracking?.tracking_details || [];
 
   return (
     <main className="sn-track-page">
@@ -231,7 +248,10 @@ console.log(
           </div>
 
 {/* COURIER TRACKING TIMELINE */}
-{shipment.courierPartner === 'SHADOWFAX' && (
+{/* COURIER TRACKING TIMELINE */}
+{['SHADOWFAX', 'DELHIVERY'].includes(
+  shipment.courierPartner?.toUpperCase()
+) && (
   <div className="sn-live-tracking">
     <div className="sn-live-tracking-heading">
       <div>
@@ -242,7 +262,9 @@ console.log(
         <p>Latest updates received from the delivery network.</p>
       </div>
 
-      <span className="sn-live-badge">SHADOWFAX</span>
+      <span className="sn-live-badge">
+  {shipment.courierPartner?.toUpperCase()}
+</span>
     </div>
 
     {courierTrackingError && (
@@ -251,9 +273,9 @@ console.log(
       </p>
     )}
 
-    {courierTracking?.tracking_details?.length > 0 ? (
+    {trackingEvents.length > 0 ? (
       <div className="sn-timeline">
-        {[...courierTracking.tracking_details]
+       {[...trackingEvents]
           .sort(
             (a, b) =>
               new Date(b.created) - new Date(a.created)
