@@ -515,11 +515,11 @@ router.post('/check', async (req, res) => {
 
   const surfaceAvailable = pickupAvailable && deliveryAvailable;
 
-  const shadowfaxBlocked = getCourierBlockages(
-    'SHADOWFAX',
-    pickupPincode,
-    deliveryPincode
-  );
+const shadowfaxBlocked = getCourierBlockages(
+  blockedRecords,
+  [pickupPincode, deliveryPincode],
+  'SHADOWFAX'
+);
 
   const shadowfaxModes = [];
 
