@@ -535,17 +535,45 @@ if (failedQuotes.length > 0) {
       </label>
     </div>
 
-    {paymentMode === 'COD' && (
-      <input
-        className="sn-calc-cod-input"
-        type="number"
-        min="0.01"
-        step="0.01"
-        placeholder="COD collection amount (₹)"
-        value={codAmount}
-        onChange={(e) => setCodAmount(e.target.value)}
-      />
+   {paymentMode === 'COD' && (
+  <>
+    <input
+      className="sn-calc-cod-input"
+      type="number"
+      min="0.01"
+      step="0.01"
+      placeholder="COD collection amount (₹)"
+      value={codAmount}
+      onChange={(e) => setCodAmount(e.target.value)}
+    />
+
+    {Number(codAmount) > 0 && (
+      <div className="sn-cod-mini-notice">
+        <span>
+          COD Charge: <strong>
+            ₹{(Number(codAmount) <= 1500
+              ? 30
+              : Number((Number(codAmount) * 0.015).toFixed(2))
+            ).toFixed(2)}
+          </strong>
+        </span>
+
+        <span>
+          You receive: <strong>
+            ₹{(
+              Number(codAmount) -
+              (Number(codAmount) <= 1500
+                ? 30
+                : Number((Number(codAmount) * 0.015).toFixed(2)))
+            ).toFixed(2)}
+          </strong>
+        </span>
+
+        <small>₹30 up to ₹1,500 | 1.5% above ₹1,500</small>
+      </div>
     )}
+  </>
+)}
   </div>
 
         {rateError && (

@@ -44,6 +44,7 @@ const AdminCustomers = lazy(() => import('./pages/AdminCustomers.jsx'));
 const AdminShipments = lazy(() => import('./pages/AdminShipments.jsx'));
 const AdminBookings = lazy(() => import('./pages/AdminBookings.jsx'));
 const AdminWallet = lazy(() => import('./pages/AdminWallet.jsx'));
+const AdminRazorpaySettlements = lazy(() => import('./pages/AdminRazorpaySettlements.jsx'));
 const AdminEnquiries = lazy(() => import('./pages/AdminEnquiries.jsx'));
 const AdminSupport = lazy(() => import('./pages/AdminSupport.jsx'));
 const AdminServiceability = lazy(() => import('./pages/AdminServiceability.jsx'));
@@ -146,6 +147,10 @@ function App() {
                     element={<AdminRateApprovals />}
                   />
                   <Route path="/admin/wallet" element={<AdminWallet />} />
+                  <Route
+  path="/admin/razorpay-settlements"
+  element={<AdminRazorpaySettlements />}
+/>
                   <Route path="/admin/enquiries" element={<AdminEnquiries />} />
                   <Route path="/admin/support" element={<AdminSupport />} />
                   <Route path="/admin/serviceability" element={<AdminServiceability />} />

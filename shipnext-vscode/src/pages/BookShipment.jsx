@@ -677,7 +677,18 @@ const validateStep = (step) => {
       setIsSubmitting(false);
     }
   };
+const codAmountValue = Number(formData.codAmount || 0);
 
+const estimatedCodCharge =
+  codAmountValue > 0
+    ? codAmountValue <= 1500
+      ? 30
+      : Number((codAmountValue * 0.015).toFixed(2))
+    : 0;
+
+const estimatedCodNet = Number(
+  (codAmountValue - estimatedCodCharge).toFixed(2)
+);
   return (
     <div className="sn-wizard-page">
     
@@ -1201,6 +1212,7 @@ const validateStep = (step) => {
       </label>
 
       {formData.paymentMode === 'COD' && (
+          <>
         <div className="sn-wizard-field sn-wizard-cod">
           <label>COD Collection Amount (₹) *</label>
           <input
@@ -1213,6 +1225,20 @@ const validateStep = (step) => {
             placeholder="Enter amount to collect"
           />
         </div>
+          {codAmountValue > 0 && (
+    <div className="sn-cod-mini-notice">
+      <span>
+        COD Charge: <strong>₹{estimatedCodCharge.toFixed(2)}</strong>
+      </span>
+      <span>
+        You receive: <strong>₹{estimatedCodNet.toFixed(2)}</strong>
+      </span>
+      <small>
+        ₹30 up to ₹1,500 | 1.5% above ₹1,500
+      </small>
+    </div>
+  )}
+    </>
       )}
 
       <div className="sn-wizard-info">

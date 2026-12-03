@@ -53,6 +53,11 @@ const navigation = [
      { label: 'Rate Master', path: '/admin/rate-master', icon: IndianRupee },
     { label: 'Child Accounts', path: '/admin/child-accounts', icon: Building2 },
         { label: 'Wallet Management', path: '/admin/wallet', icon: Wallet },
+        {
+  label: 'Razorpay Settlements',
+  path: '/admin/razorpay-settlements',
+  icon: IndianRupee
+},
         { label: 'Enquiries', path: '/admin/enquiries', icon: MessageSquare },
        { label: 'Support Tickets', path: '/admin/support', icon: Headset },
      { label: 'PIN Code Blockage', path: '/admin/pincode-blockage', icon: MapPin },
