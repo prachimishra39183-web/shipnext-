@@ -44,6 +44,7 @@ const courierNames = {
   SKYKING: 'Skyking',
   BLUEDART: 'Blue Dart',
   SHADOWFAX: 'Shadowfax',
+  EKART: 'Ekart',
 };
 
 const modeNames = {
@@ -77,13 +78,13 @@ const Field = ({
     />
   </div>
 );
-
 const Area = ({
   label,
   name,
   required = true,
   formData,
   handleChange,
+  minLength,
 }) => (
   <div className="sn-wizard-field sn-wizard-full">
     <label htmlFor={name}>
@@ -96,11 +97,11 @@ const Area = ({
       value={formData[name] ?? ''}
       onChange={handleChange}
       required={required}
+      minLength={minLength}
       placeholder="House/flat number, street, area and landmark"
     />
   </div>
 );
-
 const Select = ({
   label,
   name,
@@ -145,7 +146,9 @@ const [formData, setFormData] = useState(() => ({
 const [selectedPickupId, setSelectedPickupId] = useState('');
 const [pickupLoading, setPickupLoading] = useState(false);
 const [pickupError, setPickupError] = useState('');
-  const [alternateEnabled, setAlternateEnabled] = useState(false);
+  const [alternateEnabled, setAlternateEnabled] = useState(
+  calculatorData.selectedCourier === 'EKART'
+);
   const [sameRto, setSameRto] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [draftId, setDraftId] = useState('');
@@ -188,12 +191,19 @@ const [rateResult, setRateResult] = useState(() => {
   const [rateError, setRateError] = useState('');
 const [bookingTab, setBookingTab] = useState('single');
   // COURIER OPTIONS
-  const serviceableSurfaceCouriers = courierResults
-    .filter((item) => item.serviceable)
-    .map((item) => item.courier)
-    .filter((courier) =>
-      ['DELHIVERY', 'BLUEDART', 'SHADOWFAX'].includes(courier)
-    );
+const serviceableSurfaceCouriers = courierResults
+  .filter((item) =>
+    item.serviceable ||
+    (
+      item.courier === 'EKART' &&
+      item.pickup?.available === true &&
+      item.delivery?.available === true
+    )
+  )
+  .map((item) => item.courier)
+  .filter((courier) =>
+    ['DELHIVERY', 'BLUEDART', 'SHADOWFAX', 'EKART'].includes(courier)
+  );
 
   // PACKAGE WEIGHT CALCULATIONS
   const deadWeight = Number(formData.weight) || 0;
@@ -403,29 +413,61 @@ const handleServiceabilityCheck = async (e) => {
       );
     }
 
-    const modes = Array.isArray(modeData.availableModes)
+  const ekartPinCandidate = results.some(
+  (item) =>
+    item.courier === 'EKART' &&
+    item.pickup?.available === true &&
+    item.delivery?.available === true
+);
+
+const modes = [
+  ...new Set([
+    ...(Array.isArray(modeData.availableModes)
       ? modeData.availableModes
-      : [];
+      : []),
+    ...(ekartPinCandidate
+      ? ['EXPRESS_SURFACE', 'NORMAL_SURFACE']
+      : []),
+  ]),
+];
+setAvailableModes(modes);
 
-    setAvailableModes(modes);
-    setAssignedMode(modeData.assignedMode || '');
+   const preferredMode = calculatorData.selectedMode;
 
-    const defaultMode =
-      modeData.assignedMode && modes.includes(modeData.assignedMode)
-        ? modeData.assignedMode
-        : modes[0];
+const defaultMode =
+  preferredMode && modes.includes(preferredMode)
+    ? preferredMode
+    : modeData.assignedMode && modes.includes(modeData.assignedMode)
+      ? modeData.assignedMode
+      : modes[0];
+   if (defaultMode) {
+  setRateMode(defaultMode);
 
-    if (defaultMode) {
-      setRateMode(defaultMode);
+  if (defaultMode.includes('AIR')) {
+    setSelectedCourier('SKYKING');
+  } else {
+    // Preserve EKART if it was selected from the calculator
+    // and is available for both pickup and delivery.
+    const ekartAvailable =
+      courierResults.some(
+        (item) =>
+          item.courier === 'EKART' &&
+          item.pickup?.available === true &&
+          item.delivery?.available === true
+      );
 
-      // Skyking is the only Air courier.
-      if (defaultMode.includes('AIR')) {
-        setSelectedCourier('SKYKING');
-      } else {
-        // Surface courier must be selected manually.
-        setSelectedCourier('');
-      }
+    if (
+      calculatorData.selectedCourier === 'EKART' &&
+      ekartAvailable
+    ) {
+      setSelectedCourier('EKART');
+      setAlternateEnabled(true);
+    } else {
+      // Surface courier must be selected manually.
+      setSelectedCourier('');
     }
+  }
+}
 
     console.log('SHIPNEXT COURIER RESULTS:', results);
 
@@ -445,6 +487,92 @@ const handleServiceabilityCheck = async (e) => {
   // BUILD DRAFT PAYLOAD
 
 const handleRateCalculation = async () => {
+  const isEkart = selectedCourier === 'EKART';
+
+  if (isEkart) {
+    const requiredEkartFields = [
+      ['Pickup contact name', formData.pickupName],
+      ['Pickup phone', formData.pickupPhone],
+      ['Pickup address', formData.pickupAddress],
+      ['Pickup city', formData.pickupCity],
+      ['Delivery contact name', formData.deliveryName],
+      ['Delivery phone', formData.deliveryPhone],
+      ['Delivery address', formData.deliveryAddress],
+      ['Delivery city', formData.deliveryCity],
+      ['Alternate contact name', formData.alternateName],
+      ['Alternate phone', formData.alternatePhone],
+      ['Product name', formData.itemName],
+      ['Product value', formData.productValue],
+      ['Parcel weight', formData.weight],
+      ['Parcel length', formData.length],
+      ['Parcel width', formData.width],
+      ['Parcel height', formData.height],
+    ];
+
+    const missingField = requiredEkartFields.find(
+      ([, value]) => !String(value ?? '').trim()
+    );
+
+    if (missingField) {
+      setRateError(
+        `Please complete ${missingField[0]} before calculating Ekart charges.`
+      );
+      return;
+    }
+
+    if (formData.deliveryAddress.trim().length < 10) {
+      setRateError(
+        'Ekart requires a complete delivery address of at least 10 characters.'
+      );
+      return;
+    }
+
+    if (!/^\d{10}$/.test(formData.alternatePhone.trim())) {
+      setRateError(
+        'Please enter a valid 10-digit alternate phone number.'
+      );
+      return;
+    }
+
+    if (!/^\d{10}$/.test(formData.deliveryPhone.trim())) {
+      setRateError('Please enter a valid 10-digit receiver phone number.');
+      return;
+    }
+
+    if (!/^\d{10}$/.test(formData.pickupPhone.trim())) {
+      setRateError('Please enter a valid 10-digit pickup phone number.');
+      return;
+    }
+
+    if (Number(formData.weight) < 0.5) {
+      setRateError('Minimum shipment weight is 0.5 kg.');
+      return;
+    }
+
+    if (
+      Number(formData.length) <= 0 ||
+      Number(formData.width) <= 0 ||
+      Number(formData.height) <= 0
+    ) {
+      setRateError('Please enter valid parcel dimensions.');
+      return;
+    }
+
+    if (Number(formData.productValue) <= 0) {
+      setRateError('Please enter a valid product value.');
+      return;
+    }
+
+    if (
+      formData.paymentMode === 'COD' &&
+      Number(formData.codAmount) <= 0
+    ) {
+      setRateError('Please enter a valid COD collection amount.');
+      return;
+    }
+
+    setAlternateEnabled(true);
+  }
   if (!hasCheckedServiceability) {
     setRateError('Please check PIN code serviceability first.');
     return;
@@ -469,23 +597,44 @@ const handleRateCalculation = async () => {
     return;
   }
 
-  setRateError('');
-  setRateResult(null);
+setRateError('');
+setRateResult(null);
 
-  try {
+try {
+  // EKART: SAVE DRAFT AND GET ACTUAL EKART API PRICE
+  if (courier === 'EKART') {
+    if (!formData.length || !formData.width || !formData.height) {
+      throw new Error('Please enter parcel length, width and height.');
+    }
+
+    if (!formData.productValue || Number(formData.productValue) <= 0) {
+      throw new Error('Please enter a valid product value.');
+    }
+
+    if (
+      formData.paymentMode === 'COD' &&
+      (!formData.codAmount || Number(formData.codAmount) <= 0)
+    ) {
+      throw new Error('Please enter a valid COD amount.');
+    }
+
+    const draftId = await saveDraft();
+
+    if (!draftId) {
+      throw new Error('Unable to save shipment draft.');
+    }
+
     const response = await fetch(
-      `${API_URL}/api/serviceability/quote`,
+      `${API_URL}/api/shipments/drafts/${draftId}/prepare-rates`,
       {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionStorage.getItem('shipnextToken')}`,
         },
         body: JSON.stringify({
-          pickupPincode: formData.pickupPincode,
-          deliveryPincode: formData.deliveryPincode,
-          weight: Number(shipmentWeight),
           mode: rateMode,
-          courier,
+          courier: 'EKART',
         }),
       }
     );
@@ -494,21 +643,59 @@ const handleRateCalculation = async () => {
 
     if (!response.ok || !data.success) {
       throw new Error(
-        data.message || 'Unable to calculate shipping charges.'
+        data.message || 'Unable to calculate Ekart shipping charges.'
       );
     }
 
     setRateResult({
       ...data,
-      total: Number(data.total ?? data.shippingCharge ?? data.rate),
-      courier,
+      total: Number(data.shippingCharge),
+      courier: 'EKART',
       mode: rateMode,
     });
-  } catch (error) {
-    setRateError(
-      error.message || 'Unable to calculate shipping charges.'
+
+    return;
+  }
+
+  // EXISTING COURIER CALCULATION — KEEP UNCHANGED
+  const response = await fetch(
+    `${API_URL}/api/serviceability/quote`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        pickupPincode: formData.pickupPincode,
+        deliveryPincode: formData.deliveryPincode,
+        weight: Number(shipmentWeight),
+        mode: rateMode,
+        courier,
+      }),
+    }
+  );
+
+  const data = await response.json();
+
+  if (!response.ok || !data.success) {
+    throw new Error(
+      data.message || 'Unable to calculate shipping charges.'
     );
   }
+
+  setRateResult({
+    ...data,
+    total: Number(data.total ?? data.shippingCharge ?? data.rate),
+    courier,
+    mode: rateMode,
+  });
+
+} catch (error) {
+  setRateError(
+    error.message || 'Unable to calculate shipping charges.'
+  );
+}
+
 };
 
   const buildDraftPayload = () => {
@@ -652,31 +839,83 @@ const validateStep = (step) => {
     alert('Minimum shipment weight is 0.5 kg.');
     return false;
   }
+if (step === 6 && selectedCourier === 'EKART') {
+  const dimensions = [
+    ['Length', formData.length],
+    ['Width', formData.width],
+    ['Height', formData.height],
+  ];
 
+  for (const [label, value] of dimensions) {
+    if (!value || Number(value) <= 0) {
+      alert(`Please enter a valid package ${label.toLowerCase()}.`);
+      return false;
+    }
+  }
+}
   return true;
 };
 
-  const handleSubmit = async () => {
-    for (let currentStep = 0; currentStep <= 6; currentStep++) {
-      if (!validateStep(currentStep)) {
-        return;
+  
+const handleSubmit = async () => {
+  for (let currentStep = 0; currentStep <= 6; currentStep++) {
+    if (!validateStep(currentStep)) {
+      return;
+    }
+  }
+
+  try {
+    setIsSubmitting(true);
+
+    // VERIFY EKART ROUTE WITH COMPLETE PARCEL DETAILS
+    if (selectedCourier === 'EKART') {
+      const verificationResponse = await fetch(
+        `${API_URL}/api/serviceability/ekart/verify-route`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${sessionStorage.getItem('shipnextToken')}`,
+          },
+          body: JSON.stringify({
+            pickupPincode: formData.pickupPincode,
+            deliveryPincode: formData.deliveryPincode,
+            length: Number(formData.length),
+            width: Number(formData.width),
+            height: Number(formData.height),
+            weight: Number(formData.weight),
+            paymentMode: formData.paymentMode,
+            productValue: Number(formData.productValue),
+            codAmount:
+              formData.paymentMode === 'COD'
+                ? Number(formData.codAmount)
+                : undefined,
+            mode: rateMode,
+          }),
+        }
+      );
+
+      const verificationData = await verificationResponse.json();
+
+      if (!verificationResponse.ok || !verificationData.success) {
+        throw new Error(
+          verificationData.message || 'Ekart route verification failed.'
+        );
       }
     }
 
-    try {
-      setIsSubmitting(true);
+    const savedId = await saveDraft();
 
-      const savedId = await saveDraft();
+    navigate('/shipping-charges', {
+      state: { draftId: savedId },
+    });
+  } catch (error) {
+    alert(error.message || 'Unable to save shipment details.');
+  } finally {
+    setIsSubmitting(false);
+  }
+};
 
-      navigate('/shipping-charges', {
-        state: { draftId: savedId },
-      });
-    } catch (error) {
-      alert(error.message || 'Unable to save shipment details.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
 const codAmountValue = Number(formData.codAmount || 0);
 
 const estimatedCodCharge =
@@ -817,12 +1056,16 @@ const estimatedCodNet = Number(
                                 {courierNames[item.courier] || item.courier}
                               </strong>
                               <span className={
-                                item.serviceable ? 'available' : 'unavailable'
-                              }>
-                                {item.serviceable
-                                  ? '✓ Available'
-                                  : '✕ Unavailable'}
-                              </span>
+  item.serviceable ? 'available' : 'unavailable'
+}>
+  {item.courier === 'EKART' &&
+   item.pickup?.available === true &&
+   item.delivery?.available === true
+    ? 'Route verification required'
+    : item.serviceable
+      ? '✓ Available'
+      : '✕ Unavailable'}
+</span>
                             </div>
                           ))}
                         </div>
@@ -931,14 +1174,14 @@ const estimatedCodNet = Number(
                               className="sn-wizard-primary"
                               onClick={handleRateCalculation}
                               disabled={
-                                !rateMode ||
-                                !shipmentWeight ||
-                                Number(shipmentWeight) < 0.5 ||
-                                (
-                                  !rateMode.includes('AIR') &&
-                                  serviceableSurfaceCouriers.length === 0
-                                )
-                              }
+  !rateMode ||
+  !shipmentWeight ||
+  Number(shipmentWeight) < 0.5 ||
+  (
+    !rateMode.includes('AIR') &&
+    !selectedCourier
+  )
+}
                             >
                               Calculate Shipping Charges →
                             </button>
@@ -950,53 +1193,79 @@ const estimatedCodNet = Number(
                             )}
 
                             {rateResult && (
-                              <div className="sn-booking-rate-result">
-                                <span>YOUR ESTIMATED SHIPPING CHARGE</span>
-                                <h2>
-                                  ₹{Number(rateResult.total).toFixed(2)}
-                                </h2>
+  <div className="sn-booking-rate-result">
+    <span>
+      {rateResult.courier === 'EKART'
+        ? 'EKART V3 SHIPPING CHARGES'
+        : 'YOUR ESTIMATED SHIPPING CHARGE'}
+    </span>
 
-                                <div className="sn-booking-rate-details">
-                                  <p>
-                                    Shipping Mode:
-                                    <strong>
-                                      {modeNames[rateResult.mode] || rateResult.mode}
-                                    </strong>
-                                  </p>
-                                  <p>
-                                    Courier:
-                                    <strong>
-                                      {courierNames[
-                                        rateMode.includes('AIR')
-                                          ? 'SKYKING'
-                                          : selectedCourier
-                                      ]}
-                                    </strong>
-                                  </p>
-                                  <p>
-                                    Chargeable Weight:
-                                    <strong>{rateResult.weight} kg</strong>
-                                  </p>
-                                  <p>
-                                    First 500g:
-                                    <strong>
-                                      ₹{Number(rateResult.base).toFixed(2)}
-                                    </strong>
-                                  </p>
-                                  <p>
-                                    Additional Weight Charges:
-                                    <strong>
-                                      ₹{Number(rateResult.additionalCharge).toFixed(2)}
-                                    </strong>
-                                  </p>
-                                </div>
+    <h2>
+      ₹{Number(rateResult.total).toFixed(2)}
+    </h2>
 
-                                <small>
-                                  Estimated tariff. Final charges are subject
-                                  to shipment verification and applicable fees.
-                                </small>
-                              </div>
-                            )}
+    <div className="sn-booking-rate-details">
+      <p>
+        Shipping Mode:
+        <strong>
+          {modeNames[rateResult.mode] || rateResult.mode}
+        </strong>
+      </p>
+
+      <p>
+        Courier:
+        <strong>
+          {courierNames[rateResult.courier] || rateResult.courier}
+        </strong>
+      </p>
+
+      {rateResult.courier === 'EKART' ? (
+        <>
+          <p>
+            Pricing:
+            <strong>Ekart V3 verified estimate</strong>
+          </p>
+
+          {rateResult.tat && (
+            <p>
+              Estimated Delivery:
+              <strong>
+                {rateResult.tat.min}–{rateResult.tat.max} days
+              </strong>
+            </p>
+          )}
+        </>
+      ) : (
+        <>
+          <p>
+            Chargeable Weight:
+            <strong>{rateResult.weight} kg</strong>
+          </p>
+
+          <p>
+            First 500g:
+            <strong>
+              ₹{Number(rateResult.base || 0).toFixed(2)}
+            </strong>
+          </p>
+
+          <p>
+            Additional Weight Charges:
+            <strong>
+              ₹{Number(rateResult.additionalCharge || 0).toFixed(2)}
+            </strong>
+          </p>
+        </>
+      )}
+    </div>
+
+    <small>
+      {rateResult.courier === 'EKART'
+        ? 'Charges are based on the Ekart V3 response. Final billing may be subject to applicable shipment verification.'
+        : 'Estimated tariff. Final charges are subject to shipment verification and applicable fees.'}
+    </small>
+  </div>
+)}
                           </div>
                         )}
                       </div>
@@ -1402,7 +1671,8 @@ const estimatedCodNet = Number(
                     step="0.01"
                   />
 
-                 {formData.shipmentType === 'NON_DOCUMENT' && (
+                 {(formData.shipmentType === 'NON_DOCUMENT' ||
+  selectedCourier === 'EKART') && (
   <>
     <Field
       {...fieldProps}
@@ -1483,11 +1753,19 @@ const estimatedCodNet = Number(
                     maxLength={10}
                     inputMode="numeric"
                   />
-                  <Area
-                    {...fieldProps}
-                    label="Delivery Address"
-                    name="deliveryAddress"
-                  />
+                 <Area
+  {...fieldProps}
+  label="Complete Delivery Address"
+  name="deliveryAddress"
+  minLength={selectedCourier === 'EKART' ? 10 : undefined}
+/>
+
+{selectedCourier === 'EKART' && (
+  <div className="sn-wizard-info sn-wizard-full">
+    Ekart requires a complete delivery address of at least 10 characters.
+    Include the house or flat number, street, area and landmark.
+  </div>
+)}
                   <Field
                     {...fieldProps}
                     label="City"
@@ -1495,41 +1773,56 @@ const estimatedCodNet = Number(
                   />
                 
 
-                  <div className="sn-wizard-full sn-wizard-subsection">
-                    <label className="sn-wizard-checkbox">
-                      <input
-                        type="checkbox"
-                        checked={alternateEnabled}
-                        onChange={(e) =>
-                          setAlternateEnabled(e.target.checked)
-                        }
-                      />
-                      Add alternate receiver (optional)
-                    </label>
-                  </div>
+                  {selectedCourier === 'EKART' ? (
+  <div className="sn-wizard-full sn-wizard-info">
+    <strong>Ekart Alternate Contact – Mandatory</strong>
+    <p>
+      Please provide an alternate contact person and a valid
+      10-digit mobile number for delivery coordination.
+    </p>
+  </div>
+) : (
+  <div className="sn-wizard-full sn-wizard-subsection">
+    <label className="sn-wizard-checkbox">
+      <input
+        type="checkbox"
+        checked={alternateEnabled}
+        onChange={(e) =>
+          setAlternateEnabled(e.target.checked)
+        }
+      />
+      Add alternate receiver (optional)
+    </label>
+  </div>
+)}
 
-                  {alternateEnabled && (
-                    <>
-                      <Field
-                        {...fieldProps}
-                        label="Alternate Person Name"
-                        name="alternateName"
-                      />
-                      <Field
-                        {...fieldProps}
-                        label="Alternate Mobile Number"
-                        name="alternatePhone"
-                        type="tel"
-                        maxLength={10}
-                      />
-                      <Field
-                        {...fieldProps}
-                        label="Relationship"
-                        name="alternateRelation"
-                        required={false}
-                      />
-                    </>
-                  )}
+{(alternateEnabled || selectedCourier === 'EKART') && (
+  <>
+    <Field
+      {...fieldProps}
+      label="Alternate Person Name"
+      name="alternateName"
+    />
+
+    <Field
+      {...fieldProps}
+      label="Alternate Mobile Number"
+      name="alternatePhone"
+      type="tel"
+      maxLength={10}
+      minLength={10}
+      inputMode="numeric"
+      pattern="[0-9]{10}"
+    />
+
+    <Field
+      {...fieldProps}
+      label="Relationship"
+      name="alternateRelation"
+      required={false}
+    />
+  </>
+)}
                 </div>
               </section>
 

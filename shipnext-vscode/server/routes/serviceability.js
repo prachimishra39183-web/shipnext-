@@ -14,7 +14,10 @@ const {
   calculateSkykingStandard,
   calculateShadowfaxStandard,
 } = require('../utils/shippingPricing');
-
+const {
+  getRateMasterZone,
+  calculateRateMaster,
+} = require('../utils/rateMasterCalculator');
 const {
   getShippingZone,
   getPartnerPricingZone,
@@ -27,6 +30,10 @@ const {
   checkServiceability: checkDelhiveryServiceability,
 } = require('../integrations/delhivery');
 
+const {
+  checkServiceability: checkEkartServiceability,
+  checkV3Serviceability,
+} = require('../integrations/ekart');
 const router = express.Router();
 
 const VALID_MODES = [
@@ -41,10 +48,10 @@ const COURIERS = [
   'SKYKING',
   'BLUEDART',
 ];
-
 const ALLOWED_COURIERS = [
   ...COURIERS,
   'SHADOWFAX',
+  'EKART',
 ];
 
 function validPincode(pin) {
@@ -83,6 +90,7 @@ async function getDelhiveryPinStatus(pincode) {
     remarks,
   };
 }
+
 // Normalize courier names between blockage records and serviceability data.
 function getBlockageCourierKey(courier) {
   return courier === 'BLUEDART' ? 'BLUE_DART' : courier;
@@ -443,6 +451,83 @@ try {
     serviceable: false,
     blocked: delhiveryBlocked.length > 0,
     blockedPincodes: delhiveryBlocked,
+    partiallyServiceable: false,
+    pickup: { available: false },
+    delivery: { available: false },
+    availableModes: [],
+    checkStatus: 'UNAVAILABLE',
+  });
+}
+// EKART V2 PIN SERVICEABILITY
+try {
+  const [pickupResponse, deliveryResponse] =
+    await Promise.all([
+      checkEkartServiceability(pickupPincode),
+      checkEkartServiceability(deliveryPincode),
+    ]);
+
+  const pickupDetails = pickupResponse.details || {};
+  const deliveryDetails = deliveryResponse.details || {};
+
+  const pickupAvailable =
+    pickupResponse.status === true &&
+    pickupDetails.forward_pickup === true;
+
+  const deliveryAvailable =
+    deliveryResponse.status === true &&
+    deliveryDetails.forward_drop === true;
+
+  const ekartBlocked = getCourierBlockages(
+    blockedRecords,
+    [pickupPincode, deliveryPincode],
+    'EKART'
+  );
+
+  courierResults.push({
+    courier: 'EKART',
+
+    // V2 confirms individual PINs, NOT the complete route.
+    // Do not show Ekart as available until V3 verifies the route.
+    serviceable: false,
+
+    blocked: ekartBlocked.length > 0,
+    blockedPincodes: ekartBlocked,
+
+    partiallyServiceable:
+      pickupAvailable || deliveryAvailable,
+
+    pickup: {
+      available: pickupAvailable,
+      cod: pickupDetails.cod === true,
+      city: pickupDetails.city,
+      state: pickupDetails.state,
+    },
+
+    delivery: {
+      available: deliveryAvailable,
+      cod: deliveryDetails.cod === true,
+      city: deliveryDetails.city,
+      state: deliveryDetails.state,
+    },
+
+    availableModes: [],
+    checkStatus: 'ROUTE_NOT_VERIFIED',
+  });
+
+} catch (error) {
+  console.error('Ekart serviceability error:', error.message);
+
+  const ekartBlocked = getCourierBlockages(
+    blockedRecords,
+    [pickupPincode, deliveryPincode],
+    'EKART'
+  );
+
+  courierResults.push({
+    courier: 'EKART',
+    serviceable: false,
+    blocked: ekartBlocked.length > 0,
+    blockedPincodes: ekartBlocked,
     partiallyServiceable: false,
     pickup: { available: false },
     delivery: { available: false },
@@ -827,7 +912,187 @@ router.post('/quote', async (req, res) => {
         message: 'Minimum shipment weight is 500 grams.',
       });
     }
+// =====================================================
+// EKART: LIVE V3 SHIPPING QUOTE
+// =====================================================
+if (courier === 'EKART') {
+  if (!['NORMAL_SURFACE', 'EXPRESS_SURFACE'].includes(mode)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Ekart currently supports Surface shipments only.',
+    });
+  }
 
+  const length = Number(req.body.length);
+  const width = Number(req.body.width);
+  const height = Number(req.body.height);
+  const shipmentValue = Number(req.body.shipmentValue);
+  const paymentMode = String(
+    req.body.paymentMode || 'PREPAID'
+  ).toUpperCase();
+  const codAmount = Number(req.body.codAmount || 0);
+
+  if (
+    !Number.isFinite(length) || length <= 0 ||
+    !Number.isFinite(width) || width <= 0 ||
+    !Number.isFinite(height) || height <= 0
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'Enter valid parcel length, width and height.',
+    });
+  }
+
+  if (
+    !Number.isFinite(shipmentValue) ||
+    shipmentValue <= 0
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'Enter a valid shipment value.',
+    });
+  }
+
+  if (!['PREPAID', 'COD'].includes(paymentMode)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid payment mode.',
+    });
+  }
+
+  if (
+    paymentMode === 'COD' &&
+    (
+      codAmount <= 0 ||
+      codAmount > shipmentValue
+    )
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'Enter a valid COD amount.',
+    });
+  }
+
+  // Ekart pickup is from the registered ShipNext warehouse.
+  const ekartPickupPincode = '395010';
+
+  const blockedRecords = await getBlockedPincodes([
+    ekartPickupPincode,
+    deliveryPincode,
+  ]);
+
+  const courierBlocked = getCourierBlockages(
+    blockedRecords,
+    [ekartPickupPincode, deliveryPincode],
+    'EKART'
+  );
+
+  if (courierBlocked.length > 0) {
+    return res.status(400).json({
+      success: false,
+      blocked: true,
+      message: 'Ekart service is blocked for this route.',
+      blockedPincodes: courierBlocked,
+    });
+  }
+
+  const ekartResult = await checkV3Serviceability({
+    pickupPincode: ekartPickupPincode,
+    dropPincode: deliveryPincode,
+    length,
+    width,
+    height,
+    weight: Number(weight),
+    paymentMode,
+    invoiceAmount: shipmentValue,
+    codAmount: paymentMode === 'COD' ? codAmount : 0,
+    serviceType:
+      mode === 'EXPRESS_SURFACE' ? 'EXPRESS' : 'SURFACE',
+  });
+
+  console.log(
+    'EKART QUOTE RESPONSE:',
+    JSON.stringify(ekartResult, null, 2)
+  );
+
+  const partners = Array.isArray(ekartResult)
+    ? ekartResult
+    : Array.isArray(ekartResult?.data)
+      ? ekartResult.data
+      : [];
+
+  const validQuotes = partners
+    .map((partner) => ({
+      partner,
+      total: Number(
+        partner?.forwardDeliveredCharges
+          ?.totalForwardDeliveredEstimate
+      ),
+    }))
+    .filter(
+      (quote) =>
+        Number.isFinite(quote.total) &&
+        quote.total >= 0
+    )
+    .sort((a, b) => a.total - b.total);
+
+  if (validQuotes.length === 0) {
+    return res.status(404).json({
+      success: false,
+      unavailable: true,
+      message: 'Ekart has no available service for this route and parcel.',
+    });
+  }
+
+// Get registered warehouse and customer delivery locations.
+const {
+  pickupLocation,
+  deliveryLocation,
+} = await getPincodeLocations([
+  ekartPickupPincode,
+  deliveryPincode,
+]);
+
+if (!pickupLocation || !deliveryLocation) {
+  return res.status(404).json({
+    success: false,
+    unavailable: true,
+    message: 'Unable to determine the rate zone for this route.',
+  });
+}
+
+// Calculate Ekart price using RATE MASTER.xlsx.
+const rateZone = getRateMasterZone(
+  pickupLocation,
+  deliveryLocation
+);
+
+const rateResult = calculateRateMaster({
+  courier: 'EKART',
+  weight: Number(weight),
+  zone: rateZone,
+  shipmentType: req.body.shipmentType || 'NON_DOCUMENT',
+  mode,
+});
+
+const selectedQuote = validQuotes[0];
+
+return res.json({
+  success: true,
+  courier: 'EKART',
+  mode,
+  weight: Number(weight),
+  total: rateResult.shippingCharge,
+  base: rateResult.shippingCharge,
+  additionalSlabs: 0,
+  additionalCharge: 0,
+  pricingBasis: 'RATE_MASTER',
+  rateCategory: rateResult.category,
+  rateZone: rateResult.zone,
+  tat: selectedQuote.partner?.tat || null,
+  message: 'Ekart shipping charge calculated successfully.',
+});
+}
     // Check global and courier-specific blockage.
     const blockedRecords = await getBlockedPincodes([
       pickupPincode,
@@ -871,6 +1136,8 @@ if (
   });
 }
 
+
+  
 const locationRecords =
   await prisma.courierPincodeServiceability.findMany({
     where: {
@@ -1014,103 +1281,71 @@ if (courier === 'SHADOWFAX') {
 }
 
 
-    const parcelWeight = Number(weight);
-const weightGrams = parcelWeight * 1000;
+const parcelWeight = Number(weight);
 
-let total;
-let pricingBasis;
-
-// NORMAL SHIPMENTS — COURIER STANDARD RATES
-if (mode === 'NORMAL_AIR' && courier === 'SKYKING') {
-  const pricingZone = getPartnerPricingZone(
-    zonePickup,
-    zoneDelivery
-  );
-
- try {
-  total = calculateSkykingStandard(
-    weightGrams,
-    pricingZone
-  );
-
-  pricingBasis = 'SKYKING_STANDARD';
-} catch (error) {
-  console.warn(
-    'Skyking rate unavailable:',
-    error.message
-  );
-
-  return res.status(400).json({
-    success: false,
-    courier: 'SKYKING',
-    unavailable: true,
-    message: 'Skyking rate is unavailable for this zone.',
-  });
-}
-} else if (
-  mode === 'NORMAL_SURFACE' &&
-  courier === 'DELHIVERY'
-) {
-  const pricingZone = getPartnerPricingZone(
-    zonePickup,
-    zoneDelivery
-  );
-
-  total = calculateDelhiveryStandard(
-    weightGrams,
-    pricingZone
-  );
-
-  pricingBasis = 'DELHIVERY_STANDARD';
-} else if (
-  mode === 'NORMAL_SURFACE' &&
-  courier === 'SHADOWFAX'
-) {
-  const pricingZone = getPartnerPricingZone(
-    zonePickup,
-    zoneDelivery
-  );
-
-  total = calculateShadowfaxStandard(
-    weightGrams,
-    pricingZone
-  );
-
-  pricingBasis = 'SHADOWFAX_STANDARD';
-} else {
-  // EXISTING SHIPNEXT CALCULATOR
-  // Preserves Express calculations and Blue Dart pricing.
-  const shipNextZone = getShippingZone(
-    zonePickup,
-    zoneDelivery
-  );
-
-  const pricingMode = isAirMode ? 'AIR' : 'SURFACE';
-
-  const existingCharge = calculateShippingCharge(
-    shipNextZone,
-    pricingMode,
+// Blue Dart continues using existing ShipNext Standard pricing.
+if (courier === 'BLUEDART') {
+const pricingZone = getShippingZone(
+  zonePickup,
+  zoneDelivery
+);
+  const charge = calculateShippingCharge(
+    pricingZone,
+    mode.endsWith('_AIR') ? 'AIR' : 'SURFACE',
     parcelWeight
   );
 
-  total = existingCharge.total;
-  pricingBasis = 'SHIPNEXT_TARIFF';
+  return res.json({
+    success: true,
+    courier,
+    mode,
+    weight: parcelWeight,
+    total: charge.total,
+    base: charge.base,
+    additionalSlabs: charge.additionalSlabs,
+    additionalCharge: charge.additionalCharge,
+    pricingBasis: 'SHIPNEXT_STANDARD',
+    message: 'Blue Dart shipping charge calculated successfully.',
+  });
 }
 
-return res.json({
-  success: true,
-  courier,
-  mode,
-  weight: parcelWeight,
-  total,
-  base: total,
-  additionalSlabs: 0,
-  additionalCharge: 0,
-  pricingBasis,
-  message: 'Shipping charge calculated successfully.',
-});
+// All other supported couriers use RATE MASTER.xlsx.
+const rateZone = getRateMasterZone(
+  zonePickup,
+  zoneDelivery
+);
 
+try {
+  const rateResult = calculateRateMaster({
+    courier,
+    weight: parcelWeight,
+    zone: rateZone,
+    shipmentType: req.body.shipmentType || 'NON_DOCUMENT',
+    mode,
+  });
 
+  return res.json({
+    success: true,
+    courier,
+    mode,
+    weight: parcelWeight,
+    total: rateResult.shippingCharge,
+    base: rateResult.shippingCharge,
+    additionalSlabs: 0,
+    additionalCharge: 0,
+    pricingBasis: 'RATE_MASTER',
+    rateCategory: rateResult.category,
+    rateZone: rateResult.zone,
+    message: 'Shipping charge calculated successfully.',
+  });
+} catch (error) {
+  return res.status(400).json({
+    success: false,
+    courier,
+    unavailable: true,
+    message: error.message,
+  });
+}
   } catch (error) {
     console.error('Shipping quote error:', error);
 
@@ -1120,7 +1355,93 @@ return res.json({
     });
   }
 });
+// EKART: Verify complete PIN-to-PIN route
+router.post(
+  '/ekart/verify-route',
+  authenticateToken,
+  authorizeRole('CUSTOMER'),
+  async (req, res) => {
+    try {
+      const {
+        pickupPincode,
+        deliveryPincode,
+        length,
+        width,
+        height,
+        weight,
+        paymentMode,
+        productValue,
+        codAmount,
+        mode,
+      } = req.body;
 
+      if (
+        !validPincode(pickupPincode) ||
+        !validPincode(deliveryPincode)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Valid pickup and delivery PIN codes are required.',
+        });
+      }
+
+      if (!['EXPRESS_SURFACE', 'NORMAL_SURFACE'].includes(mode)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Ekart supports Surface shipments only.',
+        });
+      }
+
+      const result = await checkV3Serviceability({
+        pickupPincode,
+        dropPincode: deliveryPincode,
+        length,
+        width,
+        height,
+        weight,
+        paymentMode,
+        invoiceAmount: productValue,
+        codAmount,
+        serviceType:
+          mode === 'EXPRESS_SURFACE' ? 'EXPRESS' : 'SURFACE',
+      });
+
+      console.log(
+        'EKART V3 ROUTE RESPONSE:',
+        JSON.stringify(result, null, 2)
+      );
+
+      const partners = Array.isArray(result)
+        ? result
+        : Array.isArray(result?.data)
+          ? result.data
+          : [];
+
+      if (partners.length === 0) {
+        return res.status(422).json({
+          success: false,
+          serviceable: false,
+          message: 'Ekart does not currently return an available service for this PIN-to-PIN route and parcel.',
+        });
+      }
+
+      return res.json({
+        success: true,
+        serviceable: true,
+        message: 'Ekart route verified successfully.',
+      });
+
+    } catch (error) {
+      console.error('Ekart route verification error:', error);
+
+      return res.status(400).json({
+        success: false,
+        serviceable: false,
+        message: error.message || 'Ekart route verification failed.',
+      });
+    }
+  }
+);
 // =====================================================
 // ADMIN: Add one shipping mode to a PIN-to-PIN route
 // =====================================================

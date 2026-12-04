@@ -79,23 +79,35 @@ console.log(
     return status.replaceAll('_', ' ').toUpperCase();
   };
   // NORMALIZE COURIER TRACKING EVENTS
+// NORMALIZE COURIER TRACKING EVENTS
 const trackingEvents =
   shipment?.courierPartner?.toUpperCase() === 'DELHIVERY'
     ? (
         courierTracking?.ShipmentData?.[0]?.Shipment?.Scans || []
-      )
-        .map((item) => {
-          const scan = item.ScanDetail || {};
+      ).map((item) => {
+        const scan = item.ScanDetail || {};
 
-          return {
-            status: scan.Instructions || scan.Scan || 'Shipment update',
-            created: scan.ScanDateTime || scan.StatusDateTime,
-            remarks: scan.Instructions || scan.Scan || '',
-            location: scan.ScannedLocation || '',
-          };
-        })
+        return {
+          status: scan.Instructions || scan.Scan || 'Shipment update',
+          created: scan.ScanDateTime || scan.StatusDateTime,
+          remarks: scan.Instructions || scan.Scan || '',
+          location: scan.ScannedLocation || '',
+        };
+      })
+    : shipment?.courierPartner?.toUpperCase() === 'EKART'
+    ? (
+        Array.isArray(courierTracking?.track)
+          ? courierTracking.track
+          : courierTracking?.track
+            ? [courierTracking.track]
+            : []
+      ).map((item) => ({
+          status: item.status || 'Shipment update',
+          created: item.ctime,
+          remarks: item.desc || item.status || '',
+          location: item.location || '',
+        }))
     : courierTracking?.tracking_details || [];
-
   return (
     <main className="sn-track-page">
       
@@ -249,7 +261,7 @@ const trackingEvents =
 
 {/* COURIER TRACKING TIMELINE */}
 {/* COURIER TRACKING TIMELINE */}
-{['SHADOWFAX', 'DELHIVERY'].includes(
+{['SHADOWFAX', 'DELHIVERY', 'EKART'].includes(
   shipment.courierPartner?.toUpperCase()
 ) && (
   <div className="sn-live-tracking">

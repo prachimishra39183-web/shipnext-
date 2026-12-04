@@ -4,6 +4,22 @@ import { Link,useNavigate } from 'react-router-dom';
 import AdminNotificationBell from '../components/AdminNotificationBell';
 import API_URL from '../config/api';
 import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  PieChart,
+  Pie,
+  Cell,
+  AreaChart,
+  Area,
+  Legend,
+} from 'recharts';
+
+import {
   LayoutDashboard,
   Users,
   Package,
@@ -26,7 +42,7 @@ import {
    FileBarChart,
    Calculator,
    ChartNoAxesCombined,
-History
+   History
 } from 'lucide-react';
 
 import './AdminDashboard.css';
@@ -86,15 +102,15 @@ const statCards = [
     icon: Package,
     path: '/admin/shipments',
   },
-  {
-    label: 'Total Bookings',
-    key: 'totalBookings',
-    note: 'Shipment bookings',
-    index: '03',
-    tone: 'orange',
-    icon: ClipboardList,
-    path: '/admin/bookings',
-  },
+{
+  label: 'COD Remittance',
+  key: 'codRemittance',
+  note: 'COD collection & payouts',
+  index: '03',
+  tone: 'orange',
+  icon: IndianRupee,
+  path: '/admin/cod-remittance',
+},
   {
     label: 'Wallet Balance',
     key: 'walletBalance',
@@ -123,7 +139,15 @@ function AdminDashboard() {
     pendingShipments: 0,
     totalEnquiries: 0
   });
-
+// Data for graphical dashboard
+const [allShipments, setAllShipments] = useState([]);
+const [allCustomers, setAllCustomers] = useState([]);
+const [pricingView, setPricingView] = useState('B2C');
+const [walletOverview, setWalletOverview] = useState({
+  totalWalletBalance: '0.00',
+  totalCredits: '0.00',
+  totalDebits: '0.00',
+});
   const [statsLoading, setStatsLoading] = useState(true);
   const [customerSearch, setCustomerSearch] = useState('');
 const [customerResults, setCustomerResults] = useState([]);
@@ -166,7 +190,9 @@ const [customerSearchFocused, setCustomerSearchFocused] = useState(false);
         const enquiries = Array.isArray(enquiriesData)
           ? enquiriesData
           : enquiriesData.enquiries || enquiriesData.data || [];
-
+// Store actual records for dashboard graphs
+setAllCustomers(customers);
+setAllShipments(shipments);
         setDashboardStats({
           totalCustomers: customers.length,
           totalShipments: shipments.length,
@@ -214,6 +240,35 @@ useEffect(() => {
     } catch (error) {
       console.error('Customer search error:', error);
       setCustomerResults([]);
+      useEffect(() => {
+  const fetchWalletOverview = async () => {
+    try {
+      const token = sessionStorage.getItem('shipnextToken');
+
+      const response = await fetch(`${API_URL}/api/admin/wallets`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || 'Unable to load wallet overview');
+      }
+
+      setWalletOverview({
+        totalWalletBalance: data.stats?.totalWalletBalance || '0.00',
+        totalCredits: data.stats?.totalCredits || '0.00',
+        totalDebits: data.stats?.totalDebits || '0.00',
+      });
+    } catch (error) {
+      console.error('Dashboard wallet overview error:', error);
+    }
+  };
+
+  fetchWalletOverview();
+}, []);
     } finally {
       setCustomerSearchLoading(false);
     }
@@ -223,6 +278,113 @@ useEffect(() => {
 
   return () => clearTimeout(timer);
 }, [customerSearch, customerSearchFocused]);
+// Monthly shipment trend
+const monthlyShipmentData = Array.from({ length: 12 }, (_, index) => {
+  const monthDate = new Date(new Date().getFullYear(), index, 1);
+
+  const count = allShipments.filter((shipment) => {
+    if (!shipment.createdAt) return false;
+
+    const date = new Date(shipment.createdAt);
+
+    return (
+      !Number.isNaN(date.getTime()) &&
+      date.getFullYear() === monthDate.getFullYear() &&
+      date.getMonth() === index
+    );
+  }).length;
+
+  return {
+    month: monthDate.toLocaleString('en-IN', { month: 'short' }),
+    shipments: count,
+  };
+});
+
+// Shipment status distribution
+const shipmentStatusData = [
+  'PENDING',
+  'CONFIRMED',
+  'PICKED_UP',
+  'IN_TRANSIT',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+  'CANCELLED',
+  'RTO',
+].map((status) => ({
+  name: status.replaceAll('_', ' '),
+  value: allShipments.filter(
+    (shipment) => shipment.status === status
+  ).length,
+})).filter((item) => item.value > 0);
+
+// Monthly customer registrations
+const monthlyCustomerData = Array.from({ length: 12 }, (_, index) => {
+  const monthDate = new Date(new Date().getFullYear(), index, 1);
+
+  const count = allCustomers.filter((customer) => {
+    if (!customer.createdAt) return false;
+
+    const date = new Date(customer.createdAt);
+
+    return (
+      !Number.isNaN(date.getTime()) &&
+      date.getFullYear() === monthDate.getFullYear() &&
+      date.getMonth() === index
+    );
+  }).length;
+
+  return {
+    month: monthDate.toLocaleString('en-IN', { month: 'short' }),
+    customers: count,
+  };
+});
+
+const trackingOverview = {
+  total: allShipments.length,
+
+  awaitingPickup: allShipments.filter((s) =>
+    ['PENDING', 'CONFIRMED'].includes(s.status)
+  ).length,
+
+  inTransit: allShipments.filter((s) =>
+    ['PICKED_UP', 'IN_TRANSIT'].includes(s.status)
+  ).length,
+
+  outForDelivery: allShipments.filter(
+    (s) => s.status === 'OUT_FOR_DELIVERY'
+  ).length,
+
+  delivered: allShipments.filter(
+    (s) => s.status === 'DELIVERED'
+  ).length,
+};
+
+const trackingStages = [
+  {
+    label: 'Awaiting Pickup',
+    value: trackingOverview.awaitingPickup,
+    icon: Clock3,
+    color: '#ffb547',
+  },
+  {
+    label: 'In Transit',
+    value: trackingOverview.inTransit,
+    icon: Package,
+    color: '#48a8ff',
+  },
+  {
+    label: 'Out for Delivery',
+    value: trackingOverview.outForDelivery,
+    icon: MapPin,
+    color: '#b18aff',
+  },
+  {
+    label: 'Delivered',
+    value: trackingOverview.delivered,
+    icon: ShieldCheck,
+    color: '#36d6a0',
+  },
+];
 
   return (
     <div className="sn-admin">
@@ -394,10 +556,27 @@ useEffect(() => {
   )}
 </div>
 
-  <div className="sn-admin-live">
-    <i />
-    ADMIN WORKSPACE
+  <div className="sn-admin-pricing-switch">
+
+
+  <div className="sn-admin-pricing-options">
+    <button
+      type="button"
+      className={pricingView === 'B2C' ? 'active' : ''}
+      onClick={() => setPricingView('B2C')}
+    >
+      B2C
+    </button>
+
+    <button
+      type="button"
+      className={pricingView === 'B2B' ? 'active' : ''}
+      onClick={() => setPricingView('B2B')}
+    >
+      B2B
+    </button>
   </div>
+</div>
 
   <div className="sn-admin-top-profile">
     <div className="sn-admin-top-avatar">
@@ -416,39 +595,157 @@ useEffect(() => {
 
         <div className="sn-admin-content">
 
-          <section className="sn-admin-welcome">
-            <div className="sn-admin-welcome-copy">
-              <div className="sn-admin-eyebrow">
-                <span /> SHIPNEXT MANAGEMENT SYSTEM
-              </div>
+         
 
-              <h1>Command <span>Centre.</span></h1>
+<section className="sn-admin-welcome sn-tracking-command">
+  {/* Command Centre Header */}
+  <div className="sn-tracking-heading">
+    <div className="sn-tracking-heading-copy">
+      <div className="sn-admin-eyebrow">
+        <span />
+        SHIPNEXT LIVE OPERATIONS
+      </div>
+    </div>
 
-              <p>
-                Your central workspace for managing customers,
-                shipments and logistics operations across ShipNext.
-              </p>
+  
+  </div>
 
-              <div className="sn-admin-welcome-meta">
-                <span><Activity size={15} /> Operations overview</span>
-                <span><ShieldCheck size={15} /> Secure administration</span>
-              </div>
-            </div>
+  {/* 3D Tracking Console */}
+  <div className="sn-tracking-journey">
+   
+        
+    
+<div className="sn-tracking-journey">
+  <div className="sn-tracking-journey-title">
+    <div>
+      <Activity size={19} />
+      <strong>Shipment Tracking Network</strong>
+    </div>
 
-            <div className="sn-admin-hero-visual" aria-hidden="true">
-              <div className="sn-admin-hero-ring ring-one" />
-              <div className="sn-admin-hero-ring ring-two" />
-              <div className="sn-admin-hero-ring ring-three" />
-              <div className="sn-admin-hero-core">
-                <span>SN</span>
-                <small>CONTROL</small>
-              </div>
-              <div className="sn-admin-orbit-dot dot-one" />
-              <div className="sn-admin-orbit-dot dot-two" />
-            </div>
+    <span className="sn-tracking-network-label">
+      <i />
+      OPERATIONAL OVERVIEW
+    </span>
+  </div>
 
-            <div className="sn-admin-hero-index">01 / OVERVIEW</div>
-          </section>
+  {/* Logistics tracking visualization */}
+  <div className="sn-tracking-map-scene">
+    <div className="sn-map-grid" />
+
+    <div className="sn-map-route">
+      <div className="sn-map-route-progress" />
+    </div>
+
+    {/* Origin */}
+    <div className="sn-map-location sn-map-origin">
+      <div className="sn-map-pin">
+        <MapPin size={17} />
+      </div>
+      <strong>ORIGIN</strong>
+      <small>Pickup Network</small>
+    </div>
+
+    {/* Destination */}
+    <div className="sn-map-location sn-map-destination">
+      <div className="sn-map-pin">
+        <MapPin size={17} />
+      </div>
+      <strong>DESTINATION</strong>
+      <small>Delivery Network</small>
+    </div>
+
+    {/* 3D-style delivery truck */}
+    <div className="sn-map-truck" aria-hidden="true">
+      <div className="sn-truck-shadow" />
+      <div className="sn-truck-body">
+        <div className="sn-truck-container">
+          <span>SHIPNEXT</span>
+          <small>DELIVERY NETWORK</small>
+        </div>
+        <div className="sn-truck-cabin">
+          <div className="sn-truck-window" />
+          <div className="sn-truck-headlight" />
+        </div>
+      </div>
+
+      <div className="sn-truck-wheel wheel-one" />
+      <div className="sn-truck-wheel wheel-two" />
+      <div className="sn-truck-wheel wheel-three" />
+    </div>
+
+    {/* Route checkpoints */}
+    <div className="sn-map-checkpoints">
+      {trackingStages.map((stage, index) => {
+        const Icon = stage.icon;
+
+        return (
+          <div className="sn-map-checkpoint" key={stage.label}>
+            <div
+              className="sn-map-checkpoint-dot"
+              style={{ '--stage-color': stage.color }}
+            />
+            <span>{String(index + 1).padStart(2, '0')}</span>
+          </div>
+        );
+      })}
+    </div>
+
+    <div className="sn-map-scene-caption">
+      <Activity size={13} />
+      SHIPMENT MOVEMENT VISUALIZATION
+    </div>
+  </div>
+
+  {/* Real shipment status figures */}
+  <div className="sn-tracking-status-rail">
+    {trackingStages.map((stage) => {
+      const Icon = stage.icon;
+
+      const percentage = trackingOverview.total
+        ? Math.min(
+            100,
+            (stage.value / trackingOverview.total) * 100
+          )
+        : 0;
+
+      return (
+        <div
+          className="sn-tracking-status-item"
+          key={stage.label}
+          style={{ '--stage-color': stage.color }}
+        >
+          <div className="sn-tracking-status-icon">
+            <Icon size={17} />
+          </div>
+
+          <div className="sn-tracking-status-data">
+            <span>{stage.label}</span>
+
+            <strong>
+              {statsLoading
+                ? '...'
+                : stage.value.toLocaleString('en-IN')}
+            </strong>
+
+            <small>
+              {statsLoading
+                ? 'Loading'
+                : `${percentage.toFixed(1)}% of shipments`}
+            </small>
+          </div>
+        </div>
+      );
+    })}
+  </div>
+</div>
+
+  </div>
+
+  {/* Console Footer */}
+ 
+</section>
+
+
          
           <section className="sn-admin-section-heading">
             <div>
@@ -461,10 +758,8 @@ useEffect(() => {
             </div>
           </section>
 
-                     <section className="sn-admin-stats">
+ <section className="sn-admin-stats">
   {statCards.map((stat) => {
-    const Icon = stat.icon;
-
     return (
       <article
         className={`sn-admin-stat-card ${stat.tone}`}
@@ -479,56 +774,189 @@ useEffect(() => {
           }
         }}
       >
+        <div className="sn-stat-card-glow" />
+
         <div className="sn-admin-stat-top">
-          <div className="sn-admin-stat-icon">
-            <Icon size={21} strokeWidth={1.8} />
-          </div>
-          <span className="sn-admin-stat-index">{stat.index}</span>
+          <span className="sn-admin-stat-index">
+            OVERVIEW / {stat.index}
+          </span>
+
+          <span className="sn-stat-live-dot" />
         </div>
 
-        <p>{stat.label}</p>
+        <div className="sn-stat-card-content">
+          <p>{stat.label}</p>
 
-        <h3>
-          {statsLoading ? '...' : dashboardStats[stat.key]}
-        </h3>
+          <h3>
+            {statsLoading ? '...' : dashboardStats[stat.key]}
+          </h3>
+        </div>
+
+        <div className="sn-stat-visual">
+          <span style={{ height: '30%' }} />
+          <span style={{ height: '48%' }} />
+          <span style={{ height: '38%' }} />
+          <span style={{ height: '65%' }} />
+          <span style={{ height: '52%' }} />
+          <span style={{ height: '78%' }} />
+          <span style={{ height: '60%' }} />
+          <span style={{ height: '95%' }} />
+          <span style={{ height: '72%' }} />
+          <span style={{ height: '100%' }} />
+        </div>
 
         <div className="sn-admin-stat-footer">
-          <span>{stat.note}</span>
-          <TrendingUp size={15} />
+          <span></span>
+          <span className="sn-stat-view">VIEW DETAILS ↗</span>
         </div>
+
+        <div className="sn-stat-card-bottom-line" />
       </article>
     );
   })}
 </section>
-          <section className="sn-admin-lower-grid">
+{/* GRAPHICAL ANALYTICS */}
+<section className="sn-dashboard-analytics">
 
-            <div className="sn-admin-panel sn-admin-recent">
-              <div className="sn-admin-panel-heading">
-                <div>
-                  <span className="sn-admin-section-kicker">SHIPMENT ACTIVITY</span>
-                  <h2>Recent Shipments</h2>
-                  <p>Latest shipment records across your platform.</p>
-                </div>
+  {/* Monthly Shipments */}
+  <div className="sn-analytics-card">
+    <div className="sn-analytics-heading">
+      <div>
+        <h3>Shipment Overview</h3>
+        <p>Monthly shipment activity</p>
+      </div>
+      <span className="sn-chart-label">THIS YEAR</span>
+    </div>
 
-                <Link to="/admin/shipments" className="sn-admin-view-all">
-                  View all <ArrowUpRight size={15} />
-                </Link>
-              </div>
+    <div className="sn-chart-container">
+      <ResponsiveContainer width="100%" height={280}>
+        <BarChart data={monthlyShipmentData}>
+          <CartesianGrid strokeDasharray="3 3" stroke="#263247" />
+          <XAxis dataKey="month" stroke="#94A3B8" />
+          <YAxis allowDecimals={false} stroke="#94A3B8" />
+          <Tooltip />
+          <Bar
+            dataKey="shipments"
+            name="Shipments"
+            fill="#FF4B2B"
+            radius={[6, 6, 0, 0]}
+          />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  </div>
 
-              <div className="sn-admin-empty">
-                <div className="sn-admin-empty-graphic">
-                  <div className="sn-admin-empty-square square-back" />
-                  <div className="sn-admin-empty-square square-front">
-                    <Package size={30} strokeWidth={1.5} />
-                  </div>
-                </div>
-                <h3>Shipment activity will appear here</h3>
-                
-                <Link to="/admin/shipments">
-                  Open shipment management <ArrowUpRight size={15} />
-                </Link>
-              </div>
-            </div>
+  {/* Shipment Status */}
+  <div className="sn-analytics-card">
+    <div className="sn-analytics-heading">
+      <div>
+        <h3>Shipment Status</h3>
+        <p>Current shipment distribution</p>
+      </div>
+    </div>
+
+    <div className="sn-chart-container">
+      {shipmentStatusData.length > 0 ? (
+        <ResponsiveContainer width="100%" height={280}>
+          <PieChart>
+            <Pie
+              data={shipmentStatusData}
+              dataKey="value"
+              nameKey="name"
+              cx="50%"
+              cy="50%"
+              outerRadius={95}
+              innerRadius={55}
+              paddingAngle={3}
+            >
+              {shipmentStatusData.map((entry, index) => {
+                const colors = [
+                  '#FF4B2B',
+                  '#F59E0B',
+                  '#3B82F6',
+                  '#8B5CF6',
+                  '#06B6D4',
+                  '#22C55E',
+                  '#EF4444',
+                  '#64748B',
+                ];
+
+                return (
+                  <Cell
+                    key={entry.name}
+                    fill={colors[index % colors.length]}
+                  />
+                );
+              })}
+            </Pie>
+            <Tooltip />
+            <Legend />
+          </PieChart>
+        </ResponsiveContainer>
+      ) : (
+        <div className="sn-chart-empty">
+          No shipment status data available
+        </div>
+      )}
+    </div>
+  </div>
+
+  {/* Customer Growth */}
+  <div className="sn-analytics-card">
+    <div className="sn-analytics-heading">
+      <div>
+        <h3>Customer Growth</h3>
+        <p>Monthly customer registrations</p>
+      </div>
+      <span className="sn-chart-label">THIS YEAR</span>
+    </div>
+
+    <div className="sn-chart-container">
+      <ResponsiveContainer width="100%" height={280}>
+        <AreaChart data={monthlyCustomerData}>
+          <defs>
+            <linearGradient
+              id="customerGrowthGradient"
+              x1="0"
+              y1="0"
+              x2="0"
+              y2="1"
+            >
+              <stop
+                offset="5%"
+                stopColor="#FF4B2B"
+                stopOpacity={0.35}
+              />
+              <stop
+                offset="95%"
+                stopColor="#FF4B2B"
+                stopOpacity={0}
+              />
+            </linearGradient>
+          </defs>
+
+          <CartesianGrid strokeDasharray="3 3" stroke="#263247" />
+          <XAxis dataKey="month" stroke="#94A3B8" />
+          <YAxis allowDecimals={false} stroke="#94A3B8" />
+          <Tooltip />
+
+          <Area
+            type="monotone"
+            dataKey="customers"
+            name="Customers"
+            stroke="#FF4B2B"
+            strokeWidth={3}
+            fill="url(#customerGrowthGradient)"
+          />
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
+  </div>
+
+
+       
+
+          
 
             <div className="sn-admin-panel sn-admin-quick-panel">
               <div className="sn-admin-panel-heading">
@@ -549,14 +977,7 @@ useEffect(() => {
                   <ArrowUpRight size={17} />
                 </Link>
 
-                <Link to="/admin/bookings">
-                  <span className="quick-symbol">02</span>
-                  <span className="quick-copy">
-                    <strong>Booking Operations</strong>
-                    <small>Review shipment bookings</small>
-                  </span>
-                  <ArrowUpRight size={17} />
-                </Link>
+                
               
                 <Link to="/admin/wallet">
                   <span className="quick-symbol">03</span>
@@ -577,9 +998,7 @@ useEffect(() => {
                 </Link>
               </div>
             </div>
-
-          </section>
-
+</section>
           <footer className="sn-admin-footer">
             <span>SHIPNEXT <b>ADMINISTRATION</b></span>
             <span>LOGISTICS MANAGEMENT PLATFORM</span>

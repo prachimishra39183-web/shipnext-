@@ -9,10 +9,28 @@ import {
   ChevronDown,
   ArrowLeft,
   LogOut,
-  CreditCard
+  CreditCard,
+    Truck,
+  CheckCircle2,
 } from 'lucide-react';
 
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  BarChart,
+  Bar,
+  PieChart,
+  Pie,
+  Cell,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+} from 'recharts';
+
 import { useEffect, useState } from 'react';
+
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import CustomerNotificationBell from '../components/CustomerNotificationBell';
 
@@ -91,11 +109,11 @@ const handleLogout = () => {
       setLoadingNotifications(false);
     }
   };
-    useEffect(() => {
+   // FETCH NDR AND RTO COUNTS
+useEffect(() => {
   const fetchExceptionCounts = async () => {
     try {
       const token = sessionStorage.getItem('shipnextToken');
-
       if (!token) return;
 
       const headers = {
@@ -137,6 +155,57 @@ const handleLogout = () => {
   };
 
   fetchExceptionCounts();
+}, []);
+
+
+// REFRESH SHIPMENT AND WALLET DATA EVERY 60 SECONDS
+useEffect(() => {
+  const refreshDashboard = async () => {
+    const token = sessionStorage.getItem('shipnextToken');
+    if (!token) return;
+
+    try {
+      const headers = {
+        Authorization: `Bearer ${token}`,
+      };
+
+      const [shipmentResponse, walletResponse] = await Promise.all([
+        fetch(`${API_URL}/api/shipments/my`, { headers }),
+        fetch(`${API_URL}/api/wallet/me`, { headers }),
+      ]);
+
+      if (!shipmentResponse.ok || !walletResponse.ok) return;
+
+      const [shipmentData, walletData] = await Promise.all([
+        shipmentResponse.json(),
+        walletResponse.json(),
+      ]);
+
+      const shipmentList = Array.isArray(shipmentData.shipments)
+        ? shipmentData.shipments
+        : Array.isArray(shipmentData.data)
+          ? shipmentData.data
+          : Array.isArray(shipmentData)
+            ? shipmentData
+            : [];
+
+      setMyShipments(shipmentList);
+
+      setWalletBalance(
+        Number(walletData.wallet?.balance ?? walletData.balance ?? 0)
+      );
+
+      setRecentTransactions(
+        walletData.wallet?.transactions || []
+      );
+    } catch (error) {
+      console.error('Dashboard refresh error:', error);
+    }
+  };
+
+  const interval = setInterval(refreshDashboard, 60000);
+
+  return () => clearInterval(interval);
 }, []);
 useEffect(() => {
   const fetchDashboardData = async () => {
@@ -298,17 +367,79 @@ console.log('Total dashboard API time:', (performance.now() - startTime).toFixed
 const totalShipments = myShipments.length;
 
 const inTransitShipments = myShipments.filter((shipment) =>
-  [
-    'PICKED_UP',
-    'IN_TRANSIT',
-    'OUT_FOR_DELIVERY',
-    'SHIPPED',
-  ].includes(shipment.status?.toUpperCase())
+  ['PICKED_UP', 'IN_TRANSIT', 'SHIPPED'].includes(
+    shipment.status?.toUpperCase()
+  )
 ).length;
 
 const deliveredShipments = myShipments.filter(
   (shipment) => shipment.status?.toUpperCase() === 'DELIVERED'
 ).length;
+const awaitingPickupShipments = myShipments.filter((shipment) =>
+  ['PENDING', 'BOOKED', 'READY_FOR_PICKUP'].includes(
+    shipment.status?.toUpperCase()
+  )
+).length;
+
+const outForDeliveryShipments = myShipments.filter(
+  (shipment) => shipment.status?.toUpperCase() === 'OUT_FOR_DELIVERY'
+).length;
+
+const shipmentStatusData = [
+  { name: 'In Transit', value: inTransitShipments, color: '#3B82F6' },
+  { name: 'Delivered', value: deliveredShipments, color: '#16A34A' },
+  { name: 'Awaiting Pickup', value: awaitingPickupShipments, color: '#F59E0B' },
+  { name: 'Out for Delivery', value: outForDeliveryShipments, color: '#8B5CF6' },
+];
+
+const monthlyShipmentData = Array.from({ length: 6 }, (_, index) => {
+  const date = new Date();
+  date.setDate(1);
+  date.setMonth(date.getMonth() - (5 - index));
+
+  const count = myShipments.filter((shipment) => {
+    const shipmentDate = new Date(
+      shipment.createdAt || shipment.bookingDate || shipment.updatedAt
+    );
+
+    return (
+      !Number.isNaN(shipmentDate.getTime()) &&
+      shipmentDate.getMonth() === date.getMonth() &&
+      shipmentDate.getFullYear() === date.getFullYear()
+    );
+  }).length;
+
+  return {
+    month: date.toLocaleString('en-IN', { month: 'short' }),
+    shipments: count,
+  };
+});
+
+const walletActivityData = Array.from({ length: 6 }, (_, index) => {
+  const date = new Date();
+  date.setDate(1);
+  date.setMonth(date.getMonth() - (5 - index));
+
+  const transactions = recentTransactions.filter((transaction) => {
+    const transactionDate = new Date(transaction.createdAt);
+
+    return (
+      !Number.isNaN(transactionDate.getTime()) &&
+      transactionDate.getMonth() === date.getMonth() &&
+      transactionDate.getFullYear() === date.getFullYear()
+    );
+  });
+
+  return {
+    month: date.toLocaleString('en-IN', { month: 'short' }),
+    credit: transactions
+      .filter((item) => item.type?.toUpperCase() === 'CREDIT')
+      .reduce((sum, item) => sum + Number(item.amount || 0), 0),
+    debit: transactions
+      .filter((item) => item.type?.toUpperCase() === 'DEBIT')
+      .reduce((sum, item) => sum + Number(item.amount || 0), 0),
+  };
+});
   return (
     <div className="dashboard">
      <aside className="sn-customer-sidebar">
@@ -460,70 +591,315 @@ const deliveredShipments = myShipments.filter(
 </div>
         </header>
 
-     
 <section className="dashboard-stats">
 
-  <Link to="/shipments" className="stat-card stat-card-link">
-    <span>Total Shipments</span>
+  {/* TOTAL SHIPMENTS */}
+  <Link to="/shipments" className="stat-card stat-card-link stat-graph-blue">
+    <div className="stat-card-top">
+      <span>Total Shipments</span>
+      <div className="stat-icon">
+        <Package size={21} />
+      </div>
+    </div>
+
     <strong>
       {loadingDashboardData ? '...' : totalShipments}
     </strong>
     <small>All your bookings</small>
+
+    <div className="stat-mini-graph">
+      <span style={{ height: '35%' }} />
+      <span style={{ height: '55%' }} />
+      <span style={{ height: '42%' }} />
+      <span style={{ height: '75%' }} />
+      <span style={{ height: '60%' }} />
+      <span style={{ height: '90%' }} />
+      <span style={{ height: '100%' }} />
+    </div>
+
     <span className="stat-card-action">View Shipments →</span>
   </Link>
 
-  <Link to="/shipments" className="stat-card stat-card-link">
-    <span>In Transit</span>
+
+  {/* IN TRANSIT */}
+  <Link to="/shipments" className="stat-card stat-card-link stat-graph-purple">
+    <div className="stat-card-top">
+      <span>In Transit</span>
+      <div className="stat-icon">
+        <Truck size={21} />
+      </div>
+    </div>
+
     <strong>
       {loadingDashboardData ? '...' : inTransitShipments}
     </strong>
     <small>Currently on the way</small>
+
+    <div className="stat-mini-graph">
+      <span style={{ height: '60%' }} />
+      <span style={{ height: '40%' }} />
+      <span style={{ height: '75%' }} />
+      <span style={{ height: '55%' }} />
+      <span style={{ height: '85%' }} />
+      <span style={{ height: '70%' }} />
+      <span style={{ height: '100%' }} />
+    </div>
+
     <span className="stat-card-action">Track Shipments →</span>
   </Link>
 
-  <Link to="/shipments" className="stat-card stat-card-link">
-    <span>Delivered</span>
+
+  {/* DELIVERED */}
+  <Link to="/shipments" className="stat-card stat-card-link stat-graph-green">
+    <div className="stat-card-top">
+      <span>Delivered</span>
+      <div className="stat-icon">
+        <CheckCircle2 size={21} />
+      </div>
+    </div>
+
     <strong>
       {loadingDashboardData ? '...' : deliveredShipments}
     </strong>
     <small>Successfully delivered</small>
+
+    <div className="stat-mini-graph">
+      <span style={{ height: '35%' }} />
+      <span style={{ height: '50%' }} />
+      <span style={{ height: '65%' }} />
+      <span style={{ height: '45%' }} />
+      <span style={{ height: '80%' }} />
+      <span style={{ height: '75%' }} />
+      <span style={{ height: '100%' }} />
+    </div>
+
     <span className="stat-card-action">View Delivered →</span>
   </Link>
 
-  <Link to="/wallet" className="stat-card stat-card-link" id="wallet">
-    <span>Wallet Balance</span>
+
+  {/* WALLET */}
+  <Link to="/wallet" className="stat-card stat-card-link stat-graph-orange" id="wallet">
+    <div className="stat-card-top">
+      <span>Wallet Balance</span>
+      <div className="stat-icon">
+        <WalletCards size={21} />
+      </div>
+    </div>
+
     <strong>
       {loadingDashboardData
         ? '...'
         : `₹${walletBalance.toFixed(2)}`}
     </strong>
     <small>Available balance</small>
+
+    <div className="stat-mini-graph">
+      <span style={{ height: '45%' }} />
+      <span style={{ height: '65%' }} />
+      <span style={{ height: '50%' }} />
+      <span style={{ height: '80%' }} />
+      <span style={{ height: '65%' }} />
+      <span style={{ height: '90%' }} />
+      <span style={{ height: '100%' }} />
+    </div>
+
     <span className="stat-card-action">Recharge Wallet →</span>
   </Link>
 
 </section>
-{/* NDR & RTO MANAGEMENT CARDS */}
-<section className="dashboard-stats sn-exception-stats">
+{/* NDR & RTO MANAGEMENT PANEL */}
+<section className="sn-exception-panel">
 
-  <Link to="/ndr-management" className="stat-card stat-card-link">
-    <span>NDR Management</span>
-    <strong>{loadingExceptions ? '...' : ndrCount}</strong>
-    <small>Delivery exceptions requiring attention</small>
-    <span className="stat-card-action">Manage NDR →</span>
-  </Link>
+  <div className="sn-exception-header">
+    <div>
+      <span className="sn-exception-eyebrow">SHIPMENT SUPPORT</span>
+      <h3>Delivery Exceptions</h3>
+    
+    </div>
 
-  <Link to="/rto-management" className="stat-card stat-card-link">
-    <span>RTO Management</span>
-    <strong>{loadingExceptions ? '...' : rtoCount}</strong>
-    <small>Return shipments and their status</small>
-    <span className="stat-card-action">Manage RTO →</span>
-  </Link>
+    <span className="sn-exception-live">
+      <span />
+      LIVE OVERVIEW
+    </span>
+  </div>
+
+  <div className="sn-exception-items">
+
+    {/* NDR */}
+    <div className="sn-exception-item sn-ndr-item">
+      <div className="sn-exception-indicator">
+        <span className="sn-exception-indicator-dot" />
+      </div>
+
+      <div className="sn-exception-info">
+        <h4>NDR Management</h4>
+        <p>Delivery exceptions requiring attention</p>
+      </div>
+
+      <div className="sn-exception-count">
+        {loadingExceptions ? '...' : ndrCount}
+      </div>
+
+      <Link to="/ndr-management" className="sn-exception-action">
+        Manage NDR <span>↗</span>
+      </Link>
+    </div>
+
+    {/* RTO */}
+    <div className="sn-exception-item sn-rto-item">
+      <div className="sn-exception-indicator">
+        <span className="sn-exception-indicator-dot" />
+      </div>
+
+      <div className="sn-exception-info">
+        <h4>RTO Management</h4>
+        <p>Return shipments and their status</p>
+      </div>
+
+      <div className="sn-exception-count">
+        {loadingExceptions ? '...' : rtoCount}
+      </div>
+
+      <Link to="/rto-management" className="sn-exception-action">
+        Manage RTO <span>↗</span>
+      </Link>
+    </div>
+
+  </div>
 
 </section>
 
-       
+{/* CUSTOMER ANALYTICS */}
+<section className="sn-customer-analytics">
 
+  <div className="sn-analytics-heading">
+    <div>
+      <span className="sn-analytics-eyebrow">YOUR PERFORMANCE</span>
+      <h2>Shipping & Wallet Analytics</h2>
+      <p>Understand your shipment activity and wallet usage.</p>
+    </div>
 
+    <span className="sn-live-indicator">
+      <span></span> Live dashboard
+    </span>
+  </div>
+
+  <div className="sn-analytics-grid">
+
+    {/* MONTHLY SHIPMENT ACTIVITY */}
+    <div className="sn-analytics-card sn-analytics-wide">
+      <div className="sn-chart-heading">
+        <div>
+          <h3>Shipment Activity</h3>
+          <p>Your shipments over the last six months</p>
+        </div>
+        <span className="sn-chart-icon blue">↗</span>
+      </div>
+
+      <div className="sn-chart-container">
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={monthlyShipmentData}>
+            <defs>
+              <linearGradient id="shipmentGradient" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#3B82F6" stopOpacity={0.35} />
+                <stop offset="95%" stopColor="#3B82F6" stopOpacity={0.02} />
+              </linearGradient>
+            </defs>
+
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8EDF5" />
+            <XAxis dataKey="month" axisLine={false} tickLine={false} />
+            <YAxis allowDecimals={false} axisLine={false} tickLine={false} />
+            <Tooltip />
+            <Area
+              type="monotone"
+              dataKey="shipments"
+              stroke="#3B82F6"
+              strokeWidth={3}
+              fill="url(#shipmentGradient)"
+            />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+
+    {/* SHIPMENT STATUS */}
+    <div className="sn-analytics-card">
+      <div className="sn-chart-heading">
+        <div>
+          <h3>Shipment Status</h3>
+          <p>Current shipment distribution</p>
+        </div>
+        <span className="sn-chart-icon purple">◉</span>
+      </div>
+
+      <div className="sn-chart-container sn-pie-container">
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart>
+            <Pie
+              data={shipmentStatusData.filter((item) => item.value > 0)}
+              dataKey="value"
+              nameKey="name"
+              cx="50%"
+              cy="50%"
+              innerRadius={55}
+              outerRadius={85}
+              paddingAngle={4}
+            >
+              {shipmentStatusData
+                .filter((item) => item.value > 0)
+                .map((item) => (
+                  <Cell key={item.name} fill={item.color} />
+                ))}
+            </Pie>
+            <Tooltip />
+          </PieChart>
+        </ResponsiveContainer>
+
+        <div className="sn-pie-center">
+          <strong>{totalShipments}</strong>
+          <span>Shipments</span>
+        </div>
+      </div>
+
+      <div className="sn-chart-legend">
+        {shipmentStatusData.map((item) => (
+          <div key={item.name}>
+            <span>
+              <i style={{ background: item.color }}></i>
+              {item.name}
+            </span>
+            <strong>{item.value}</strong>
+          </div>
+        ))}
+      </div>
+    </div>
+
+    {/* WALLET ACTIVITY */}
+    <div className="sn-analytics-card sn-analytics-full">
+      <div className="sn-chart-heading">
+        <div>
+          <h3>Wallet Activity</h3>
+          <p>Monthly credits and debits from your transactions</p>
+        </div>
+        <span className="sn-chart-icon orange">₹</span>
+      </div>
+
+      <div className="sn-chart-container">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={walletActivityData}>
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8EDF5" />
+            <XAxis dataKey="month" axisLine={false} tickLine={false} />
+            <YAxis axisLine={false} tickLine={false} />
+            <Tooltip formatter={(value) => `₹${Number(value).toFixed(2)}`} />
+            <Bar dataKey="credit" name="Credits" fill="#16A34A" radius={[5, 5, 0, 0]} />
+            <Bar dataKey="debit" name="Debits" fill="#F59E0B" radius={[5, 5, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+
+  </div>
+</section>
 
      
         <section className="dashboard-panel" id="transactions">

@@ -17,9 +17,20 @@ const {
   createDelhiveryShipment,
 } = require('../integrations/delhivery');
 const {
+  checkServiceability: checkEkartServiceability,
+  checkV3Serviceability,
+  createEkartShipment,
+  trackEkartShipment,
+} = require('../integrations/ekart');
+const {
   authenticateToken,
   authorizeRole,
 } = require('../middleware/auth');
+
+const {
+  getRateMasterZone,
+  calculateRateMaster,
+} = require('../utils/rateMasterCalculator');
 
 const {
   calculateShippingCharge,
@@ -202,22 +213,17 @@ router.post(
           message: 'Air shipments are available only through Skyking.',
         });
       }
-      if (!isAirMode && requestedCourier === 'SKYKING') {
-  return res.status(400).json({
-    success: false,
-    message: 'Skyking is not available for Surface shipments.',
-  });
-}
+    
 
       if (
-        !COURIERS.includes(requestedCourier) &&
-        requestedCourier !== 'SHADOWFAX'
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: 'Please select a valid delivery option.',
-        });
-      }
+  !COURIERS.includes(requestedCourier) &&
+  !['SHADOWFAX', 'EKART'].includes(requestedCourier)
+) {
+  return res.status(400).json({
+    success: false,
+    message: 'Please select a valid delivery option.',
+  });
+}
 
       const draft = await prisma.shipmentDraft.findFirst({
         where: {
@@ -267,7 +273,145 @@ router.post(
           });
         }
       }
+// EKART: VERIFY ROUTE AND GET ACTUAL EKART PRICE
+if (requestedCourier === 'EKART') {
+  if (!['EXPRESS_SURFACE', 'NORMAL_SURFACE'].includes(mode)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Ekart supports Surface shipments only.',
+    });
+  }
 
+  if (!draft.length || !draft.width || !draft.height) {
+    return res.status(400).json({
+      success: false,
+      message: 'Parcel dimensions are required for Ekart.',
+    });
+  }
+
+  const weightKg = Number(draft.weightGrams) / 1000;
+
+  if (!Number.isFinite(weightKg) || weightKg < 0.5) {
+    return res.status(400).json({
+      success: false,
+      message: 'Minimum shipment weight is 500 grams.',
+    });
+  }
+
+  const ekartResult = await checkV3Serviceability({
+    pickupPincode,
+    dropPincode: deliveryPincode,
+    length: draft.length,
+    width: draft.width,
+    height: draft.height,
+    weight: weightKg,
+    paymentMode: draft.paymentMode,
+    invoiceAmount: draft.productValue,
+    codAmount: draft.codAmount,
+    serviceType:
+      mode === 'EXPRESS_SURFACE' ? 'EXPRESS' : 'SURFACE',
+  });
+
+  console.log(
+    'EKART ACTUAL PRICING RESPONSE:',
+    JSON.stringify(ekartResult, null, 2)
+  );
+
+  const partners = Array.isArray(ekartResult)
+    ? ekartResult
+    : Array.isArray(ekartResult?.data)
+      ? ekartResult.data
+      : [];
+
+  const validQuotes = partners
+    .map((partner) => ({
+      partner,
+      amount: Number(
+        partner.forwardDeliveredCharges?.totalForwardDeliveredEstimate
+      ),
+    }))
+    .filter(
+      (item) =>
+        Number.isFinite(item.amount) && item.amount > 0
+    );
+
+  if (validQuotes.length === 0) {
+    return res.status(422).json({
+      success: false,
+      message:
+        'Ekart has not returned a valid price for this route and parcel.',
+    });
+  }
+
+  validQuotes.sort((a, b) => a.amount - b.amount);
+const locationRecords =
+  await prisma.courierPincodeServiceability.findMany({
+    where: {
+      pincode: {
+        in: [pickupPincode, deliveryPincode],
+      },
+    },
+    select: {
+      pincode: true,
+      district: true,
+      stateCode: true,
+    },
+  });
+
+const locationMap = new Map();
+
+locationRecords.forEach((record) => {
+  if (!locationMap.has(record.pincode)) {
+    locationMap.set(record.pincode, record);
+  }
+});
+
+const pickupLocation = locationMap.get(pickupPincode);
+const deliveryLocation = locationMap.get(deliveryPincode);
+
+if (!pickupLocation || !deliveryLocation) {
+  return res.status(404).json({
+    success: false,
+    message: 'Unable to determine the rate zone for this route.',
+  });
+}
+
+const rateZone = getRateMasterZone(
+  pickupLocation,
+  deliveryLocation
+);
+
+const rateResult = calculateRateMaster({
+  courier: 'EKART',
+  weight: weightKg,
+  zone: rateZone,
+  shipmentType: draft.shipmentType || 'NON_DOCUMENT',
+  mode,
+});
+
+const shippingCharge = rateResult.shippingCharge;
+  
+
+  await prisma.shipmentDraft.update({
+    where: { id: draft.id },
+    data: {
+      shippingMode: mode,
+      selectedCourier: 'EKART',
+      quotedShippingCharge: shippingCharge,
+      approvedShippingCharge: shippingCharge,
+      rateApprovalStatus: 'NOT_REQUIRED',
+      selectedRateOption: 'EKART',
+    },
+  });
+
+  return res.json({
+    success: true,
+    courier: 'EKART',
+    shippingMode: mode,
+    shippingCharge,
+    message: 'Ekart shipping price calculated successfully.',
+  });
+}
       const locationRecords =
         await prisma.courierPincodeServiceability.findMany({
           where: {
@@ -346,40 +490,68 @@ router.post(
         });
       }
 
-      const zone = getShippingZone(pickup, delivery);
+      let shippingCharge;
+let pricingBasis;
 
-      const pricingMode = mode.endsWith('_AIR')
-        ? 'AIR'
-        : 'SURFACE';
+if (requestedCourier === 'BLUEDART') {
+  // Blue Dart continues using existing ShipNext Standard rates.
+  const zone = getShippingZone(pickup, delivery);
 
-      const charge = calculateShippingCharge(
-        zone,
-        pricingMode,
-        weightKg
-      );
-      console.log('SHIPNEXT RATE PREPARED:', {
+  const pricingMode = mode.endsWith('_AIR')
+    ? 'AIR'
+    : 'SURFACE';
+
+  const charge = calculateShippingCharge(
+    zone,
+    pricingMode,
+    weightKg
+  );
+
+  shippingCharge = charge.total;
+  pricingBasis = 'SHIPNEXT_STANDARD';
+} else {
+  // Other couriers use RATE MASTER.xlsx.
+  const rateZone = getRateMasterZone(pickup, delivery);
+
+  const rateResult = calculateRateMaster({
+    courier: requestedCourier,
+    weight: weightKg,
+    zone: rateZone,
+    shipmentType: draft.shipmentType || 'NON_DOCUMENT',
+    mode,
+  });
+
+  shippingCharge = rateResult.shippingCharge;
+  pricingBasis = 'RATE_MASTER';
+}
+     console.log('SHIPNEXT RATE PREPARED:', {
   draftId: draft.id,
   pickupPincode,
   deliveryPincode,
   mode,
   weightKg,
-  zone,
-  pricingMode,
-  total: charge.total,
+  requestedCourier,
+  pricingBasis,
+  total: shippingCharge,
 });
 
-   await prisma.shipmentDraft.update({
+await prisma.shipmentDraft.update({
   where: { id: draft.id },
   data: {
     shippingMode: mode,
     selectedCourier: requestedCourier,
-    quotedShippingCharge: charge.total,
+    quotedShippingCharge: shippingCharge,
 
-    // Keep legacy fields compatible with existing reports.
-    shipNextRate: charge.total,
+    // Blue Dart retains ShipNext Standard pricing.
+    // Other couriers use Rate Master pricing.
+    shipNextRate:
+      requestedCourier === 'BLUEDART'
+        ? shippingCharge
+        : null,
+
     rateApprovalStatus: 'NOT_REQUIRED',
-    selectedRateOption: 'SHIPNEXT',
-    approvedShippingCharge: charge.total,
+    selectedRateOption: requestedCourier,
+    approvedShippingCharge: shippingCharge,
     rateApprovedById: null,
     rateApprovedAt: null,
 
@@ -387,13 +559,15 @@ router.post(
     delhiveryStandardRate: null,
   },
 });
-          return res.json({
+
+return res.json({
   success: true,
   message: 'Shipping charge calculated successfully.',
   shippingMode: mode,
   selectedCourier: requestedCourier,
-  shippingCharge: Number(charge.total),
-}); 
+  shippingCharge: Number(shippingCharge),
+  pricingBasis,
+});
     } catch (error) {
       console.error('Prepare shipment rates error:', error);
 
@@ -1834,6 +2008,7 @@ const requestedCourier = String(courier || '').toUpperCase();
 const allowedCouriers = [
   ...COURIERS,
   'SHADOWFAX',
+  'EKART',
 ];
 
 if (!allowedCouriers.includes(requestedCourier)) {
@@ -2008,7 +2183,8 @@ if (requestedCourier === 'SHADOWFAX') {
     error.code = 'NOT_SERVICEABLE';
     throw error;
   }
-} else {
+
+} else if (requestedCourier !== 'EKART') {
   const hasPickup = locationRecords.some(
     (item) =>
       item.courier === requestedCourier &&
@@ -2056,11 +2232,8 @@ if (requestedCourier === 'SHADOWFAX') {
     }
   }
 }
-const pickup = locationRecords.find(
-  (item) =>
-    item.courier === zoneCourier &&
-    item.pincode === pickupPincode
-);
+
+  
 
 const delivery = locationRecords.find(
   (item) =>
@@ -2078,17 +2251,50 @@ const delivery = locationRecords.find(
             throw error;
           }
            
-          const zone = getShippingZone(pickup, delivery);
+          
+let charge;
 
-          const pricingMode = mode.endsWith('_AIR')
-            ? 'AIR'
-            : 'SURFACE';
+if (requestedCourier === 'EKART') {
+  const ekartQuote = Number(draft.quotedShippingCharge);
 
-          const charge = calculateShippingCharge(
-            zone,
-            pricingMode,
-            weightKg
-          );
+  if (!Number.isFinite(ekartQuote) || ekartQuote <= 0) {
+    const error = new Error(
+      'Valid Ekart quote not found. Please calculate the shipping charge again.'
+    );
+    error.code = 'INVALID_SHIPPING_CHARGE';
+    throw error;
+  }
+
+  charge = {
+    total: ekartQuote,
+  };
+} else if (requestedCourier === 'BLUEDART') {
+  const zone = getShippingZone(pickup, delivery);
+
+  const pricingMode = mode.endsWith('_AIR')
+    ? 'AIR'
+    : 'SURFACE';
+
+  charge = calculateShippingCharge(
+    zone,
+    pricingMode,
+    weightKg
+  );
+} else {
+  const rateZone = getRateMasterZone(pickup, delivery);
+
+  const rateResult = calculateRateMaster({
+    courier: requestedCourier,
+    weight: weightKg,
+    zone: rateZone,
+    shipmentType: draft.shipmentType || 'NON_DOCUMENT',
+    mode,
+  });
+
+  charge = {
+    total: rateResult.shippingCharge,
+  };
+}
 
           // Load customer's saved tax preferences.
 const taxSettings = await tx.customerTaxSettings.findUnique({
@@ -2246,7 +2452,7 @@ const shipment = await tx.shipment.create({
               pickupName: draft.pickupName,
               pickupPhone: draft.pickupPhone,
               pickupAddress: draft.pickupAddress,
-pickupPincode: draft.pickupPincode,
+             pickupPincode: '395010',
               deliveryName: draft.deliveryName,
               deliveryPhone: draft.deliveryPhone,
               deliveryAddress: draft.deliveryAddress,
@@ -2617,7 +2823,214 @@ console.log('Delhivery AWB assigned:', delhiveryAwb);
     });
   }
 }
-     return res.status(201).json({
+   
+// Create a live Ekart order after the database transaction commits.
+if (requestedCourier === 'EKART') {
+  try {
+    const draft = await prisma.shipmentDraft.findUnique({
+      where: { id: draftId },
+    });
+
+    if (!draft) {
+      throw new Error('Shipment draft not found.');
+    }
+
+    const sellerName = process.env.EKART_SELLER_NAME;
+    const sellerAddress = process.env.EKART_SELLER_ADDRESS;
+    const sellerGstin = process.env.EKART_SELLER_GSTIN;
+
+    if (!sellerName || !sellerAddress || !sellerGstin) {
+      throw new Error('Ekart seller GST configuration is incomplete.');
+    }
+
+    const isCod = draft.paymentMode === 'COD';
+
+    const productValue = Number(draft.productValue);
+    const weight = Number(draft.weightGrams);
+
+    const length = Math.ceil(Number(draft.length));
+    const width = Math.ceil(Number(draft.width));
+    const height = Math.ceil(Number(draft.height));
+
+    const deliveryPhone = String(draft.deliveryPhone || '').trim();
+    const deliveryPin = String(draft.deliveryPincode || '').trim();
+
+    if (!Number.isFinite(productValue) || productValue < 1) {
+      throw new Error('Valid product value is required for Ekart.');
+    }
+
+    if (!Number.isInteger(weight) || weight < 1) {
+      throw new Error('Valid shipment weight in grams is required.');
+    }
+
+    if (
+      ![length, width, height].every(
+        value => Number.isInteger(value) && value > 0
+      )
+    ) {
+      throw new Error('Valid parcel dimensions are required for Ekart.');
+    }
+
+    if (!/^\d{10}$/.test(deliveryPhone)) {
+      throw new Error('Valid recipient phone number is required.');
+    }
+
+    if (!/^\d{6}$/.test(deliveryPin)) {
+      throw new Error('Valid recipient PIN code is required.');
+    }
+
+    const codAmount = isCod
+      ? Number(draft.codAmount)
+      : 0;
+
+    if (
+      isCod &&
+      (!Number.isFinite(codAmount) || codAmount <= 0)
+    ) {
+      throw new Error('Valid COD amount is required for Ekart.');
+    }
+
+    const invoice = result.invoice;
+
+    if (!invoice?.invoiceNumber) {
+      throw new Error('ShipNext invoice number is missing.');
+    }
+
+    const invoiceDate = new Date(invoice.invoiceDate)
+      .toISOString()
+      .slice(0, 10);
+
+    const ekartPayload = {
+      seller_name: sellerName,
+      seller_address: sellerAddress,
+      seller_gst_tin: sellerGstin,
+
+      // Product tax details are not currently stored separately
+      // in ShipmentDraft. This mapping assumes productValue is
+      // the taxable goods value and no additional product GST
+      // amount is being declared.
+      tax_value: 0,
+      taxable_amount: productValue,
+      total_amount: productValue,
+      commodity_value: String(productValue),
+
+      seller_gst_amount: 0,
+      consignee_gst_amount: 0,
+
+      order_number: result.shipment.trackingId,
+      invoice_number: invoice.invoiceNumber,
+      invoice_date: invoiceDate,
+
+      consignee_name: draft.deliveryName,
+      consignee_alternate_phone: String(
+  draft.deliveryAlternatePhone || ''
+).trim(),
+
+      payment_mode: isCod ? 'COD' : 'Prepaid',
+      cod_amount: codAmount,
+
+      category_of_goods: draft.itemCategory || 'Other',
+      products_desc:
+        draft.itemName ||
+        draft.itemDescription ||
+        'Shipment',
+
+      quantity: Number(draft.quantity) || 1,
+
+      weight,
+      length,
+      width,
+      height,
+
+      service: mode === 'EXPRESS_SURFACE'
+        ? 'EXPRESS'
+        : 'SURFACE',
+
+      // Both locations use the registered Ekart warehouse alias.
+      pickup_location: {
+        name: 'KRISHNA ENTERPRISE15',
+      },
+
+      return_location: {
+        name: 'KRISHNA ENTERPRISE15',
+      },
+
+      // Recipient's address is dynamic for every shipment.
+      drop_location: {
+        name: draft.deliveryName,
+        phone: Number(deliveryPhone),
+        address: draft.deliveryAddress,
+        city: draft.deliveryCity || '',
+        state: '',
+        country: 'India',
+        pin: Number(deliveryPin),
+      },
+    };
+
+    console.log(
+      'Creating Ekart shipment:',
+      result.shipment.trackingId
+    );
+
+    const ekartResult = await createEkartShipment(ekartPayload);
+
+    console.log(
+      'EKART SHIPMENT RESPONSE:',
+      JSON.stringify(ekartResult, null, 2)
+    );
+
+  const ekartAwb = String(
+  ekartResult?.barcodes?.wbn || ''
+).trim();
+
+if (
+  ekartResult?.status !== true ||
+  !ekartResult?.tracking_id ||
+  !ekartResult?.barcodes?.wbn
+) {
+  throw new Error(
+    ekartResult?.description ||
+    ekartResult?.remark ||
+    'Ekart did not return a valid tracking ID and AWB.'
+  );
+}
+ 
+
+    // Save Ekart's tracking ID in the ShipNext courier AWB field.
+    result.shipment = await prisma.shipment.update({
+      where: { id: result.shipment.id },
+      data: {
+  courierAwb: String(ekartResult.barcodes.wbn),
+  awbAssignedAt: new Date(),
+},
+    });
+
+    console.log('EKART TRACKING ID SAVED:', {
+      shipNextTrackingId: result.shipment.trackingId,
+      ekartTrackingId: ekartResult.tracking_id,
+      vendorWaybill: ekartResult.barcodes?.wbn,
+    });
+
+  } catch (ekartError) {
+    console.error('Ekart live booking error:', ekartError);
+
+    await prisma.shipment.update({
+      where: { id: result.shipment.id },
+      data: { status: 'PENDING' },
+    });
+
+    return res.status(502).json({
+      success: false,
+      paymentStatus: result.isCod ? 'NOT_REQUIRED' : 'PAID',
+      message:
+        'ShipNext created the shipment, but Ekart confirmation is pending. Do not book again. Contact ShipNext support with tracking ID: ' +
+        result.shipment.trackingId,
+      trackingId: result.shipment.trackingId,
+    });
+  }
+}
+
+return res.status(201).json({
   success: true,
   message: result.isCod
     ? 'COD shipment booked successfully.'
@@ -3478,6 +3891,27 @@ console.log('=========================================\n');
           'Unable to fetch the latest Delhivery tracking update.';
       }
     }
+    // Fetch live tracking from Ekart
+if (
+  shipment.courierPartner?.toUpperCase() === 'EKART' &&
+  shipment.courierAwb
+) {
+  try {
+    courierTracking = await trackEkartShipment(
+      shipment.courierAwb
+    );
+
+    console.log(
+      'EKART TRACKING RESPONSE:',
+      JSON.stringify(courierTracking, null, 2)
+    );
+
+  } catch (error) {
+    console.error('Ekart tracking error:', error.message);
+    courierTrackingError =
+      'Unable to fetch the latest Ekart tracking update.';
+  }
+}
     return res.json({
       success: true,
       shipment,
