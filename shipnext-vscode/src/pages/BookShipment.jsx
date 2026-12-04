@@ -48,10 +48,8 @@ const courierNames = {
 };
 
 const modeNames = {
-  EXPRESS_AIR: 'Express Air',
-  NORMAL_AIR: 'Normal Air',
-  EXPRESS_SURFACE: 'Express Surface',
-  NORMAL_SURFACE: 'Normal Surface',
+  NORMAL_AIR: 'Air',
+  NORMAL_SURFACE: 'Surface',
 };
 
 const Field = ({
@@ -164,10 +162,12 @@ const [pickupError, setPickupError] = useState('');
   const [deliveryLocation, setDeliveryLocation] = useState(null);
 
   // SHIPPING RATE CALCULATOR
- const [rateMode, setRateMode] = useState(
-  calculatorData.selectedMode || 'EXPRESS_AIR'
+const [rateMode, setRateMode] = useState(
+  calculatorData.selectedMode === 'EXPRESS_AIR' ||
+  !['NORMAL_AIR', 'NORMAL_SURFACE'].includes(calculatorData.selectedMode)
+    ? 'NORMAL_AIR'
+    : calculatorData.selectedMode
 );
-
 const [selectedCourier, setSelectedCourier] = useState(
   calculatorData.selectedCourier || ''
 );
@@ -201,9 +201,9 @@ const serviceableSurfaceCouriers = courierResults
     )
   )
   .map((item) => item.courier)
-  .filter((courier) =>
-    ['DELHIVERY', 'BLUEDART', 'SHADOWFAX', 'EKART'].includes(courier)
-  );
+ .filter((courier) =>
+  ['DELHIVERY', 'BLUEDART', 'SHADOWFAX', 'EKART', 'SKYKING'].includes(courier)
+);
 
   // PACKAGE WEIGHT CALCULATIONS
   const deadWeight = Number(formData.weight) || 0;
@@ -423,11 +423,11 @@ const handleServiceabilityCheck = async (e) => {
 const modes = [
   ...new Set([
     ...(Array.isArray(modeData.availableModes)
-      ? modeData.availableModes
+      ? modeData.availableModes.filter((mode) =>
+          ['NORMAL_AIR', 'NORMAL_SURFACE'].includes(mode)
+        )
       : []),
-    ...(ekartPinCandidate
-      ? ['EXPRESS_SURFACE', 'NORMAL_SURFACE']
-      : []),
+    ...(ekartPinCandidate ? ['NORMAL_SURFACE'] : []),
   ]),
 ];
 setAvailableModes(modes);

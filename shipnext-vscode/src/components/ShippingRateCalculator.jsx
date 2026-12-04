@@ -2,14 +2,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import API_URL from '../config/api';
-
 const modeNames = {
-  EXPRESS_AIR: 'Express Air',
-  NORMAL_AIR: 'Normal Air',
-  EXPRESS_SURFACE: 'Express Surface',
-  NORMAL_SURFACE: 'Normal Surface',
+  NORMAL_AIR: 'Air',
+  NORMAL_SURFACE: 'Surface',
 };
-
 const courierNames = {
   DELHIVERY: 'Delhivery',
   SKYKING: 'Skyking',
@@ -23,8 +19,8 @@ const SURFACE_COURIERS = [
   'BLUEDART',
   'SHADOWFAX',
   'EKART',
+  'SKYKING',
 ];
-
 function ShippingRateCalculator() {
   const [paymentMode, setPaymentMode] = useState('PREPAID');
   const [codAmount, setCodAmount] = useState('');
@@ -172,10 +168,13 @@ function ShippingRateCalculator() {
         );
       }
 
-      const modes = Array.isArray(modeData.availableModes)
-        ? modeData.availableModes
-        : [];
-
+     const modes = Array.isArray(modeData.availableModes)
+  ? [...new Set(
+      modeData.availableModes.filter((mode) =>
+        ['NORMAL_AIR', 'NORMAL_SURFACE'].includes(mode)
+      )
+    )]
+  : [];
       setAvailableModes(modes);
       setAssignedMode(modeData.assignedMode || '');
 
@@ -807,11 +806,7 @@ function ShippingRateCalculator() {
                           weight: shipmentWeight,
                           shipmentValue,
                           selectedCourier: 'EKART',
-                          selectedMode: availableModes.includes(
-                            'EXPRESS_SURFACE'
-                          )
-                            ? 'EXPRESS_SURFACE'
-                            : 'NORMAL_SURFACE',
+                         selectedMode: 'NORMAL_SURFACE',
                           paymentMode,
                           codAmount:
                             paymentMode === 'COD' ? Number(codAmount) : 0,
