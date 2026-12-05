@@ -304,7 +304,7 @@
   gap: 22px;
   min-height: 78px;
   padding: 12px 32px;
-  background: rgba(237, 237, 238, 0.97);
+  background: rgba(20, 27, 226, 0.97);
   border-bottom: 1px solid var(--admin-border);
   box-shadow: 0 4px 18px rgba(60, 58, 125, 0.025);
   backdrop-filter: blur(6px);
@@ -320,22 +320,22 @@
 }
 
 .sn-admin-breadcrumb span {
-  color: #999bb1;
-  font-size: 10px;
+  color: #f1f1f5;
+  font-size: 15px;
   font-weight: 650;
   letter-spacing: 1px;
 }
 
 .sn-admin-breadcrumb b {
-  color: #c0bfd0;
+  color: #f7f5f4;
   font-size: 15px;
   font-weight: 400;
 }
 
 .sn-admin-breadcrumb strong {
   color: var(--admin-navy);
-  font-size: 13px;
-  font-weight: 750;
+  font-size: 15px;
+  font-weight: 950;
 }
 
 /* Header actions */
@@ -572,7 +572,7 @@
 .sn-admin-top-user strong {
   max-width: 145px;
   overflow: hidden;
-  color: var(--admin-navy);
+  color: white;
   font-size: 12px;
   font-weight: 700;
   text-overflow: ellipsis;
@@ -580,8 +580,8 @@
 }
 
 .sn-admin-top-user span {
-  color: #999bb1;
-  font-size: 10px;
+  color: #0b0809;
+  font-size: 15px;
   font-weight: 500;
 }
 

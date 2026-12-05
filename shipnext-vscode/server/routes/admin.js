@@ -1208,8 +1208,8 @@ router.post(
 
       // FIND SERVICEABILITY RECORDS FOR SHIPNEXT ZONE
       const isAirMode =
-        draft.shippingMode === 'EXPRESS_AIR' ||
-        draft.shippingMode === 'NORMAL_AIR';
+        draft.shippingMode === 'AIR' ||
+        draft.shippingMode === 'AIR';
          if (!draft.shippingMode) {
   return res.status(400).json({
     success: false,

@@ -22,7 +22,6 @@ const COURIERS = [
   { value: 'ALL', label: 'All Courier Partners' },
   { value: 'DELHIVERY', label: 'Delhivery' },
   { value: 'SKYKING', label: 'Skyking' },
-  { value: 'BLUE_DART', label: 'Blue Dart' },
   { value: 'SHADOWFAX', label: 'Shadowfax' },
 ];
 
@@ -559,7 +558,7 @@ export default function AdminPincodeBlockage() {
             <option value="ALL">All Blockage Records</option>
             <option value="DELHIVERY">Delhivery</option>
             <option value="SKYKING">Skyking</option>
-            <option value="BLUE_DART">Blue Dart</option>
+            
             <option value="SHADOWFAX">Shadowfax</option>
           </select>
         </div>

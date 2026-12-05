@@ -3,23 +3,67 @@ require('dotenv').config();
 
 const BASE_URL = 'https://app.elite.ekartlogistics.in';
 
-let cachedToken = null;
-let tokenExpiresAt = 0;
+// Separate token caches for B2C and B2B
+const tokenCache = {
+  B2C: {
+    token: null,
+    expiresAt: 0,
+  },
+  B2B: {
+    token: null,
+    expiresAt: 0,
+  },
+};
+
+// GET EKART CREDENTIALS
+function getEkartCredentials(accountType = 'B2C') {
+  const type = String(accountType).toUpperCase();
+
+  if (!['B2C', 'B2B'].includes(type)) {
+    throw new Error('Invalid Ekart account type. Use B2C or B2B.');
+  }
+
+  const prefix = type === 'B2B' ? 'EKART_B2B_' : 'EKART_';
+
+  const credentials = {
+    clientId: process.env[`${prefix}CLIENT_ID`],
+    username: process.env[`${prefix}USERNAME`],
+    password: process.env[`${prefix}PASSWORD`],
+  };
+
+  if (
+    !credentials.clientId ||
+    !credentials.username ||
+    !credentials.password
+  ) {
+    throw new Error(
+      `Ekart ${type} credentials are not configured.`
+    );
+  }
+
+  return credentials;
+}
 
 // GENERATE AND CACHE EKART ACCESS TOKEN
-async function getEkartToken() {
+async function getEkartToken(accountType = 'B2C') {
+  const type = String(accountType).toUpperCase();
+
+  if (!['B2C', 'B2B'].includes(type)) {
+    throw new Error('Invalid Ekart account type.');
+  }
+
+  const cache = tokenCache[type];
+
   // Reuse token until 5 minutes before expiry
-  if (cachedToken && Date.now() < tokenExpiresAt - 5 * 60 * 1000) {
-    return cachedToken;
+  if (
+    cache.token &&
+    Date.now() < cache.expiresAt - 5 * 60 * 1000
+  ) {
+    return cache.token;
   }
 
-  const clientId = process.env.EKART_CLIENT_ID;
-  const username = process.env.EKART_USERNAME;
-  const password = process.env.EKART_PASSWORD;
-
-  if (!clientId || !username || !password) {
-    throw new Error('Ekart credentials are not configured.');
-  }
+  const { clientId, username, password } =
+    getEkartCredentials(type);
 
   const response = await fetch(
     `${BASE_URL}/integrations/v2/auth/token/${encodeURIComponent(clientId)}`,
@@ -47,13 +91,14 @@ async function getEkartToken() {
   }
 
   if (!response.ok) {
-    console.error('Ekart authentication error:', {
+    console.error(`Ekart ${type} authentication failed:`, {
       status: response.status,
       message: data.message || data.error || 'Authentication failed',
     });
 
     throw new Error(
-      data.message || data.error || 'Ekart authentication failed.'
+      data.message || data.error ||
+      `Ekart ${type} authentication failed.`
     );
   }
 
@@ -61,17 +106,23 @@ async function getEkartToken() {
     throw new Error('Ekart did not return an access token.');
   }
 
-  cachedToken = data.access_token;
+  cache.token = data.access_token;
 
-  tokenExpiresAt =
+  cache.expiresAt =
     Date.now() + Number(data.expires_in || 86400) * 1000;
 
-  return cachedToken;
+  console.log(`Ekart ${type} authentication successful.`);
+
+  return cache.token;
 }
 
 // COMMON EKART API REQUEST
-async function ekartRequest(path, options = {}) {
-  const token = await getEkartToken();
+async function ekartRequest(
+  path,
+  options = {},
+  accountType = 'B2C'
+) {
+  const token = await getEkartToken(accountType);
 
   const response = await fetch(`${BASE_URL}${path}`, {
     ...options,
@@ -93,7 +144,7 @@ async function ekartRequest(path, options = {}) {
   }
 
   if (!response.ok) {
-    console.error('Ekart API error:', {
+    console.error(`Ekart ${accountType} API error:`, {
       status: response.status,
       data,
     });
@@ -110,8 +161,10 @@ async function ekartRequest(path, options = {}) {
 }
 
 // CHECK EKART PINCODE SERVICEABILITY
-// CHECK EKART PINCODE SERVICEABILITY
-async function checkServiceability(pincode) {
+async function checkServiceability(
+  pincode,
+  accountType = 'B2C'
+) {
   const pin = String(pincode || '').trim();
 
   if (!/^\d{6}$/.test(pin)) {
@@ -119,12 +172,9 @@ async function checkServiceability(pincode) {
   }
 
   const response = await ekartRequest(
-    `/api/v2/serviceability/${encodeURIComponent(pin)}`
-  );
-
-  console.log(
-    'EKART V2 SERVICEABILITY:',
-    JSON.stringify(response, null, 2)
+    `/api/v2/serviceability/${encodeURIComponent(pin)}`,
+    {},
+    accountType
   );
 
   return response;
@@ -142,18 +192,30 @@ async function checkV3Serviceability({
   invoiceAmount,
   codAmount,
   serviceType,
+  accountType = 'B2C',
 }) {
   const pickupPin = String(pickupPincode || '').trim();
   const dropPin = String(dropPincode || '').trim();
 
-  if (!/^\d{6}$/.test(pickupPin) || !/^\d{6}$/.test(dropPin)) {
-    throw new Error('Valid 6-digit pickup and delivery PIN codes are required.');
+  if (
+    !/^\d{6}$/.test(pickupPin) ||
+    !/^\d{6}$/.test(dropPin)
+  ) {
+    throw new Error(
+      'Valid 6-digit pickup and delivery PIN codes are required.'
+    );
   }
 
-  if (![length, width, height, weight].every(
-    value => Number.isFinite(Number(value)) && Number(value) > 0
-  )) {
-    throw new Error('Valid parcel dimensions and weight are required.');
+  if (
+    ![length, width, height, weight].every(
+      value =>
+        Number.isFinite(Number(value)) &&
+        Number(value) > 0
+    )
+  ) {
+    throw new Error(
+      'Valid parcel dimensions and weight are required.'
+    );
   }
 
   if (!['COD', 'PREPAID'].includes(paymentMode)) {
@@ -161,7 +223,9 @@ async function checkV3Serviceability({
   }
 
   if (!['SURFACE', 'EXPRESS'].includes(serviceType)) {
-    throw new Error('Ekart service type must be SURFACE or EXPRESS.');
+    throw new Error(
+      'Ekart service type must be SURFACE or EXPRESS.'
+    );
   }
 
   const payload = {
@@ -177,71 +241,108 @@ async function checkV3Serviceability({
   };
 
   if (paymentMode === 'COD') {
-    if (!Number.isFinite(Number(codAmount)) || Number(codAmount) <= 0) {
-      throw new Error('A valid COD amount is required for COD shipments.');
+    if (
+      !Number.isFinite(Number(codAmount)) ||
+      Number(codAmount) <= 0
+    ) {
+      throw new Error(
+        'A valid COD amount is required for COD shipments.'
+      );
     }
 
     payload.codAmount = String(codAmount);
   }
-console.log('EKART V3 REQUEST PAYLOAD:', payload);
-  return ekartRequest('/data/v3/serviceability', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
+
+  console.log(`Ekart ${accountType} V3 serviceability request.`);
+
+  return ekartRequest(
+    '/data/v3/serviceability',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
     },
-    body: JSON.stringify(payload),
-  });
+    accountType
+  );
 }
 
 // CREATE EKART SHIPMENT
-async function createEkartShipment(shipmentPayload) {
-  if (!shipmentPayload || typeof shipmentPayload !== 'object') {
-    throw new Error('Valid Ekart shipment details are required.');
+async function createEkartShipment(
+  shipmentPayload,
+  accountType = 'B2C'
+) {
+  if (
+    !shipmentPayload ||
+    typeof shipmentPayload !== 'object'
+  ) {
+    throw new Error(
+      'Valid Ekart shipment details are required.'
+    );
   }
 
-  return ekartRequest('/api/v1/package/create', {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
+  return ekartRequest(
+    '/api/v1/package/create',
+    {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(shipmentPayload),
     },
-    body: JSON.stringify(shipmentPayload),
-  });
+    accountType
+  );
 }
 
 // CANCEL EKART SHIPMENT
-async function cancelEkartShipment(trackingId) {
+async function cancelEkartShipment(
+  trackingId,
+  accountType = 'B2C'
+) {
   if (!trackingId) {
     throw new Error('Ekart tracking ID is required.');
   }
 
   return ekartRequest(
     `/api/v1/package/cancel?tracking_id=${encodeURIComponent(trackingId)}`,
-    { method: 'DELETE' }
+    { method: 'DELETE' },
+    accountType
   );
 }
 
 // TRACK EKART SHIPMENT
-async function trackEkartShipment(trackingId) {
+async function trackEkartShipment(
+  trackingId,
+  accountType = 'B2C'
+) {
   if (!trackingId) {
     throw new Error('Ekart tracking ID is required.');
   }
 
   return ekartRequest(
-    `/api/v1/track/${encodeURIComponent(trackingId)}`
+    `/api/v1/track/${encodeURIComponent(trackingId)}`,
+    {},
+    accountType
   );
 }
 
 // GENERATE EKART SHIPPING LABEL
-async function generateEkartLabel(waybillNumbers) {
+async function generateEkartLabel(
+  waybillNumbers,
+  accountType = 'B2C'
+) {
   if (
     !Array.isArray(waybillNumbers) ||
     waybillNumbers.length === 0 ||
     waybillNumbers.length > 100
   ) {
-    throw new Error('Provide between 1 and 100 Ekart waybill numbers.');
+    throw new Error(
+      'Provide between 1 and 100 Ekart waybill numbers.'
+    );
   }
 
-  const token = await getEkartToken();
+  const token = await getEkartToken(accountType);
 
   const response = await fetch(
     `${BASE_URL}/api/v1/package/label`,
@@ -252,18 +353,25 @@ async function generateEkartLabel(waybillNumbers) {
         Accept: 'application/pdf',
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ ids: waybillNumbers }),
+      body: JSON.stringify({
+        ids: waybillNumbers,
+      }),
     }
   );
 
   if (!response.ok) {
     const errorText = await response.text();
-    throw new Error(errorText || 'Unable to generate Ekart label.');
+
+    throw new Error(
+      errorText || 'Unable to generate Ekart label.'
+    );
   }
 
   return Buffer.from(await response.arrayBuffer());
 }
+
 module.exports = {
+  getEkartCredentials,
   getEkartToken,
   ekartRequest,
   checkServiceability,

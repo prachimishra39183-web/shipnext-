@@ -251,8 +251,8 @@ function calculateRateMaster({
         category = 'SKYKING_DOCS';
         total = rate(SKYKING_RATES.DOCS.first500g);
       } else if (
-        selectedMode === 'NORMAL_SURFACE' ||
-        selectedMode === 'EXPRESS_SURFACE'
+        selectedMode === 'SURFACE' ||
+        selectedMode === 'SURFACE'
       ) {
         category = 'SKYKING_SURFACE';
 

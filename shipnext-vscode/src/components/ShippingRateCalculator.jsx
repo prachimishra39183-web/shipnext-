@@ -3,20 +3,19 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import API_URL from '../config/api';
 const modeNames = {
-  NORMAL_AIR: 'Air',
-  NORMAL_SURFACE: 'Surface',
+   AIR: 'AIR',
+  SURFACE: 'SURFACE'
+  
 };
 const courierNames = {
   DELHIVERY: 'Delhivery',
   SKYKING: 'Skyking',
-  BLUEDART: 'Blue Dart',
   SHADOWFAX: 'Shadowfax',
   EKART: 'Ekart',
 };
 
 const SURFACE_COURIERS = [
   'DELHIVERY',
-  'BLUEDART',
   'SHADOWFAX',
   'EKART',
   'SKYKING',
@@ -171,7 +170,7 @@ function ShippingRateCalculator() {
      const modes = Array.isArray(modeData.availableModes)
   ? [...new Set(
       modeData.availableModes.filter((mode) =>
-        ['NORMAL_AIR', 'NORMAL_SURFACE'].includes(mode)
+        ['AIR', 'SURFACE'].includes(mode)
       )
     )]
   : [];
@@ -806,7 +805,7 @@ function ShippingRateCalculator() {
                           weight: shipmentWeight,
                           shipmentValue,
                           selectedCourier: 'EKART',
-                         selectedMode: 'NORMAL_SURFACE',
+                         selectedMode: 'SURFACE',
                           paymentMode,
                           codAmount:
                             paymentMode === 'COD' ? Number(codAmount) : 0,

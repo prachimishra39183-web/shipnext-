@@ -3,15 +3,15 @@ import { useEffect, useState } from 'react';
 import API_URL from '../config/api';
 import './AdminRateMaster.css';
 
-const couriers = ['DELHIVERY', 'SKYKING', 'BLUE_DART', 'SHADOWFAX'];
-const modes = ['EXPRESS_AIR', 'NORMAL_AIR', 'EXPRESS_SURFACE', 'NORMAL_SURFACE'];
+const couriers = ['DELHIVERY', 'SKYKING', 'SHADOWFAX','EKART'];
+const modes = ['AIR', 'SURFACE'];
 const zones = ['A', 'B', 'C1', 'C2', 'D1', 'D2', 'E', 'F'];
 
 const emptyForm = () => ({
   name: '',
   customerId: '',
   courierPartner: 'DELHIVERY',
-  shippingMode: 'EXPRESS_SURFACE',
+  shippingMode: 'SURFACE',
   zone: 'A',
   baseWeightGrams: 500,
   baseCharge: '',

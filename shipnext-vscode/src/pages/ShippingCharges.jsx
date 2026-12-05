@@ -5,10 +5,8 @@ import API_URL from '../config/api';
 import DocketSlip from '../components/DocketSlip';
 
 const MODE_LABELS = {
-  EXPRESS_AIR: 'Express Air',
-  NORMAL_AIR: 'Normal Air',
-  EXPRESS_SURFACE: 'Express Surface',
-  NORMAL_SURFACE: 'Normal Surface',
+  AIR: 'Air',
+  SURFACE: 'Surface',
 };
 
 function ShippingCharges() {
@@ -112,7 +110,7 @@ sessionStorage.setItem('shipnextDraftId', draftId);
 
 const getCourierForMode = (mode) => {
   // Air shipments: Skyking only
-  if (mode === 'EXPRESS_AIR' || mode === 'NORMAL_AIR') {
+  if (mode === 'AIR') {
     const skyking = courierResults.find(
       (item) =>
         String(item.courier || '').toUpperCase() === 'SKYKING'

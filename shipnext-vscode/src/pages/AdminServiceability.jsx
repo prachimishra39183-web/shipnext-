@@ -5,10 +5,8 @@ import { Link } from 'react-router-dom';
 const API = '${API_URL}/api';
 
 const MODES = [
-  { value: 'EXPRESS_AIR', label: 'Express Air' },
-  { value: 'NORMAL_AIR', label: 'Normal Air' },
-  { value: 'EXPRESS_SURFACE', label: 'Express Surface' },
-  { value: 'NORMAL_SURFACE', label: 'Normal Surface' },
+  { value: 'AIR', label: ' Air' },
+  { value: 'SURFACE', label: ' Surface' },
 ];
 
 function AdminServiceability() {
@@ -21,7 +19,7 @@ function AdminServiceability() {
   const [form, setForm] = useState({
     pickupPincode: '',
     deliveryPincode: '',
-    mode: 'EXPRESS_AIR',
+    mode: 'AIR',
     priority: 1,
   });
 

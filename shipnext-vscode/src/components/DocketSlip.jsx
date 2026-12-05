@@ -6,7 +6,12 @@ import JsBarcode from 'jsbarcode';
 function DocketSlip({ shipment, documentType = 'docket' }) {
   const [qrCode, setQrCode] = useState('');
   const barcodeRef = useRef(null);
-  const awbNumber = shipment?.trackingId || '';
+  const courierAwb =
+  shipment?.courierAwb ||
+  shipment?.awbNumber ||
+  shipment?.awb ||
+  shipment?.trackingId ||
+  '';
 console.log('SHIPMENT DATA:', shipment);
 const courierName = String(
   shipment?.courierPartner ||
@@ -18,7 +23,7 @@ const courierName = String(
     if (!shipment?.trackingId) return;
 
     QRCode.toDataURL(
-      `${window.location.origin}/track/${shipment.trackingId}`,
+  `https://www.shipnexts.com/track/${encodeURIComponent(shipment.trackingId)}`,
       {
         width: 180,
         margin: 2,
@@ -31,26 +36,24 @@ const courierName = String(
       );
   }, [shipment?.trackingId]);
 
-  useEffect(() => {
-    if (!shipment) return;
+useEffect(() => {
+  if (!shipment || !barcodeRef.current || !courierAwb) return;
 
-   const barcodeValue = awbNumber;
-    if (!barcodeValue || !barcodeRef.current) return;
-
-    try {
-      JsBarcode(barcodeRef.current, String(barcodeValue), {
-        format: 'CODE128',
-        lineColor: '#111827',
-        width: 1.7,
-        height: 55,
-        displayValue: true,
-        fontSize: 13,
-        margin: 5,
-      });
-    } catch (error) {
-      console.error('Barcode generation failed:', error);
-    }
-}, [awbNumber, documentType]);
+  try {
+    JsBarcode(barcodeRef.current, String(courierAwb), {
+      format: 'CODE128',
+      lineColor: '#111111',
+      width: 1.8,
+      height: 42,
+      displayValue: true,
+      fontSize: 12,
+      fontOptions: 'bold',
+      margin: 3,
+    });
+  } catch (error) {
+    console.error('Courier AWB barcode generation failed:', error);
+  }
+}, [courierAwb, documentType]);
 
   if (!shipment) return null;
 
@@ -351,145 +354,196 @@ document.body.classList.add(
         </>
       )}
 
-  
-{/* PROFESSIONAL SHIPNEXT SHIPPING LABEL */}
-{documentType === 'label' && (
-  <>
-    <div id="shipnext-label" className="sn-professional-label">
+ 
+{/* PROFESSIONAL COURIER SHIPPING LABEL */}
+{documentType === 'label' && (() => {
+  const courierLogos = {
+    DELHIVERY: '/delhivery.jpeg',
+    SHADOWFAX: '/shadowfax.jpeg',
+    EKART: '/ekart.jpeg',
+    SKYKING: '/skyking.jpeg',
+  };
 
-      {/* TOP BRAND HEADER */}
-      <div className="sn-label-header">
-        <div className="sn-label-brand">
-          <img src="/logo.jpeg" alt="ShipNext" />
-          <span>SHIPPING LABEL</span>
+  const courierLogo = courierLogos[courierName];
+
+  const courierAwb =
+    shipment.courierAwb ||
+    shipment.awbNumber ||
+    shipment.awb ||
+    shipment.trackingId ||
+    '';
+
+  const isSkyking = courierName.includes('SKYKING');
+
+  // This must be populated from the courier's official
+  // label/QR API response. Never use the ShipNext tracking QR here.
+  const officialCourierQr = shipment.courierLabelQrUrl || '';
+
+  return (
+    <>
+      <div id="shipnext-label" className="sn-courier-label">
+
+        {/* COURIER HEADER */}
+        <div className="sn-cl-header">
+          <div className="sn-cl-courier">
+            {courierLogo ? (
+              <img src={courierLogo} alt={courierName} />
+            ) : (
+              <strong>{courierName}</strong>
+            )}
+            <span>COURIER PARTNER</span>
+          </div>
+
+          <div className="sn-cl-shipnext">
+            <img src="/logo.jpeg" alt="ShipNext" />
+            <span>SHIPPING LABEL</span>
+          </div>
         </div>
 
-        <div className="sn-label-courier">
-          <small>DELIVERY NETWORK</small>
-          <strong>{courierName}</strong>
-          <span>{paymentMode === 'COD' ? 'CASH ON DELIVERY' : 'PREPAID'}</span>
-        </div>
-      </div>
+        {/* COURIER AWB / CONSIGNMENT NUMBER */}
+        <div className="sn-cl-awb">
+          <div>
+            <small>
+              {isSkyking
+                ? 'SKYKING CONSIGNMENT NUMBER (C-NOTE)'
+                : 'COURIER AWB NUMBER'}
+            </small>
 
-      {/* AWB / TRACKING */}
-      <div className="sn-label-awb">
-        <small>AWB / TRACKING NUMBER</small>
-        <strong>{shipment.trackingId || 'AWB PENDING'}</strong>
+            <strong>{courierAwb || 'AWB PENDING'}</strong>
 
-        <div className="sn-label-barcode">
-          <svg ref={barcodeRef} />
-        </div>
+            <span>
+              Docket: {shipment.docketNumber || '—'}
+            </span>
+          </div>
 
-        {shipment.docketNumber && (
-          <span>Docket: {shipment.docketNumber}</span>
-        )}
-      </div>
-
-      {/* DESTINATION */}
-      <div className="sn-label-destination">
-        <div className="sn-label-section-title">
-          <span>DELIVER TO</span>
-          <strong>DESTINATION</strong>
-        </div>
-
-        <div className="sn-label-recipient">
-          {shipment.deliveryName}
-        </div>
-
-        <div className="sn-label-address">
-          {shipment.deliveryAddress}
-          <br />
-          {shipment.deliveryCity}
-        </div>
-
-        <div className="sn-label-pincode">
-          PIN CODE: {shipment.deliveryPincode}
-        </div>
-
-        <div className="sn-label-phone">
-          {shipment.deliveryPhone}
-        </div>
-      </div>
-
-      {/* PAYMENT AND PARCEL DETAILS */}
-      <div className="sn-label-info-grid">
-        <div>
-          <small>PAYMENT MODE</small>
-          <strong className={paymentMode === 'COD' ? 'sn-label-cod' : 'sn-label-prepaid'}>
-            {paymentMode}
-          </strong>
-          {paymentMode === 'COD' && (
-            <span>Collect ₹{Number(shipment.codAmount || 0).toFixed(2)}</span>
+          {/* Display only an official courier QR supplied by its API */}
+          {!isSkyking && officialCourierQr && (
+            <img
+              src={officialCourierQr}
+              alt={`${courierName} official QR code`}
+            />
           )}
         </div>
 
-        <div>
-          <small>SHIPMENT WEIGHT</small>
-          <strong>{weight} KG</strong>
-        </div>
-
-        <div>
-          <small>SHIPPING MODE</small>
-          <strong>{shipment.shippingMode || 'STANDARD'}</strong>
-        </div>
-      </div>
-
-      {/* SENDER */}
-      <div className="sn-label-sender">
-        <div className="sn-label-section-title">
-          <span>SHIP FROM</span>
-        </div>
-
-        <strong>{shipment.pickupName}</strong>
-        <p>{shipment.pickupAddress}</p>
-        <p>{shipment.pickupCity} - {shipment.pickupPincode}</p>
-        <p>{shipment.pickupPhone}</p>
-      </div>
-
-      {/* RETURN ADDRESS */}
-      <div className="sn-label-return">
-        <small>RETURN ADDRESS</small>
-        <p>
-          {shipment.rtoName || shipment.pickupName}
-          {' | '}
-          {shipment.rtoAddress || shipment.pickupAddress}
-        </p>
-        <p>
-          {shipment.rtoCity || shipment.pickupCity}
-          {' - '}
-          {shipment.rtoPincode || shipment.pickupPincode}
-        </p>
-      </div>
-
-      {/* TRACKING QR */}
-      <div className="sn-label-footer">
-        {qrCode && (
-          <img src={qrCode} alt="Shipment tracking QR code" />
+        {/* AWB BARCODE */}
+        {courierAwb && (
+          <div className="sn-cl-barcode">
+            <svg ref={barcodeRef} />
+          </div>
         )}
 
-        <div>
-          <strong>SHIPNEXT</strong>
-          <span>Scan to track your shipment</span>
-          <span>Ship Smart. Deliver Faster.</span>
+        {/* DESTINATION */}
+        <div className="sn-cl-destination">
+          <div className="sn-cl-section-heading">
+            DELIVER TO
+          </div>
+
+          <strong className="sn-cl-recipient">
+            {shipment.deliveryName || '—'}
+          </strong>
+
+          <p>{shipment.deliveryAddress || ''}</p>
+          <p>{shipment.deliveryCity || ''}</p>
+
+          <p className="sn-cl-phone">
+            PHONE: {shipment.deliveryPhone || '—'}
+          </p>
+
+          <div className="sn-cl-pincode">
+            {shipment.deliveryPincode || '------'}
+          </div>
         </div>
+
+        {/* PAYMENT AND PARCEL DETAILS */}
+        <div className="sn-cl-info">
+          <div>
+            <small>PAYMENT MODE</small>
+
+            <strong className={
+              paymentMode === 'COD' ? 'sn-cl-cod' : ''
+            }>
+              {paymentMode}
+            </strong>
+
+            {paymentMode === 'COD' && (
+              <span>
+                COLLECT ₹
+                {Number(shipment.codAmount || 0).toFixed(2)}
+              </span>
+            )}
+          </div>
+
+          <div>
+            <small>WEIGHT</small>
+            <strong>{weight} KG</strong>
+          </div>
+
+          <div>
+            <small>SHIPMENT MODE</small>
+            <strong>{shipment.shippingMode || 'STANDARD'}</strong>
+          </div>
+        </div>
+
+        {/* SENDER */}
+        <div className="sn-cl-sender">
+          <div className="sn-cl-section-heading">
+            SHIP FROM
+          </div>
+
+          <strong>{shipment.pickupName || '—'}</strong>
+
+          <p>{shipment.pickupAddress || ''}</p>
+
+          <p>
+            {shipment.pickupCity || ''}
+            {' - '}
+            {shipment.pickupPincode || ''}
+          </p>
+
+          <p>PHONE: {shipment.pickupPhone || '—'}</p>
+        </div>
+
+        {/* RETURN ADDRESS */}
+        <div className="sn-cl-return">
+          <small>RETURN ADDRESS</small>
+
+          <p>
+            {shipment.rtoName || shipment.pickupName || '—'}
+          </p>
+
+          <p>
+            {shipment.rtoAddress || shipment.pickupAddress || ''}
+          </p>
+
+          <p>
+            {shipment.rtoCity || shipment.pickupCity || ''}
+            {' - '}
+            {shipment.rtoPincode || shipment.pickupPincode || ''}
+          </p>
+        </div>
+
+        {/* FOOTER */}
+        <div className="sn-cl-footer">
+          <strong>{courierName}</strong>
+          <span>Powered by ShipNext</span>
+        </div>
+
       </div>
 
-    </div>
+      <div className="no-print sn-cl-print-button">
+        <button
+          type="button"
+          onClick={() => printSection('label')}
+          className="booking-submit"
+        >
+          Print Shipping Label (4 × 6)
+        </button>
+      </div>
+    </>
+  );
+})()}
 
-    <div className="no-print" style={{
-      textAlign: 'center',
-      marginBottom: '35px',
-    }}>
-      <button
-        type="button"
-        onClick={() => printSection('label')}
-        className="booking-submit"
-      >
-        Download Shipping Label (PDF)
-      </button>
-    </div>
-  </>
-)}
+
 
     </div>
   );

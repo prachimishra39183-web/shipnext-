@@ -139,7 +139,74 @@ async function createShipment(payload) {
 
   return result.data;
 }
+async function generateShadowfaxLabel(awbNumber) {
+  if (!awbNumber) {
+    throw new Error('Shadowfax AWB number is required');
+  }
+  
 
+  const baseUrl =
+    process.env.SHADOWFAX_BASE_URL ||
+    'https://dale.shadowfax.in/api';
+
+  const response = await fetch(
+    `${baseUrl}/client/generate_label/`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Token ${process.env.SHADOWFAX_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        awb_number: awbNumber,
+        file_type: 'pdf',
+      }),
+    }
+  );
+
+  const result = await response.json();
+
+  if (!response.ok || result.message !== 'Success') {
+    throw new Error(
+      result.message || 'Shadowfax label generation failed'
+    );
+  }
+
+  return result.data.label_url;
+}
+// 3. Generate official Shadowfax shipping label
+async function generateLabel(awbNumber, fileType = 'pdf') {
+  const awb = String(awbNumber || '').trim();
+
+  if (!awb) {
+    throw new Error('Shadowfax AWB number is required to generate a label.');
+  }
+
+  if (!['pdf', 'prn'].includes(fileType)) {
+    throw new Error('Invalid label file type.');
+  }
+
+  const result = await shadowfaxRequest(
+    '/client/generate_label/',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        awb_number: awb,
+        file_type: fileType,
+      }),
+    }
+  );
+
+  if (result.message !== 'Success' || !result.data?.label_url) {
+    throw new Error(
+      result.errors?.message ||
+      result.message ||
+      'Shadowfax label generation failed.'
+    );
+  }
+
+  return result.data;
+}
 // 3. Track shipment
 async function trackShipment(awbNumber) {
   return shadowfaxRequest(
@@ -205,6 +272,7 @@ module.exports = {
   checkServiceability,
   getAvailableServices,
   createShipment,
+    generateLabel,
   trackShipment,
   cancelShipment,
   testShadowfaxPickup,

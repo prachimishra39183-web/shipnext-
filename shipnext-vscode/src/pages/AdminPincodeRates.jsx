@@ -6,18 +6,15 @@ import API_URL from '../config/api';
 import './AdminPincodeRates.css';
 
 const modeLabels = {
-  EXPRESS_AIR: 'Express Air',
-  NORMAL_AIR: 'Normal Air',
-  EXPRESS_SURFACE: 'Express Surface',
-  NORMAL_SURFACE: 'Normal Surface',
+    AIR: 'Air',
+  SURFACE: 'Surface',
 };
 
 const courierLabels = {
   DELHIVERY: 'Delhivery',
   SKYKING: 'Skyking',
-  BLUEDART: 'Blue Dart',
+  EKART: 'Ekart',
 };
-
 export default function AdminPincodeRates() {
   const [pickupPincode, setPickupPincode] = useState('');
   const [deliveryPincode, setDeliveryPincode] = useState('');

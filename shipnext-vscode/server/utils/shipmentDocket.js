@@ -34,7 +34,6 @@ function getProcessingDate(now = new Date()) {
 
   return processingDate;
 }
-
 function generateDocketNumber({
   shippingMode,
   recipientPaymentMode,
@@ -49,7 +48,15 @@ function generateDocketNumber({
   if (!['PREPAID', 'COD'].includes(paymentMode)) {
     throw new Error(`Invalid payment mode: ${paymentMode}`);
   }
+const validShippingModes = ['AIR', 'SURFACE'];
 
+const normalizedShippingMode = String(
+  shippingMode || ''
+).trim().toUpperCase();
+
+if (!validShippingModes.includes(normalizedShippingMode)) {
+  throw new Error(`Invalid shipping mode: ${shippingMode}`);
+}
   let prefix;
 
   // Multiple shipments
@@ -57,45 +64,12 @@ function generateDocketNumber({
     prefix = paymentMode === 'COD' ? 'SNMC' : 'SNMP';
   }
 
-  // Express Air Documents
-  else if (
-    shippingMode === 'EXPRESS_AIR' &&
-    shipmentType === 'DOCUMENT'
-  ) {
-    prefix = 'SNEA';
-  }
-
-  // Individual shipment prefixes
+  // Individual shipments
   else {
-    const prefixMap = {
-      EXPRESS_AIR: {
-        PREPAID: 'SNEAP',
-        COD: 'SNEAC',
-      },
-      NORMAL_AIR: {
-        PREPAID: 'SNESP',
-        COD: 'SNESC',
-      },
-      EXPRESS_SURFACE: {
-        PREPAID: 'SNGEP',
-        COD: 'SNGEC',
-      },
-      NORMAL_SURFACE: {
-        PREPAID: 'SNGSP',
-        COD: 'SNGSC',
-      },
-    };
-
-    prefix = prefixMap[shippingMode]?.[paymentMode];
+    prefix = paymentMode === 'COD' ? 'SNGC' : 'SNGP';
   }
 
-  if (!prefix) {
-    throw new Error(
-      `Invalid docket configuration: ${shippingMode}, ${paymentMode}`
-    );
-  }
-
-  // Use existing ShipNext 4 PM IST processing-date rule
+  // Existing 4 PM IST processing-date rule
   const processingDate = getProcessingDate(now);
 
   const date = processingDate
@@ -110,7 +84,6 @@ function generateDocketNumber({
 
   return `${prefix}-${date}-${uniqueCode}`;
 }
-
 module.exports = {
   getProcessingDate,
   generateDocketNumber,

@@ -37,7 +37,7 @@ const CustomerInvoices = lazy(() => import('./pages/CustomerInvoices.jsx'));
 const CustomerRefunds = lazy(() => import('./pages/CustomerRefunds.jsx'));
 const NdrManagement = lazy(() => import('./components/NdrManagement'));
 const RtoManagement = lazy(() => import('./components/RtoManagement'));
-
+const Shipments = lazy(() => import('./pages/Shipments.jsx'));
 // ADMIN PAGES
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard.jsx'));
 const AdminCustomers = lazy(() => import('./pages/AdminCustomers.jsx'));
@@ -54,14 +54,14 @@ const AdminPincodeBlockage = lazy(() => import('./pages/AdminPincodeBlockage.jsx
 const AdminCodRemittance = lazy(() => import('./pages/AdminCodRemittance.jsx'));
 const AdminPincodeRates = lazy(() => import('./pages/AdminPincodeRates.jsx'));
 const AdminRateApprovals = lazy(() => import('./pages/AdminRateApprovals.jsx'));
-const AdminCustomerAnalytics = lazy(() => import('./pages/AdminCustomerAnalytics.jsx'));
-const AdminCustomerHistory = lazy(() => import('./pages/AdminCustomerHistory'));
+
 const AdminRefunds = lazy(() => import('./pages/AdminRefunds.jsx'));
 const AdminCustomerDetails = lazy(() => import('./pages/AdminCustomerDetails'));
 const AdminSettings = lazy(() => import('./pages/AdminSettings.jsx'));
 const AdminRateMaster = lazy(() => import('./pages/AdminRateMaster.jsx'));
 const AdminStaffManagement = lazy(() => import('./pages/AdminStaffManagement'));
-
+const LabelPreview = lazy(() => import('./pages/LabelPreview.jsx'));
+const CustomerAnalytics = lazy(() => import('./pages/CustomerAnalytics.jsx'));
 function App() {
   return (
     <BrowserRouter>
@@ -87,6 +87,7 @@ function App() {
               <Route path="/enquiry" element={<Enquiry />} />
               <Route path="/track" element={<TrackShipment />} />
               <Route path="/track/:trackingId" element={<TrackShipment />} />
+              <Route path="/label-preview" element={<LabelPreview />} />
               <Route path="/products/:slug" element={<ProductPage />} />
               <Route path="/platform/:slug" element={<PlatformPage />} />
 
@@ -114,9 +115,13 @@ function App() {
                   <Route path="/ndr-management" element={<NdrManagement />} />
                   <Route path="/rto-management" element={<RtoManagement />} />
                   <Route path="/cod-remittance" element={<CustomerCodRemittance />} />
+                  <Route path="/analytics" element={<CustomerAnalytics />} />
                   <Route path="/settings" element={<CustomerSettings />} />
                   <Route path="/invoices" element={<CustomerInvoices />} />
-
+                  <Route
+  path="/shipment-management"
+  element={<Shipments />}
+/>
                 </Route>
               </Route>
 
@@ -167,14 +172,7 @@ function App() {
                   path="/admin/cod-remittance"
                   element={<AdminCodRemittance />}
                 />
-                <Route
-                  path="/admin/customer-analytics"
-                  element={<AdminCustomerAnalytics />}
-                />
-                <Route
-                  path="/admin/customer-history"
-                  element={<AdminCustomerHistory />}
-                />
+             
                 <Route
                   path="/admin/pincode-rates"
                   element={<AdminPincodeRates />}

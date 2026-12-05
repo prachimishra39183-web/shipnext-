@@ -42,14 +42,13 @@ const initialData = {
 const courierNames = {
   DELHIVERY: 'Delhivery',
   SKYKING: 'Skyking',
-  BLUEDART: 'Blue Dart',
   SHADOWFAX: 'Shadowfax',
   EKART: 'Ekart',
 };
 
 const modeNames = {
-  NORMAL_AIR: 'Air',
-  NORMAL_SURFACE: 'Surface',
+   AIR: 'AIR',
+  SURFACE: 'SURFACE'
 };
 
 const Field = ({
@@ -163,14 +162,18 @@ const [pickupError, setPickupError] = useState('');
 
   // SHIPPING RATE CALCULATOR
 const [rateMode, setRateMode] = useState(
-  calculatorData.selectedMode === 'EXPRESS_AIR' ||
-  !['NORMAL_AIR', 'NORMAL_SURFACE'].includes(calculatorData.selectedMode)
-    ? 'NORMAL_AIR'
-    : calculatorData.selectedMode
+  ['AIR', 'SURFACE'].includes(calculatorData.selectedMode)
+    ? calculatorData.selectedMode
+    : 'AIR'
 );
 const [selectedCourier, setSelectedCourier] = useState(
   calculatorData.selectedCourier || ''
 );
+
+const [ekartAccountType, setEkartAccountType] = useState(
+  calculatorData.ekartAccountType || 'B2C'
+);
+
 const [shipmentWeight, setShipmentWeight] = useState(
   calculatorData.weight || '0.5'
 );
@@ -202,7 +205,7 @@ const serviceableSurfaceCouriers = courierResults
   )
   .map((item) => item.courier)
  .filter((courier) =>
-  ['DELHIVERY', 'BLUEDART', 'SHADOWFAX', 'EKART', 'SKYKING'].includes(courier)
+  ['DELHIVERY', 'SHADOWFAX', 'EKART', 'SKYKING'].includes(courier)
 );
 
   // PACKAGE WEIGHT CALCULATIONS
@@ -424,10 +427,10 @@ const modes = [
   ...new Set([
     ...(Array.isArray(modeData.availableModes)
       ? modeData.availableModes.filter((mode) =>
-          ['NORMAL_AIR', 'NORMAL_SURFACE'].includes(mode)
+          ['NORMAL_AIR', 'SURFACE'].includes(mode)
         )
       : []),
-    ...(ekartPinCandidate ? ['NORMAL_SURFACE'] : []),
+    ...(ekartPinCandidate ? ['SURFACE'] : []),
   ]),
 ];
 setAvailableModes(modes);
@@ -632,10 +635,11 @@ try {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${sessionStorage.getItem('shipnextToken')}`,
         },
-        body: JSON.stringify({
-          mode: rateMode,
-          courier: 'EKART',
-        }),
+       body: JSON.stringify({
+  mode: rateMode,
+  courier: 'EKART',
+  ekartAccountType,
+}),
       }
     );
 
@@ -745,8 +749,12 @@ try {
       height: d.height || null,
 
       shippingMode: rateMode,
-      selectedCourier: rateMode.includes('AIR') ? 'SKYKING' : selectedCourier,
-      quotedShippingCharge: rateResult?.total ?? null,
+selectedCourier: rateMode.includes('AIR') ? 'SKYKING' : selectedCourier,
+
+ekartAccountType:
+  selectedCourier === 'EKART' ? ekartAccountType : 'B2C',
+
+quotedShippingCharge: rateResult?.total ?? null,
     };
   };
 
@@ -891,6 +899,7 @@ const handleSubmit = async () => {
                 ? Number(formData.codAmount)
                 : undefined,
             mode: rateMode,
+ekartAccountType,
           }),
         }
       );
@@ -1069,8 +1078,7 @@ const estimatedCodNet = Number(
                             </div>
                           ))}
                         </div>
-
-                        <h4>Available Shipping Modes</h4>
+                                  <h4>Available Shipping Modes</h4>
 
                         {availableModes.length > 0 ? (
                           <div className="sn-booking-mode-grid">
@@ -1151,6 +1159,47 @@ const estimatedCodNet = Number(
                                   />
                                 )}
                               </div>
+
+{selectedCourier === 'EKART' && (
+  <div className="sn-wizard-field">
+    <label htmlFor="ekartAccountType">
+      Ekart Account Type *
+    </label>
+
+    <select
+      id="ekartAccountType"
+      value={ekartAccountType}
+     onChange={(e) => {
+  const courier = e.target.value;
+
+  setSelectedCourier(courier);
+  setRateResult(null);
+  setRateError('');
+
+  if (courier === 'EKART') {
+    setEkartAccountType('B2C');
+    setAlternateEnabled(true);
+  } else {
+    setAlternateEnabled(false);
+  }
+}}
+    >
+      <option value="B2C">
+        B2C — Business to Customer
+      </option>
+
+      <option value="B2B">
+        B2B — Business to Business
+      </option>
+    </select>
+
+    <small>
+      {ekartAccountType === 'B2B'
+        ? 'B2B: First 10 kg, followed by additional 1 kg slabs.'
+        : 'B2C: First 500 g, followed by additional 500 g slabs.'}
+    </small>
+  </div>
+)}
 
                               <div className="sn-wizard-field">
                                 <label>Shipment Weight (kg) *</label>

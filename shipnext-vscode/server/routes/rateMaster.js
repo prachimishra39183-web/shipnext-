@@ -11,15 +11,13 @@ const router = express.Router();
 const COURIERS = [
   'DELHIVERY',
   'SKYKING',
-  'BLUE_DART',
-  'SHADOWFAX'
+  'SHADOWFAX',
+  'EKART'
 ];
 
 const MODES = [
-  'EXPRESS_AIR',
-  'NORMAL_AIR',
-  'EXPRESS_SURFACE',
-  'NORMAL_SURFACE'
+  'AIR',
+  'SURFACE'
 ];
 
 const ZONES = ['A', 'B', 'C1', 'C2', 'D1', 'D2', 'E', 'F'];

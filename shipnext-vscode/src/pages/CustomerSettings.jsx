@@ -11,9 +11,8 @@ import API_URL from '../config/api';
 import './CustomerSettings.css';
 
 const settingsItems = [
-  { id: 'company', title: 'Company Details', description: 'Manage company name, GST, PAN, address and contact details.', icon: Building2 },
+  { id: 'company', title: 'KYC Details', description: 'Manage company name, GST, PAN, address and contact details.', icon: Building2 },
   { id: 'pickup', title: 'Pickup Locations', description: 'Manage warehouses and pickup addresses.', icon: MapPin },
-  { id: 'bank', title: 'Bank Details', description: 'Manage bank details for COD remittances.', icon: Landmark },
   { id: 'invoices', title: 'Invoice Templates', description: 'Configure your invoice format and branding.', icon: FileText },
   { id: 'labels', title: 'Shipping Label Configuration', description: 'Customize shipping labels and printing preferences.', icon: Printer },
   { id: 'api', title: 'API & Integrations', description: 'Manage API access and integrations.', icon: Code },
@@ -597,9 +596,9 @@ branchName: profile.branchName || '',
 ifscCode: profile.ifscCode || '',
       }));
 
-      setMessage('Company details saved successfully.');
+      setMessage('KYC details saved successfully.');
     } catch (err) {
-      setError(err.message || 'Unable to save company details.');
+      setError(err.message || 'Unable to save KYC details.');
     } finally {
       setSaving(false);
     }
@@ -859,7 +858,7 @@ const deletePickup = async (id) => {
  {activeSection === 'company' ? (
   <div className="company-details-form-wrapper">
     <div className="company-settings-intro">
-      <h3>Company Details</h3>
+      <h3>KYC Details</h3>
       <p>Manage your business information and registered address.</p>
     </div>
 
@@ -879,12 +878,54 @@ const deletePickup = async (id) => {
         {renderField('State', 'state')}
         {renderField('PIN Code', 'pincode')}
       </div>
+      <br></br>
+           <div className="company-details-form-wrapper">
+    <form onSubmit={handleSave} className="company-details-form">
 
+      {error && (
+        <div className="company-form-message error">{error}</div>
+      )}
+
+      {message && (
+        <div className="company-form-message success">{message}</div>
+      )}
+        
+      <div className="company-form-section">
+        <div className="company-form-section-heading">
+          <Landmark size={19} />
+          <div>
+            <h3>Bank Account Information</h3>
+            <p>Bank account details for COD remittances and settlements</p>
+          </div>
+        </div>
+
+        <div className="company-form-grid">
+          {renderField('Account Holder Name', 'accountHolderName', 'Name as registered with bank', true)}
+          {renderField('Bank Name', 'bankName', 'Enter bank name', true)}
+          {renderField('Account Number', 'accountNumber', 'Enter bank account number', true)}
+          {renderField('Confirm Branch Name', 'branchName', 'Enter branch name')}
+          {renderField('IFSC Code', 'ifscCode', 'Enter 11-character IFSC code', true)}
+        </div>
+      </div>
+
+      <div className="company-form-actions">
+        <button type="submit" disabled={saving}>
+          {saving ? 'Saving...' : (
+            <>
+              <Save size={17} />
+              Save Bank Details
+            </>
+          )}
+        </button>
+      </div>
+    </form>
+  </div>
       <button type="submit" disabled={saving}>
-        {saving ? 'Saving...' : 'Save Company Details'}
+        {saving ? 'Saving...' : 'Save KYC Details'}
       </button>
     </form>
   </div>
+  
 ) : activeSection === 'pickup' ? (
   <div className="pickup-manager">
 
@@ -1002,48 +1043,8 @@ const deletePickup = async (id) => {
       </div>
     )}
   </div>
-  ) : activeSection === 'bank' ? (
-  <div className="company-details-form-wrapper">
-    <form onSubmit={handleSave} className="company-details-form">
 
-      {error && (
-        <div className="company-form-message error">{error}</div>
-      )}
-
-      {message && (
-        <div className="company-form-message success">{message}</div>
-      )}
-
-      <div className="company-form-section">
-        <div className="company-form-section-heading">
-          <Landmark size={19} />
-          <div>
-            <h3>Bank Account Information</h3>
-            <p>Bank account details for COD remittances and settlements</p>
-          </div>
-        </div>
-
-        <div className="company-form-grid">
-          {renderField('Account Holder Name', 'accountHolderName', 'Name as registered with bank', true)}
-          {renderField('Bank Name', 'bankName', 'Enter bank name', true)}
-          {renderField('Account Number', 'accountNumber', 'Enter bank account number', true)}
-          {renderField('Confirm Branch Name', 'branchName', 'Enter branch name')}
-          {renderField('IFSC Code', 'ifscCode', 'Enter 11-character IFSC code', true)}
-        </div>
-      </div>
-
-      <div className="company-form-actions">
-        <button type="submit" disabled={saving}>
-          {saving ? 'Saving...' : (
-            <>
-              <Save size={17} />
-              Save Bank Details
-            </>
-          )}
-        </button>
-      </div>
-    </form>
-  </div>
+  
   ) : activeSection === 'invoices' ? (
   <div className="invoice-settings-wrapper">
     {invoiceLoading ? (
@@ -1320,7 +1321,7 @@ const deletePickup = async (id) => {
 
   <div className="label-preview-heading">
     <small>COURIER PARTNER</small>
-    <strong>Blue Dart / Skyking / Delhivery</strong>
+    <strong> Skyking / Delhivery</strong>
   </div>
 </div>
 

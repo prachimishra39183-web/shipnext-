@@ -1,14 +1,23 @@
-const prisma = require('./prisma');
+require("dotenv").config();
 
-async function testConnection() {
+const { PrismaPg } = require("@prisma/adapter-pg");
+const { PrismaClient } = require("@prisma/client");
+
+const adapter = new PrismaPg({
+  connectionString: process.env.DATABASE_URL
+});
+
+const db = new PrismaClient({ adapter });
+
+async function test() {
   try {
-    await prisma.$connect();
-    console.log('Neon database connected successfully!');
+    const result = await db.$queryRawUnsafe("SELECT NOW()");
+    console.log("DATABASE CONNECTED:", result);
   } catch (error) {
-    console.error('Database connection failed:', error);
+    console.error("DATABASE ERROR:", error.message);
   } finally {
-    await prisma.$disconnect();
+    await db.$disconnect();
   }
 }
 
-testConnection();
+test();

@@ -344,18 +344,16 @@ setDeliveryLocation(data.deliveryLocation || null);
   }
   setHasCheckedServiceability(true);
 };
-
 const courierNames = {
   DELHIVERY: 'Delhivery',
   SKYKING: 'Skyking',
-  BLUEDART: 'Blue Dart',
   SHADOWFAX: 'Shadowfax',
+  EKART: 'Ekart',
 };
+
 const modeNames = {
-  EXPRESS_AIR: 'Express Air',
-  NORMAL_AIR: 'Normal Air',
-  EXPRESS_SURFACE: 'Express Surface',
-  NORMAL_SURFACE: 'Normal Surface',
+  AIR: 'Air',
+  SURFACE: 'Surface',
 };
 
 const formatMoney = (amount) =>
@@ -367,7 +365,7 @@ const formatMoney = (amount) =>
 const getCourierName = (courier) =>
   courierNames[courier] || courier || 'Not available';
 
-const SURFACE_COURIERS = ['DELHIVERY', 'BLUEDART', 'SHADOWFAX'];
+const SURFACE_COURIERS = ['DELHIVERY', 'SHADOWFAX'];
 
 const serviceableSurfaceCouriers = courierResults
   .filter(
@@ -550,60 +548,82 @@ D2C & B2B Logistics // 19,300+ PIN Codes · AI Carrier Core · Smart NDR.
         </section>
              
 
+
 <section
-  className={`quick-tools sn-home-tools-grid ${
-    rateResults.length > 0 ? 'has-rate-results' : 'without-rate-results'
+  className={`sn-premium-tools ${
+    rateResults.length > 0 ? 'sn-premium-has-results' : 'sn-premium-no-results'
   }`}
   id="track"
 >
+  <div className="sn-premium-tools-container">
 
-  {/* COLUMN 1: TRACK SHIPMENT */}
-  <div className="tool-card sn-track-card">
-    <div className="tool-icon">📍</div>
+    {/* TRACK SHIPMENT */}
+    <div className="sn-premium-track-card">
+      <div className="sn-premium-track-top">
+        <div className="sn-premium-icon sn-premium-track-icon">↗</div>
+        <span className="sn-premium-tag">SHIPMENT UPDATES</span>
+      </div>
 
-    <div className="tool-content">
-      <h3>Track your shipment</h3>
-      <p>Enter your ShipNext tracking ID to follow your parcel.</p>
+      <div className="sn-premium-track-content">
+        <span className="sn-premium-overline">STAY INFORMED</span>
+        <h2>Every shipment.<br />Every update.</h2>
+        <p>Track your parcel and stay connected with its delivery journey.</p>
 
-      <form onSubmit={handleTrackShipment}>
-        <input
-          type="text"
-          placeholder="Enter tracking ID"
-          value={trackingId}
-          onChange={(e) => setTrackingId(e.target.value)}
-          required
-        />
+        <form onSubmit={handleTrackShipment} className="sn-premium-track-form">
+          <input
+            type="text"
+            placeholder="Enter your tracking ID"
+            value={trackingId}
+            onChange={(e) => setTrackingId(e.target.value)}
+            required
+          />
+          <button type="submit">
+            Track shipment <span>→</span>
+          </button>
+        </form>
+      </div>
 
-        <button type="submit">Track →</button>
-      </form>
+      <div className="sn-premium-track-decoration">
+        <span>SHIPNEXT</span>
+        <div className="sn-premium-track-line"></div>
+      </div>
     </div>
-  </div>
 
-  {/* COLUMN 2: SHIPPING CALCULATOR INPUTS */}
-  <div className="tool-card sn-home-calculator">
-    <div className="tool-content">
-      <div className="sn-calculator-card">
-
-        <div className="sn-calculator-heading">
-          <div>
-            <span className="sn-eyebrow">SMART SHIPPING ESTIMATE</span>
-            <h2>Shipping Calculator</h2>
-            <p>Check PIN codes and estimate charges.</p>
-          </div>
-          <div className="sn-calculator-icon">₹</div>
+    {/* SHIPPING CALCULATOR */}
+    <div className="sn-premium-calculator-card">
+      <div className="sn-premium-calculator-header">
+        <div>
+          <span className="sn-premium-overline">SMART SHIPPING TOOLS</span>
+          <h2>Shipping Calculator</h2>
+          <p>Know your delivery options and estimated shipping charges.</p>
         </div>
 
-        {/* PIN CODE CHECK */}
-        <form onSubmit={handleServiceabilityCheck}>
-          <div className="sn-calc-pin-grid">
-            <div className="sn-calc-field">
-              <label htmlFor="home-calc-pickup">Pickup PIN</label>
+        <div className="sn-premium-icon sn-premium-rupee-icon">₹</div>
+      </div>
+
+      <div className="sn-premium-divider"></div>
+
+      {/* PIN CODE CHECK */}
+      <form onSubmit={handleServiceabilityCheck} className="sn-premium-pin-form">
+        <div className="sn-premium-section-heading">
+          <span className="sn-premium-step">01</span>
+          <div>
+            <h3>Delivery route</h3>
+            <p>Enter your pickup and destination PIN codes.</p>
+          </div>
+        </div>
+
+        <div className="sn-premium-pin-grid">
+          <div className="sn-premium-field">
+            <label htmlFor="home-calc-pickup">Pickup PIN code</label>
+            <div className="sn-premium-input-wrap">
+              <span>⌖</span>
               <input
                 id="home-calc-pickup"
                 type="text"
                 inputMode="numeric"
                 maxLength={6}
-                placeholder="Pickup PIN"
+                placeholder="Enter pickup PIN"
                 value={pickupPincode}
                 onChange={(e) => {
                   setPickupPincode(e.target.value.replace(/\D/g, '').slice(0, 6));
@@ -618,15 +638,18 @@ D2C & B2B Logistics // 19,300+ PIN Codes · AI Carrier Core · Smart NDR.
                 required
               />
             </div>
+          </div>
 
-            <div className="sn-calc-field">
-              <label htmlFor="home-calc-delivery">Delivery PIN</label>
+          <div className="sn-premium-field">
+            <label htmlFor="home-calc-delivery">Delivery PIN code</label>
+            <div className="sn-premium-input-wrap">
+              <span>◎</span>
               <input
                 id="home-calc-delivery"
                 type="text"
                 inputMode="numeric"
                 maxLength={6}
-                placeholder="Delivery PIN"
+                placeholder="Enter delivery PIN"
                 value={deliveryPincode}
                 onChange={(e) => {
                   setDeliveryPincode(e.target.value.replace(/\D/g, '').slice(0, 6));
@@ -642,65 +665,74 @@ D2C & B2B Logistics // 19,300+ PIN Codes · AI Carrier Core · Smart NDR.
               />
             </div>
           </div>
+        </div>
 
-          <button
-            type="submit"
-            className="sn-check-pin-btn"
-            disabled={checkingServiceability || calculatingRate}
-          >
-            {checkingServiceability ? 'Checking...' : 'Check PIN →'}
-          </button>
-        </form>
+        <button
+          type="submit"
+          className="sn-premium-primary-btn"
+          disabled={checkingServiceability || calculatingRate}
+        >
+          {checkingServiceability ? 'Checking PIN codes...' : 'Check delivery availability'}
+          <span>→</span>
+        </button>
+      </form>
 
-        {serviceabilityError && (
-          <div className="sn-calc-error">{serviceabilityError}</div>
-        )}
+      {serviceabilityError && (
+        <div className="sn-premium-error">{serviceabilityError}</div>
+      )}
 
-        {hasCheckedServiceability && (
-          <>
-            <div className="sn-calc-location-grid">
-              <div className="sn-calc-location">
-                <strong>Pickup</strong>
-                <p>
-                  {pickupLocation
-                    ? `${pickupLocation.district || 'District unavailable'}, ${pickupLocation.stateCode || 'State unavailable'}`
-                    : 'Location unavailable'}
-                </p>
-                <small>PIN: {pickupPincode}</small>
-              </div>
+      {hasCheckedServiceability && (
+        <div className="sn-premium-followup">
 
-              <div className="sn-calc-location">
-                <strong>Delivery</strong>
-                <p>
-                  {deliveryLocation
-                    ? `${deliveryLocation.district || 'District unavailable'}, ${deliveryLocation.stateCode || 'State unavailable'}`
-                    : 'Location unavailable'}
-                </p>
-                <small>PIN: {deliveryPincode}</small>
-              </div>
+          <div className="sn-premium-location-grid">
+            <div className="sn-premium-location">
+              <span className="sn-premium-location-label">PICKUP FROM</span>
+              <strong>
+                {pickupLocation
+                  ? `${pickupLocation.district || 'District unavailable'}, ${pickupLocation.stateCode || 'State unavailable'}`
+                  : 'Location unavailable'}
+              </strong>
+              <small>PIN {pickupPincode}</small>
             </div>
 
-            <div className="sn-serviceability-success">
-              <span className="sn-success-dot"></span>
-              PIN serviceability checked
+            <div className="sn-premium-location">
+              <span className="sn-premium-location-label">DELIVER TO</span>
+              <strong>
+                {deliveryLocation
+                  ? `${deliveryLocation.district || 'District unavailable'}, ${deliveryLocation.stateCode || 'State unavailable'}`
+                  : 'Location unavailable'}
+              </strong>
+              <small>PIN {deliveryPincode}</small>
             </div>
+          </div>
 
-            {availableModes.length > 0 ? (
-              <form onSubmit={calculateRate} className="sn-rate-form">
+          <div className="sn-premium-success">
+            <span className="sn-premium-success-dot"></span>
+            PIN serviceability check completed
+          </div>
 
-                <div className="sn-rate-form-heading">
-                  <span className="sn-eyebrow">SHIPMENT DETAILS</span>
-                  <h3>Package Information</h3>
+          {availableModes.length > 0 ? (
+            <form onSubmit={calculateRate} className="sn-premium-rate-form">
+
+              <div className="sn-premium-section-heading">
+                <span className="sn-premium-step">02</span>
+                <div>
+                  <h3>Package information</h3>
+                  <p>Enter your shipment details to calculate the estimate.</p>
                 </div>
+              </div>
 
-                <div className="sn-calc-pin-grid">
-                  <div className="sn-calc-field">
-                    <label htmlFor="home-calc-weight">Weight (kg)</label>
+              <div className="sn-premium-pin-grid">
+                <div className="sn-premium-field">
+                  <label htmlFor="home-calc-weight">Package weight (kg)</label>
+                  <div className="sn-premium-input-wrap">
+                    <span>⚖</span>
                     <input
                       id="home-calc-weight"
                       type="number"
                       min="0.5"
                       step="0.01"
+                      placeholder="e.g. 1"
                       value={shipmentWeight}
                       onChange={(e) => {
                         setShipmentWeight(e.target.value);
@@ -710,13 +742,17 @@ D2C & B2B Logistics // 19,300+ PIN Codes · AI Carrier Core · Smart NDR.
                       required
                     />
                   </div>
+                </div>
 
-                  <div className="sn-calc-field">
-                    <label htmlFor="home-calc-value">Value (₹)</label>
+                <div className="sn-premium-field">
+                  <label htmlFor="home-calc-value">Shipment value (₹)</label>
+                  <div className="sn-premium-input-wrap">
+                    <span>₹</span>
                     <input
                       id="home-calc-value"
                       type="number"
                       min="1"
+                      placeholder="e.g. 1000"
                       value={shipmentValue}
                       onChange={(e) => {
                         setShipmentValue(e.target.value);
@@ -727,120 +763,93 @@ D2C & B2B Logistics // 19,300+ PIN Codes · AI Carrier Core · Smart NDR.
                     />
                   </div>
                 </div>
+              </div>
 
-                {rateError && (
-                  <div className="sn-calc-error">{rateError}</div>
-                )}
+              {rateError && (
+                <div className="sn-premium-error">{rateError}</div>
+              )}
 
-                <button
-                  type="submit"
-                  className="sn-calculate-btn"
-                  disabled={
-                    calculatingRate ||
-                    checkingServiceability ||
-                    Number(shipmentWeight) < 0.5 ||
-                    Number(shipmentValue) <= 0
-                  }
-                >
-                  {calculatingRate ? 'Calculating...' : 'Calculate Rates →'}
-                </button>
-              </form>
-            ) : (
-              <p className="no-shipping-modes">
-                No shipping modes available for these PIN codes.
-              </p>
-            )}
-          </>
-        )}
-      </div>
-    </div>
-  </div>
-
-  {/* COLUMN 3: RATE COMPARISON */}
-{rateResults.length > 0 && (
-  <div className="tool-card sn-home-results">
-    <div className="tool-content">
-      <div className="sn-rate-results-section">
-
-        <div className="sn-rate-results-heading">
-          <div>
-            <span className="sn-eyebrow">SHIPNEXT ESTIMATE</span>
-            <h3>Rate Comparison</h3>
-            <p>
-              {rateResults.length > 0
-                ? `${rateResults.length} available options`
-                : 'Your estimated courier rates will appear here.'}
-            </p>
-          </div>
-
-          {rateResults.length > 0 && (
-            <span className="sn-rate-count">
-              {rateResults.length} RATES
-            </span>
+              <button
+                type="submit"
+                className="sn-premium-primary-btn"
+                disabled={
+                  calculatingRate ||
+                  checkingServiceability ||
+                  Number(shipmentWeight) < 0.5 ||
+                  Number(shipmentValue) <= 0
+                }
+              >
+                {calculatingRate ? 'Calculating your rates...' : 'Calculate shipping charges'}
+                <span>→</span>
+              </button>
+            </form>
+          ) : (
+            <div className="sn-premium-unavailable">
+              <strong>No shipping service available</strong>
+              <p>We currently do not have a shipping option for this PIN code combination.</p>
+            </div>
           )}
         </div>
-
-        {rateResults.length > 0 ? (
-          <>
-            <div className="sn-rate-results-list">
-              {rateResults.map((rate) => (
-                <div
-                  className="sn-rate-option"
-                  key={`${rate.courier}-${rate.mode}`}
-                >
-                  <div className="sn-rate-option-left">
-                    <div className="sn-rate-courier-icon">
-                      {getCourierName(rate.courier).charAt(0)}
-                    </div>
-
-                    <div className="sn-rate-courier-details">
-                      <strong>{getCourierName(rate.courier)}</strong>
-                      <span className="sn-rate-mode-label">
-                        {modeNames[rate.mode] || rate.mode}
-                      </span>
-
-                      {rate.estimatedDeliveryDays != null && (
-                        <small>
-                          EDD within {rate.estimatedDeliveryDays} days
-                        </small>
-                      )}
-
-                      {rate.edd && <small>{rate.edd}</small>}
-                    </div>
-                  </div>
-
-                  <div className="sn-rate-option-price">
-                    <strong>{formatMoney(rate.total)}</strong>
-                    <span>Estimated charge</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="sn-rate-results-footer">
-              Rates are estimates and subject to shipment verification.
-            </div>
-          </>
-        ) : (
-          <div className="sn-rate-empty">
-            <div className="sn-rate-empty-icon">₹</div>
-            <strong>No rates calculated yet</strong>
-            <p>
-              Check your pickup and delivery PIN codes, enter shipment
-              details, and calculate rates to see the comparison here.
-            </p>
-          </div>
-        )}
-
-        <p className="sn-calc-disclaimer">
-          Final charges may vary after shipment verification.
-        </p>
-      </div>
+      )}
     </div>
-  </div>
-  )}
 
+    {/* RATE COMPARISON */}
+    {rateResults.length > 0 && (
+      <div className="sn-premium-results-card">
+        <div className="sn-premium-results-header">
+          <div>
+            <span className="sn-premium-overline">YOUR SHIPPING ESTIMATE</span>
+            <h2>Available delivery options</h2>
+            <p>Compare the available rates for your shipment.</p>
+          </div>
+          <span className="sn-premium-rate-count">{rateResults.length} OPTIONS</span>
+        </div>
+
+        <div className="sn-premium-results-list">
+          {rateResults.map((rate, index) => (
+            <div
+              className="sn-premium-rate-option"
+              key={`${rate.courier}-${rate.mode}`}
+            >
+              <div className="sn-premium-rate-top">
+                <div className="sn-premium-courier-icon">
+                  {getCourierName(rate.courier).charAt(0)}
+                </div>
+
+                <span className="sn-premium-rate-index">
+                  OPTION {String(index + 1).padStart(2, '0')}
+                </span>
+              </div>
+
+              <div className="sn-premium-courier-details">
+                <strong>{getCourierName(rate.courier)}</strong>
+                <span>{modeNames[rate.mode] || rate.mode}</span>
+
+                {rate.estimatedDeliveryDays != null && (
+                  <small>Estimated delivery within {rate.estimatedDeliveryDays} days</small>
+                )}
+
+                {rate.edd && <small>{rate.edd}</small>}
+              </div>
+
+              <div className="sn-premium-rate-price">
+                <span>ESTIMATED CHARGE</span>
+                <strong>{formatMoney(rate.total)}</strong>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="sn-premium-results-footer">
+          <span>ⓘ</span>
+          Rates are estimates and subject to shipment verification.
+        </div>
+      </div>
+    )}
+
+  </div>
 </section>
+
 
 
 <br></br>

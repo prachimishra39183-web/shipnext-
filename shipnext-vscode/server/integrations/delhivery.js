@@ -81,7 +81,36 @@ async function createDelhiveryShipment(shipment) {
     body: body.toString(),
   });
 }
+async function generateDelhiveryLabel(awbNumber) {
+  if (!awbNumber) {
+    throw new Error('Delhivery AWB number is required');
+  }
 
+  const token = process.env.DELHIVERY_API_TOKEN;
+
+  const url = new URL(
+    'https://track.delhivery.com/api/p/packing_slip'
+  );
+
+  url.searchParams.set('wbns', awbNumber);
+  url.searchParams.set('pdf', 'True');
+
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: {
+      Authorization: `Token ${token}`,
+      Accept: 'application/pdf',
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      `Delhivery label failed: ${response.status} ${await response.text()}`
+    );
+  }
+
+  return Buffer.from(await response.arrayBuffer());
+}
 // TRACK DELHIVERY SHIPMENT
 async function trackDelhiveryShipment(awbNumber) {
   if (!awbNumber || !String(awbNumber).trim()) {
@@ -100,4 +129,5 @@ module.exports = {
   checkServiceability,
   createDelhiveryShipment,
   trackDelhiveryShipment,
+  generateDelhiveryLabel,
 };

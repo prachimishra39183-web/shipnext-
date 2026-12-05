@@ -235,7 +235,7 @@ function Login() {
                 className="sn-login-submit"
                 disabled={loading}
               >
-                <span>{loading ? 'Signing you in...' : 'Sign In to ShipNext'}</span>
+                <span>{loading ? 'Signing you in...' : 'Login In to ShipNext'}</span>
                 <span className="sn-login-submit-arrow">→</span>
               </button>
             </form>

@@ -36,17 +36,11 @@ const {
 } = require('../integrations/ekart');
 const router = express.Router();
 
-const VALID_MODES = [
-  'EXPRESS_AIR',
-  'NORMAL_AIR',
-  'EXPRESS_SURFACE',
-  'NORMAL_SURFACE',
-];
+const VALID_MODES = ['AIR', 'SURFACE'];
 
 const COURIERS = [
   'DELHIVERY',
   'SKYKING',
-  'BLUEDART',
 ];
 const ALLOWED_COURIERS = [
   ...COURIERS,
@@ -93,7 +87,7 @@ async function getDelhiveryPinStatus(pincode) {
 
 // Normalize courier names between blockage records and serviceability data.
 function getBlockageCourierKey(courier) {
-  return courier === 'BLUEDART' ? 'BLUE_DART' : courier;
+  return courier;
 }
 
 // Fetch all blockage records for the requested PIN codes.
@@ -367,10 +361,9 @@ router.post('/couriers/check', async (req, res) => {
           available: surfaceDelivery,
           surface: surfaceDelivery,
         },
-
-        availableModes: surfaceAvailable
-          ? ['EXPRESS_SURFACE']
-          : [],
+              availableModes: surfaceAvailable
+  ? ['SURFACE']
+  : [],
 
         checkStatus: 'COMPLETED',
       });
@@ -431,8 +424,8 @@ try {
     delivery: deliveryStatus,
 
     availableModes: serviceable
-      ? ['EXPRESS_SURFACE', 'NORMAL_SURFACE']
-      : [],
+  ? ['SURFACE']
+  : [],
 
     checkStatus: 'COMPLETED',
   });
@@ -640,21 +633,14 @@ router.post('/check', async (req, res) => {
 
       const availableModes = [];
 
-      if (courierBlocked.length === 0) {
-        if (airServiceable) {
-          availableModes.push(
-            'EXPRESS_AIR',
-            'NORMAL_AIR'
-          );
-        }
+      if (airServiceable) {
+  availableModes.push('AIR');
+}
 
-        if (surfaceServiceable) {
-          availableModes.push(
-            'EXPRESS_SURFACE',
-            'NORMAL_SURFACE'
-          );
-        }
-      }
+if (surfaceServiceable) {
+  availableModes.push('SURFACE');
+}
+      
 
       return {
         courier,
@@ -719,7 +705,7 @@ const shadowfaxBlocked = getCourierBlockages(
   const shadowfaxModes = [];
 
   if (surfaceAvailable && shadowfaxBlocked.length === 0) {
-    shadowfaxModes.push('EXPRESS_SURFACE');
+    shadowfaxModes.push('SURFACE');
   }
 
   courierResults.push({
@@ -783,10 +769,7 @@ try {
   const delhiveryModes = [];
 
   if (surfaceAvailable && delhiveryBlocked.length === 0) {
-    delhiveryModes.push(
-      'EXPRESS_SURFACE',
-      'NORMAL_SURFACE'
-    );
+   delhiveryModes.push('SURFACE');
   }
 
   courierResults.push({
@@ -916,7 +899,7 @@ router.post('/quote', async (req, res) => {
 // EKART: LIVE V3 SHIPPING QUOTE
 // =====================================================
 if (courier === 'EKART') {
-  if (!['NORMAL_SURFACE', 'EXPRESS_SURFACE'].includes(mode)) {
+  if (mode !== 'SURFACE') {
     return res.status(400).json({
       success: false,
       message: 'Ekart currently supports Surface shipments only.',
@@ -1006,8 +989,7 @@ if (courier === 'EKART') {
     paymentMode,
     invoiceAmount: shipmentValue,
     codAmount: paymentMode === 'COD' ? codAmount : 0,
-    serviceType:
-      mode === 'EXPRESS_SURFACE' ? 'EXPRESS' : 'SURFACE',
+     serviceType: 'SURFACE',
   });
 
   console.log(
@@ -1115,7 +1097,7 @@ return res.json({
     }
 
    
-const isAirMode = mode.endsWith('_AIR');
+const isAirMode = mode === 'AIR';
 
 // Skyking is the only supported Air courier.
 if (isAirMode && courier !== 'SKYKING') {
@@ -1222,7 +1204,7 @@ if (courier === 'SHADOWFAX') {
   );
 
 } else {
-  // Skyking, Delhivery and Blue Dart use their own PIN records.
+  // Skyking, Delhivery  use their own PIN records.
   zonePickup = locationRecords.find(
     (item) =>
       item.courier === courier &&
@@ -1283,31 +1265,6 @@ if (courier === 'SHADOWFAX') {
 
 const parcelWeight = Number(weight);
 
-// Blue Dart continues using existing ShipNext Standard pricing.
-if (courier === 'BLUEDART') {
-const pricingZone = getShippingZone(
-  zonePickup,
-  zoneDelivery
-);
-  const charge = calculateShippingCharge(
-    pricingZone,
-    mode.endsWith('_AIR') ? 'AIR' : 'SURFACE',
-    parcelWeight
-  );
-
-  return res.json({
-    success: true,
-    courier,
-    mode,
-    weight: parcelWeight,
-    total: charge.total,
-    base: charge.base,
-    additionalSlabs: charge.additionalSlabs,
-    additionalCharge: charge.additionalCharge,
-    pricingBasis: 'SHIPNEXT_STANDARD',
-    message: 'Blue Dart shipping charge calculated successfully.',
-  });
-}
 
 // All other supported couriers use RATE MASTER.xlsx.
 const rateZone = getRateMasterZone(
@@ -1363,17 +1320,27 @@ router.post(
   async (req, res) => {
     try {
       const {
-        pickupPincode,
-        deliveryPincode,
-        length,
-        width,
-        height,
-        weight,
-        paymentMode,
-        productValue,
-        codAmount,
-        mode,
-      } = req.body;
+  pickupPincode,
+  deliveryPincode,
+  length,
+  width,
+  height,
+  weight,
+  paymentMode,
+  productValue,
+  codAmount,
+  mode,
+  ekartAccountType = 'B2C',
+} = req.body;
+
+const accountType = String(ekartAccountType).toUpperCase();
+
+if (!['B2C', 'B2B'].includes(accountType)) {
+  return res.status(400).json({
+    success: false,
+    message: 'Invalid Ekart account type.',
+  });
+}
 
       if (
         !validPincode(pickupPincode) ||
@@ -1385,26 +1352,26 @@ router.post(
         });
       }
 
-      if (!['EXPRESS_SURFACE', 'NORMAL_SURFACE'].includes(mode)) {
+      if (mode !== 'SURFACE') {
         return res.status(400).json({
           success: false,
           message: 'Ekart supports Surface shipments only.',
         });
       }
 
-      const result = await checkV3Serviceability({
-        pickupPincode,
-        dropPincode: deliveryPincode,
-        length,
-        width,
-        height,
-        weight,
-        paymentMode,
-        invoiceAmount: productValue,
-        codAmount,
-        serviceType:
-          mode === 'EXPRESS_SURFACE' ? 'EXPRESS' : 'SURFACE',
-      });
+   const result = await checkV3Serviceability({
+  pickupPincode,
+  dropPincode: deliveryPincode,
+  length,
+  width,
+  height,
+  weight,
+  paymentMode,
+  invoiceAmount: productValue,
+  codAmount,
+  serviceType: 'SURFACE',
+  accountType,
+});
 
       console.log(
         'EKART V3 ROUTE RESPONSE:',

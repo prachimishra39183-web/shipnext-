@@ -10,18 +10,23 @@ const {
   createShipment: createShadowfaxShipment,
   trackShipment: trackShadowfaxShipment,
   testShadowfaxPickup,
+  generateShadowfaxLabel,
 } = require('../integrations/shadowfax');
 
 const {
   trackDelhiveryShipment,
   createDelhiveryShipment,
+  generateDelhiveryLabel,
 } = require('../integrations/delhivery');
+
 const {
   checkServiceability: checkEkartServiceability,
   checkV3Serviceability,
   createEkartShipment,
   trackEkartShipment,
+  generateEkartLabel,
 } = require('../integrations/ekart');
+
 const {
   authenticateToken,
   authorizeRole,
@@ -47,16 +52,12 @@ const {
 const router = express.Router();
 
 const VALID_MODES = [
-  'EXPRESS_AIR',
-  'NORMAL_AIR',
-  'EXPRESS_SURFACE',
-  'NORMAL_SURFACE',
+  'AIR',
+  'SURFACE',
 ];
-
 const COURIERS = [
   'DELHIVERY',
   'SKYKING',
-  'BLUEDART',
   'SHADOWFAX',
   'AMAZON',
   'XPRESBEES',
@@ -113,43 +114,26 @@ async function generateInvoiceNumber(tx, {
   shippingMode,
   paymentMode,
 }) {
-  const payment = String(paymentMode || 'PREPAID').toUpperCase();
+ const payment = String(
+  paymentMode || 'PREPAID'
+).toUpperCase();
 
-    let prefix;
+const prefixes = {
+  AIR: {
+    PREPAID: 'SNESP',
+    COD: 'SNESC',
+  },
+  SURFACE: {
+    PREPAID: 'SNGSP',
+    COD: 'SNGSC',
+  },
+};
 
-  // Express Air Documents
-  if (
-    shipmentType === 'DOCUMENT' &&
-    shippingMode === 'EXPRESS_AIR'
-  ) {
-    prefix = 'SNEA';
-  } else {
-    const prefixes = {
-      EXPRESS_AIR: {
-        PREPAID: 'SNEAP',
-        COD: 'SNEAC',
-      },
-      NORMAL_AIR: {
-        PREPAID: 'SNESP',
-        COD: 'SNESC',
-      },
-      EXPRESS_SURFACE: {
-        PREPAID: 'SNGEP',
-        COD: 'SNGEC',
-      },
-      NORMAL_SURFACE: {
-        PREPAID: 'SNGSP',
-        COD: 'SNGSC',
-      },
-    };
+const prefix = prefixes[shippingMode]?.[payment];
 
-    prefix = prefixes[shippingMode]?.[payment];
-
-    if (!prefix) {
-      throw new Error('Unable to determine invoice prefix.');
-    }
-  }
-
+if (!prefix) {
+  throw new Error('Unable to determine invoice prefix.');
+}
   // Financial year based on Indian Standard Time
   const parts = new Intl.DateTimeFormat('en-IN', {
     timeZone: 'Asia/Kolkata',
@@ -204,15 +188,14 @@ router.post(
         });
       }
 
-      const isAirMode =
-        mode === 'EXPRESS_AIR' || mode === 'NORMAL_AIR';
+     const isAirMode = mode === 'AIR';
 
-      if (isAirMode && requestedCourier !== 'SKYKING') {
-        return res.status(400).json({
-          success: false,
-          message: 'Air shipments are available only through Skyking.',
-        });
-      }
+if (isAirMode && requestedCourier !== 'SKYKING') {
+  return res.status(400).json({
+    success: false,
+    message: 'Air shipments are available only through Skyking.',
+  });
+}
     
 
       if (
@@ -275,12 +258,12 @@ router.post(
       }
 // EKART: VERIFY ROUTE AND GET ACTUAL EKART PRICE
 if (requestedCourier === 'EKART') {
-  if (!['EXPRESS_SURFACE', 'NORMAL_SURFACE'].includes(mode)) {
-    return res.status(400).json({
-      success: false,
-      message: 'Ekart supports Surface shipments only.',
-    });
-  }
+  if (mode !== 'SURFACE') {
+  return res.status(400).json({
+    success: false,
+    message: 'Ekart supports Surface shipments only.',
+  });
+}
 
   if (!draft.length || !draft.width || !draft.height) {
     return res.status(400).json({
@@ -493,37 +476,19 @@ const shippingCharge = rateResult.shippingCharge;
       let shippingCharge;
 let pricingBasis;
 
-if (requestedCourier === 'BLUEDART') {
-  // Blue Dart continues using existing ShipNext Standard rates.
-  const zone = getShippingZone(pickup, delivery);
+// All active couriers use RATE MASTER.xlsx.
+const rateZone = getRateMasterZone(pickup, delivery);
 
-  const pricingMode = mode.endsWith('_AIR')
-    ? 'AIR'
-    : 'SURFACE';
+const rateResult = calculateRateMaster({
+  courier: requestedCourier,
+  weight: weightKg,
+  zone: rateZone,
+  shipmentType: draft.shipmentType || 'NON_DOCUMENT',
+  mode,
+});
 
-  const charge = calculateShippingCharge(
-    zone,
-    pricingMode,
-    weightKg
-  );
-
-  shippingCharge = charge.total;
-  pricingBasis = 'SHIPNEXT_STANDARD';
-} else {
-  // Other couriers use RATE MASTER.xlsx.
-  const rateZone = getRateMasterZone(pickup, delivery);
-
-  const rateResult = calculateRateMaster({
-    courier: requestedCourier,
-    weight: weightKg,
-    zone: rateZone,
-    shipmentType: draft.shipmentType || 'NON_DOCUMENT',
-    mode,
-  });
-
-  shippingCharge = rateResult.shippingCharge;
-  pricingBasis = 'RATE_MASTER';
-}
+shippingCharge = rateResult.shippingCharge;
+pricingBasis = 'RATE_MASTER';
      console.log('SHIPNEXT RATE PREPARED:', {
   draftId: draft.id,
   pickupPincode,
@@ -542,12 +507,9 @@ await prisma.shipmentDraft.update({
     selectedCourier: requestedCourier,
     quotedShippingCharge: shippingCharge,
 
-    // Blue Dart retains ShipNext Standard pricing.
+  
     // Other couriers use Rate Master pricing.
-    shipNextRate:
-      requestedCourier === 'BLUEDART'
-        ? shippingCharge
-        : null,
+   shipNextRate: null,
 
     rateApprovalStatus: 'NOT_REQUIRED',
     selectedRateOption: requestedCourier,
@@ -1264,10 +1226,7 @@ if (draft.shippingMode !== item.mode) {
             if (weightKg < 0.5) {
               throw new Error('INVALID_WEIGHT');
             }
-           const isAirMode =
-  item.mode === 'EXPRESS_AIR' ||
-  item.mode === 'NORMAL_AIR';
-
+    const isAirMode = item.mode === 'AIR';
 let courier;
 
 if (isAirMode) {
@@ -1784,14 +1743,11 @@ router.put(
         data.shipmentType = type;
       }
 
-      if (body.shippingMode !== undefined) {
-        const modes = [
-          'EXPRESS_AIR',
-          'NORMAL_AIR',
-          'EXPRESS_SURFACE',
-          'NORMAL_SURFACE',
-        ];
-
+   if (body.shippingMode !== undefined) {
+  const modes = [
+    'AIR',
+    'SURFACE',
+  ];
         if (!modes.includes(body.shippingMode)) {
           return res.status(400).json({
             success: false,
@@ -2045,10 +2001,8 @@ if (!allowedCouriers.includes(requestedCourier)) {
           message: 'Please select a valid shipping mode.',
         });
       }
-      // Air modes are exclusively assigned to Skyking.
-const isAirMode =
-  mode === 'EXPRESS_AIR' ||
-  mode === 'NORMAL_AIR';
+  // Air shipments are exclusively assigned to Skyking.
+const isAirMode = mode === 'AIR';
 
 if (isAirMode && requestedCourier !== 'SKYKING') {
   return res.status(400).json({
@@ -2114,7 +2068,16 @@ if (requestedCourier === 'SHADOWFAX') {
             },
           });
 
+const ekartAccountTypeForShipment =
+  requestedCourier === 'EKART'
+    ? String(draft?.ekartAccountType || 'B2C').toUpperCase()
+    : 'B2C';
 
+if (!['B2C', 'B2B'].includes(ekartAccountTypeForShipment)) {
+  const error = new Error('Invalid Ekart account type.');
+  error.code = 'INVALID_EKART_ACCOUNT_TYPE';
+  throw error;
+}
           // Prevent booking the same draft more than once.
           const existingShipment = await tx.shipment.findUnique({
             where: {
@@ -2268,18 +2231,6 @@ if (requestedCourier === 'EKART') {
   charge = {
     total: ekartQuote,
   };
-} else if (requestedCourier === 'BLUEDART') {
-  const zone = getShippingZone(pickup, delivery);
-
-  const pricingMode = mode.endsWith('_AIR')
-    ? 'AIR'
-    : 'SURFACE';
-
-  charge = calculateShippingCharge(
-    zone,
-    pricingMode,
-    weightKg
-  );
 } else {
   const rateZone = getRateMasterZone(pickup, delivery);
 
@@ -2426,14 +2377,16 @@ if (!isCod) {
 }
 
           // Store selected mode in the draft.
-          await tx.shipmentDraft.update({
-            where: {
-              id: draft.id,
-            },
-            data: {
-              shippingMode: mode,
-            },
-          });
+         await tx.shipmentDraft.update({
+  where: {
+    id: draft.id,
+  },
+  data: {
+    shippingMode: mode,
+    selectedCourier: requestedCourier,
+    ekartAccountType: ekartAccountTypeForShipment,
+  },
+});
 bookingStage = 'Creating shipment';
 // Create confirmed ShipNext shipment.
 const shipment = await tx.shipment.create({
@@ -2445,6 +2398,7 @@ const shipment = await tx.shipment.create({
               docketNumber,
              
               courierPartner: selectedCourier,
+              ekartAccountType: ekartAccountTypeForShipment,
                 processingDate: getProcessingDate(),
               status: 'CONFIRMED',
               shippingMode: mode,
@@ -2619,6 +2573,19 @@ console.log('LIVE COURIER BOOKING CHECK:', {
         awbAssignedAt: new Date(),
       },
     });
+    try {
+  const shadowfaxLabel = await generateShadowfaxLabel(
+    String(shadowfaxResult.awb_number)
+  );
+
+  console.log('Shadowfax label generated successfully');
+} catch (labelError) {
+  console.error(
+    'Shadowfax label generation failed:',
+    labelError.message
+  );
+}
+
   } catch (shadowfaxError) {
     console.error('Shadowfax live booking error:', shadowfaxError);
 
@@ -2798,9 +2765,16 @@ result.shipment = await prisma.shipment.update({
     awbAssignedAt: new Date(),
   },
 });
+// Generate official Delhivery shipping label
+try {
+  const delhiveryLabel = await generateDelhiveryLabel(
+    String(delhiveryAwb)
+  );
 
-console.log('Delhivery AWB assigned:', delhiveryAwb);
-
+  console.log('Delhivery label generated successfully');
+} catch (labelError) {
+  console.error('Delhivery label generation failed:', labelError.message);
+}
 
   } catch (delhiveryError) {
     console.error(
@@ -2972,7 +2946,17 @@ if (requestedCourier === 'EKART') {
       result.shipment.trackingId
     );
 
-    const ekartResult = await createEkartShipment(ekartPayload);
+   const ekartAccountType =
+  String(result.shipment.ekartAccountType || 'B2C').toUpperCase();
+
+if (!['B2C', 'B2B'].includes(ekartAccountType)) {
+  throw new Error('Invalid Ekart account type.');
+}
+
+const ekartResult = await createEkartShipment(
+  ekartPayload,
+  ekartAccountType
+);
 
     console.log(
       'EKART SHIPMENT RESPONSE:',
@@ -3004,7 +2988,19 @@ if (
   awbAssignedAt: new Date(),
 },
     });
+try {
+  const ekartLabel = await generateEkartLabel(
+    [String(ekartAwb)],
+    ekartAccountType
+  );
 
+  console.log('Ekart label generated successfully');
+} catch (labelError) {
+  console.error(
+    'Ekart label generation failed:',
+    labelError.message
+  );
+}
     console.log('EKART TRACKING ID SAVED:', {
       shipNextTrackingId: result.shipment.trackingId,
       ekartTrackingId: ekartResult.tracking_id,
@@ -3660,8 +3656,8 @@ router.get(
   }
 );
 
-// GET LOGGED-IN CUSTOMER'S CONFIRMED SHIPMENTS
 
+// GET LOGGED-IN CUSTOMER'S SHIPMENTS WITH COMPLETE AVAILABLE DETAILS
 router.get(
   '/my',
   authenticateToken,
@@ -3676,31 +3672,109 @@ router.get(
           createdAt: 'desc',
         },
         select: {
+          // Shipment identification
           id: true,
           trackingId: true,
           docketNumber: true,
+          draftId: true,
+
+          // Customer ownership
+          customerId: true,
+          childAccountId: true,
+
+          // Shipment status and dates
           status: true,
-          shippingMode: true,
+          createdAt: true,
+          updatedAt: true,
+          processingDate: true,
+
+          // Pickup details
+          pickupName: true,
+          pickupPhone: true,
+          pickupAddress: true,
           pickupPincode: true,
+
+          // Delivery details
+          deliveryName: true,
+          deliveryPhone: true,
+          deliveryAddress: true,
           deliveryPincode: true,
+
+          // Shipment information
+          shippingMode: true,
           weightGrams: true,
+          productValue: true,
+
+          // Courier information
+          courierPartner: true,
+          courierAwb: true,
+          awbAssignedAt: true,
+          labelUrl: true,
+          courierLabelQrUrl: true,
+
+          // Pricing and payment
           shippingCharge: true,
           paymentMode: true,
-          createdAt: true,
-          pickupName: true,
-pickupPhone: true,
-pickupAddress: true,
+          selectedRateOption: true,
 
-deliveryName: true,
-deliveryPhone: true,
-deliveryAddress: true,
-          courierPartner: true,
+          // COD information
           recipientPaymentMode: true,
-codAmount: true,
-codCollectionStatus: true,
-codRemittanceStatus: true,
-codCollectedAt: true,
-codRemittanceReference: true,
+          codAmount: true,
+          codCharge: true,
+          codNetAmount: true,
+          codCollectionStatus: true,
+          codCollectedAt: true,
+          codRemittanceStatus: true,
+          codRemittanceReference: true,
+          codRemittedAt: true,
+          codSettlementStatus: true,
+          codSettlementReference: true,
+          codSettledAt: true,
+
+          // Cancellation information
+          cancellationStatus: true,
+          cancellationReason: true,
+          cancellationNote: true,
+          cancelledAt: true,
+
+          // NDR history
+          ndrRecords: {
+            orderBy: {
+              reportedAt: 'desc',
+            },
+            select: {
+              id: true,
+              attemptNumber: true,
+              reason: true,
+              status: true,
+              actionRequired: true,
+              remarks: true,
+              nextAttemptDate: true,
+              reportedAt: true,
+              resolvedAt: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          },
+
+          // RTO history
+          rtoRecords: {
+            orderBy: {
+              initiatedAt: 'desc',
+            },
+            select: {
+              id: true,
+              reason: true,
+              status: true,
+              returnAwb: true,
+              remarks: true,
+              initiatedAt: true,
+              deliveredAt: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          },
+
         },
       });
 
@@ -3718,94 +3792,8 @@ codRemittanceReference: true,
     }
   }
 );
-// CUSTOMER REQUESTS SHIPMENT CANCELLATION
-router.post(
-  '/:id/cancel',
-  authenticateToken,
-  authorizeRole('CUSTOMER'),
-  async (req, res) => {
-    try {
-      const { reason, note } = req.body;
-      const shipmentId = req.params.id;
 
-      const validReasons = [
-        'Ordered by mistake',
-        'Incorrect shipment details',
-        'Customer requested cancellation',
-        'Duplicate shipment booking',
-        'Delivery address changed',
-        'Other',
-      ];
 
-      if (!validReasons.includes(reason)) {
-        return res.status(400).json({
-          success: false,
-          message: 'Please select a valid cancellation reason.',
-        });
-      }
-
-      if (reason === 'Other' && !String(note || '').trim()) {
-        return res.status(400).json({
-          success: false,
-          message: 'Please explain your cancellation reason.',
-        });
-      }
-
-      const shipment = await prisma.shipment.findFirst({
-        where: {
-          id: shipmentId,
-          customerId: req.user.userId,
-        },
-      });
-
-      if (!shipment) {
-        return res.status(404).json({
-          success: false,
-          message: 'Shipment not found.',
-        });
-      }
-
-      if (!['PENDING', 'CONFIRMED'].includes(shipment.status)) {
-        return res.status(400).json({
-          success: false,
-          message: 'This shipment can no longer be cancelled online.',
-        });
-      }
-
-      if (
-        shipment.cancellationStatus === 'PENDING' ||
-        shipment.cancellationStatus === 'APPROVED'
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: 'A cancellation request already exists for this shipment.',
-        });
-      }
-
-      await prisma.shipment.update({
-        where: { id: shipmentId },
-        data: {
-          cancellationReason: reason,
-          cancellationNote: reason === 'Other' ? String(note).trim() : null,
-          cancellationStatus: 'PENDING',
-        },
-      });
-
-      return res.status(202).json({
-        success: true,
-        message: 'Your cancellation request has been submitted. It is awaiting review.',
-      });
-
-    } catch (error) {
-      console.error('Shipment cancellation request error:', error);
-
-      return res.status(500).json({
-        success: false,
-        message: 'Unable to submit cancellation request.',
-      });
-    }
-  }
-);
 // TRACK A SHIPMENT USING SHIPNEXT TRACKING ID
 
 router.get('/track/:trackingId', async (req, res) => {
@@ -3973,4 +3961,107 @@ async function validateChildAccount(req, res, next) {
     });
   }
 }
+// GET OFFICIAL COURIER SHIPPING LABEL
+router.get(
+  '/label/:shipmentId',
+  authenticateToken,
+  async (req, res) => {
+    try {
+      const { shipmentId } = req.params;
+
+      const shipment = await prisma.shipment.findUnique({
+        where: { id: shipmentId },
+      });
+
+      if (!shipment) {
+        return res.status(404).json({
+          success: false,
+          message: 'Shipment not found.',
+        });
+      }
+
+      // Allow only the shipment owner or an admin
+      const role = String(req.user.role || '').toUpperCase();
+
+      if (
+        role !== 'ADMIN' &&
+        String(shipment.customerId) !== String(req.user.userId)
+      ) {
+        return res.status(403).json({
+          success: false,
+          message: 'You are not authorized to access this label.',
+        });
+      }
+
+      if (!shipment.courierAwb) {
+        return res.status(400).json({
+          success: false,
+          message: 'Courier AWB has not been assigned yet.',
+        });
+      }
+
+      const courier = String(shipment.courierPartner || '').toUpperCase();
+      const awb = String(shipment.courierAwb);
+
+      // DELHIVERY
+      if (courier === 'DELHIVERY') {
+        const pdf = await generateDelhiveryLabel(awb);
+
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader(
+          'Content-Disposition',
+          `inline; filename="ShipNext-${shipment.trackingId}-label.pdf"`
+        );
+
+        return res.send(pdf);
+      }
+
+      // EKART
+      if (courier === 'EKART') {
+        const pdf = await generateEkartLabel([awb]);
+
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader(
+          'Content-Disposition',
+          `inline; filename="ShipNext-${shipment.trackingId}-label.pdf"`
+        );
+
+        return res.send(pdf);
+      }
+
+      // SHADOWFAX
+      if (courier === 'SHADOWFAX') {
+        const labelUrl = await generateShadowfaxLabel(awb);
+
+        if (!labelUrl || typeof labelUrl !== 'string') {
+          throw new Error('Shadowfax did not return a valid label URL.');
+        }
+
+        return res.redirect(labelUrl);
+      }
+
+      // SKYKING
+      if (courier === 'SKYKING') {
+        return res.status(501).json({
+          success: false,
+          message:
+            'Skyking official label retrieval is not configured yet. Use the Skyking C-note for now.',
+        });
+      }
+
+      return res.status(400).json({
+        success: false,
+        message: 'Official label retrieval is not configured for this courier.',
+      });
+
+    } catch (error) {
+      console.error('COURIER LABEL DOWNLOAD ERROR:', error);
+
+      return res.status(500).json({
+  success: false,
+  message: error.message || 'Unable to generate courier shipping label.',
+});
+    }
+  }
+);
 module.exports = router;

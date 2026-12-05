@@ -39,32 +39,23 @@ function generateDocketNumber({
 
   // Express Air Documents
   else if (
-    shippingMode === 'EXPRESS_AIR' &&
+    shippingMode === 'AIR' &&
     shipmentType === 'DOCUMENT'
   ) {
     prefix = 'SNEA';
   }
 
   // Individual shipment prefixes
-  else {
-    const prefixMap = {
-      EXPRESS_AIR: {
-        PREPAID: 'SNEAP',
-        COD: 'SNEAC',
-      },
-      NORMAL_AIR: {
-        PREPAID: 'SNESP',
-        COD: 'SNESC',
-      },
-      EXPRESS_SURFACE: {
-        PREPAID: 'SNGEP',
-        COD: 'SNGEC',
-      },
-      NORMAL_SURFACE: {
-        PREPAID: 'SNGSP',
-        COD: 'SNGSC',
-      },
-    };
+  const prefixMap = {
+  AIR: {
+    PREPAID: 'SNESP',
+    COD: 'SNESC',
+  },
+  SURFACE: {
+    PREPAID: 'SNGSP',
+    COD: 'SNGSC',
+  },
+};
 
     prefix = prefixMap[shippingMode]?.[paymentMode];
   }

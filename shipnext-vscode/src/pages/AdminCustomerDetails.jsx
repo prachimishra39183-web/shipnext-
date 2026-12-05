@@ -417,7 +417,7 @@ export default function AdminCustomerDetails() {
   }, [shipments]);
 
   const courierStats = useMemo(() => {
-    const couriers = ['DELHIVERY', 'SKYKING', 'BLUEDART', 'SHADOWFAX'];
+    const couriers = ['DELHIVERY', 'SKYKING', 'SHADOWFAX'];
 
     return couriers.map((courier) => {
       const records = shipments.filter(

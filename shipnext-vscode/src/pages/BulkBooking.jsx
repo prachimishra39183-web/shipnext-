@@ -5,10 +5,9 @@ import API_URL from '../config/api';
 import '../styles.css';
 
 const MODE_LABELS = {
-  EXPRESS_AIR: 'Express Air',
-  NORMAL_AIR: 'Normal Air',
-  EXPRESS_SURFACE: 'Express Surface',
-  NORMAL_SURFACE: 'Normal Surface',
+  AIR: 'Air',
+  SURFACE: 'Surface',
+
 };
 const CSV_HEADERS = [
   'input_wbns',

@@ -142,12 +142,97 @@ function AdminDashboard() {
 // Data for graphical dashboard
 const [allShipments, setAllShipments] = useState([]);
 const [allCustomers, setAllCustomers] = useState([]);
-const [pricingView, setPricingView] = useState('B2C');
+const [pricingView, setPricingView] = useState('B2B');
+
 const [walletOverview, setWalletOverview] = useState({
   totalWalletBalance: '0.00',
   totalCredits: '0.00',
   totalDebits: '0.00',
 });
+// B2B / B2C shipment separation
+const b2bShipments = allShipments.filter((shipment) => {
+  const courier = String(
+    shipment.courierPartner || ''
+  ).trim().toUpperCase();
+
+  const accountType = String(
+    shipment.ekartAccountType || ''
+  ).trim().toUpperCase();
+
+  // All non-Ekart shipments are B2B.
+  // Ekart B2B shipments are also B2B.
+  return courier !== 'EKART' || accountType === 'B2B';
+});
+
+const b2cShipments = allShipments.filter((shipment) => {
+  const courier = String(
+    shipment.courierPartner || ''
+  ).trim().toUpperCase();
+
+  const accountType = String(
+    shipment.ekartAccountType || ''
+  ).trim().toUpperCase();
+
+  // Only explicitly classified Ekart B2C shipments.
+  return courier === 'EKART' && accountType === 'B2C';
+});
+
+// Selected dashboard data
+const activeShipments =
+  pricingView === 'B2B' ? b2bShipments : b2cShipments;
+
+const activeShipmentCount = activeShipments.length;
+
+const activePendingShipments = activeShipments.filter(
+  (shipment) => ['PENDING', 'CONFIRMED'].includes(
+    String(shipment.status || '').toUpperCase()
+  )
+).length;
+
+const activeInTransitShipments = activeShipments.filter(
+  (shipment) =>
+    ['PICKED_UP', 'IN_TRANSIT'].includes(
+      String(shipment.status || '').toUpperCase()
+    )
+).length;
+
+const activeDeliveredShipments = activeShipments.filter(
+  (shipment) =>
+    String(shipment.status || '').toUpperCase() === 'DELIVERED'
+).length;
+console.log('DASHBOARD FILTER CHECK:', {
+  selectedTab: pricingView,
+  totalShipments: allShipments.length,
+  b2bShipments: b2bShipments.length,
+  b2cShipments: b2cShipments.length,
+  selectedShipments: activeShipments.length,
+});
+
+const b2cCustomerCount = new Set(
+  b2cShipments
+    .map((shipment) => shipment.customerId)
+    .filter(Boolean)
+).size;
+
+const activeDashboardStats = {
+  totalCustomers:
+    pricingView === 'B2B'
+      ? allCustomers.length
+      : b2cCustomerCount,
+
+  totalShipments: activeShipmentCount,
+
+  codRemittance:
+    pricingView === 'B2B'
+      ? dashboardStats.codRemittance ?? '—'
+      : '—',
+
+  walletBalance:
+    pricingView === 'B2B'
+      ? `₹${walletOverview.totalWalletBalance}`
+      : '—',
+};
+
   const [statsLoading, setStatsLoading] = useState(true);
   const [customerSearch, setCustomerSearch] = useState('');
 const [customerResults, setCustomerResults] = useState([]);
@@ -211,6 +296,7 @@ setAllShipments(shipments);
     fetchStats();
   }, []);
 
+// CUSTOMER SEARCH
 useEffect(() => {
   if (!customerSearchFocused) return;
 
@@ -240,7 +326,18 @@ useEffect(() => {
     } catch (error) {
       console.error('Customer search error:', error);
       setCustomerResults([]);
-      useEffect(() => {
+    } finally {
+      setCustomerSearchLoading(false);
+    }
+  };
+
+  const timer = setTimeout(searchCustomers, 250);
+
+  return () => clearTimeout(timer);
+}, [customerSearch, customerSearchFocused]);
+
+// WALLET OVERVIEW
+useEffect(() => {
   const fetchWalletOverview = async () => {
     try {
       const token = sessionStorage.getItem('shipnextToken');
@@ -254,11 +351,14 @@ useEffect(() => {
       const data = await response.json();
 
       if (!response.ok || !data.success) {
-        throw new Error(data.message || 'Unable to load wallet overview');
+        throw new Error(
+          data.message || 'Unable to load wallet overview'
+        );
       }
 
       setWalletOverview({
-        totalWalletBalance: data.stats?.totalWalletBalance || '0.00',
+        totalWalletBalance:
+          data.stats?.totalWalletBalance || '0.00',
         totalCredits: data.stats?.totalCredits || '0.00',
         totalDebits: data.stats?.totalDebits || '0.00',
       });
@@ -269,20 +369,12 @@ useEffect(() => {
 
   fetchWalletOverview();
 }, []);
-    } finally {
-      setCustomerSearchLoading(false);
-    }
-  };
+    
 
-  const timer = setTimeout(searchCustomers, 250);
-
-  return () => clearTimeout(timer);
-}, [customerSearch, customerSearchFocused]);
 // Monthly shipment trend
 const monthlyShipmentData = Array.from({ length: 12 }, (_, index) => {
   const monthDate = new Date(new Date().getFullYear(), index, 1);
-
-  const count = allShipments.filter((shipment) => {
+const count = activeShipments.filter((shipment) => {
     if (!shipment.createdAt) return false;
 
     const date = new Date(shipment.createdAt);
@@ -312,9 +404,9 @@ const shipmentStatusData = [
   'RTO',
 ].map((status) => ({
   name: status.replaceAll('_', ' '),
-  value: allShipments.filter(
-    (shipment) => shipment.status === status
-  ).length,
+value: activeShipments.filter(
+  (shipment) => shipment.status === status
+).length,
 })).filter((item) => item.value > 0);
 
 // Monthly customer registrations
@@ -340,21 +432,21 @@ const monthlyCustomerData = Array.from({ length: 12 }, (_, index) => {
 });
 
 const trackingOverview = {
-  total: allShipments.length,
+  total: activeShipments.length,
 
-  awaitingPickup: allShipments.filter((s) =>
+  awaitingPickup: activeShipments.filter((s) =>
     ['PENDING', 'CONFIRMED'].includes(s.status)
   ).length,
 
-  inTransit: allShipments.filter((s) =>
+  inTransit: activeShipments.filter((s) =>
     ['PICKED_UP', 'IN_TRANSIT'].includes(s.status)
   ).length,
 
-  outForDelivery: allShipments.filter(
+  outForDelivery: activeShipments.filter(
     (s) => s.status === 'OUT_FOR_DELIVERY'
   ).length,
 
-  delivered: allShipments.filter(
+  delivered: activeShipments.filter(
     (s) => s.status === 'DELIVERED'
   ).length,
 };
@@ -584,7 +676,7 @@ const trackingStages = [
     </div>
     <div className="sn-admin-top-user">
       <strong>{adminName}</strong>
-      <span>Administrator</span>
+     
     </div>
   </div>
 
@@ -788,7 +880,9 @@ const trackingStages = [
           <p>{stat.label}</p>
 
           <h3>
-            {statsLoading ? '...' : dashboardStats[stat.key]}
+            {statsLoading
+  ? '...'
+  : activeDashboardStats[stat.key] ?? '—'}
           </h3>
         </div>
 

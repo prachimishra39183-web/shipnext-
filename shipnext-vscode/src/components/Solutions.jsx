@@ -584,12 +584,9 @@ function PricingMatrix({ onBook }) {
   const [result, setResult] = useState(null);
 
   const modeLabels = {
-    EXPRESS_AIR: 'Express Air',
-    NORMAL_AIR: 'Normal Air',
-    EXPRESS_SURFACE: 'Express Surface',
-    NORMAL_SURFACE: 'Normal Surface',
-  };
-
+  AIR: 'Air',
+  SURFACE: 'Surface',
+};
   const checkServiceability = async (event) => {
     event.preventDefault();
     setError('');

@@ -13,7 +13,6 @@ const VALID_COURIERS = [
   'ALL',
   'DELHIVERY',
   'SKYKING',
-  'BLUE_DART',
   'SHADOWFAX',
 ];
 

@@ -22,6 +22,7 @@
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "jsonwebtoken": "^9.0.3",
+    "leaflet": "^1.9.4",
     "lucide-react": "^1.74.0",
     "multer": "^2.5.0",
     "pdfkit": "^0.21.0",
@@ -31,6 +32,7 @@
     "qrcode.react": "^4.2.0",
     "razorpay": "^2.9.8",
     "react-barcode": "^1.6.1",
+    "react-leaflet": "^5.0.0",
     "recharts": "^3.11.3"
   },
   "devDependencies": {

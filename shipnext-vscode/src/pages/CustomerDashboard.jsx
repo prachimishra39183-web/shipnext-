@@ -12,6 +12,7 @@ import {
   CreditCard,
     Truck,
   CheckCircle2,
+  ChartNoAxesCombined ,
 } from 'lucide-react';
 
 import {
@@ -460,11 +461,20 @@ const walletActivityData = Array.from({ length: 6 }, (_, index) => {
       <LayoutDashboard size={19} />
       <span>Dashboard</span>
     </a>
-
+    <Link to="/analytics" className="sn-customer-nav-link">
+  <ChartNoAxesCombined size={19} />
+  <span>Analytics</span>
+</Link>
+           
+           <Link to="/shipment-management" className="sn-customer-nav-link">
+  <Truck size={19} />
+  <span>Shipments</span>
+</Link>
     <Link to="/shipments" className="sn-customer-nav-link">
       <Package size={19} />
-      <span>My Shipments</span>
+      <span>Ship Parcel</span>
     </Link>
+
 
     <div className="sn-customer-menu-group">
 
