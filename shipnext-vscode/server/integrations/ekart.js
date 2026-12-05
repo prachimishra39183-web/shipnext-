@@ -64,7 +64,13 @@ async function getEkartToken(accountType = 'B2C') {
 
   const { clientId, username, password } =
     getEkartCredentials(type);
-
+ 
+    console.log('Ekart credential configuration:', {
+  accountType: type,
+  clientIdPresent: Boolean(clientId),
+  usernamePresent: Boolean(username),
+  passwordPresent: Boolean(password),
+});
   const response = await fetch(
     `${BASE_URL}/integrations/v2/auth/token/${encodeURIComponent(clientId)}`,
     {
