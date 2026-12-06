@@ -28,6 +28,12 @@ const {
 } = require('../integrations/ekart');
 
 const {
+  createShippingXpressOrder,
+  trackShippingXpressOrder,
+  getShippingXpressOrderDetails,
+} = require('../integrations/shippingxpress');
+
+const {
   authenticateToken,
   authorizeRole,
 } = require('../middleware/auth');
@@ -62,6 +68,7 @@ const COURIERS = [
   'AMAZON',
   'XPRESBEES',
   'EKART',
+    'SHIPPINGXPRESS',
 ];
 async function checkShadowfaxMode(pickupPincode, deliveryPincode, mode) {
   const isAir = mode.endsWith('_AIR');
@@ -552,36 +559,40 @@ router.post(
   async (req, res) => {
     try {
       const {
-        pickupName,
-        pickupPhone,
-        pickupAddress,
-        pickupPincode,
-        deliveryName,
-        deliveryPhone,
-        deliveryAddress,
-        deliveryPincode,
-        weight,
-        shipmentType,
-        itemCategory,
-        itemName,
-        itemDescription,
-        paymentMode,
-codAmount,
-
-      } = req.body;
+  pickupName,
+  pickupPhone,
+  pickupAddress,
+  pickupPincode,
+  deliveryName,
+  deliveryPhone,
+  deliveryEmail,
+  deliveryAddress,
+  deliveryCity,
+  deliveryState,
+  deliveryPincode,
+  weight,
+  shipmentType,
+  itemCategory,
+  itemName,
+  itemDescription,
+  paymentMode,
+  codAmount,
+} = req.body;
 
       const requiredFields = {
-        pickupName,
-        pickupPhone,
-        pickupAddress,
-        pickupPincode,
-        deliveryName,
-        deliveryPhone,
-        deliveryAddress,
-        deliveryPincode,
-        weight,
-        
-      };
+  pickupName,
+  pickupPhone,
+  pickupAddress,
+  pickupPincode,
+  deliveryName,
+  deliveryPhone,
+  deliveryEmail,
+  deliveryAddress,
+  deliveryCity: req.body.deliveryCity,
+  deliveryState,
+  deliveryPincode,
+  weight,
+};
 
       for (const [field, value] of Object.entries(requiredFields)) {
         if (
@@ -595,6 +606,16 @@ codAmount,
           });
         }
       }
+               if (
+  !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
+    String(deliveryEmail).trim()
+  )
+) {
+  return res.status(400).json({
+    success: false,
+    message: 'Please enter a valid recipient email address.',
+  });
+}
 
       if (
         !/^[0-9]{10}$/.test(String(pickupPhone)) ||
@@ -751,10 +772,12 @@ if (
           pickupPincode: String(pickupPincode),
          pickupCity: req.body.pickupCity.trim(),
           deliveryName: deliveryName.trim(),
-          deliveryPhone: String(deliveryPhone),
-          deliveryAddress: deliveryAddress.trim(),
-          deliveryPincode: String(deliveryPincode),
-           deliveryCity: req.body.deliveryCity.trim(),
+deliveryPhone: String(deliveryPhone),
+deliveryEmail: String(deliveryEmail).trim().toLowerCase(),
+deliveryAddress: deliveryAddress.trim(),
+deliveryPincode: String(deliveryPincode),
+deliveryCity: req.body.deliveryCity.trim(),
+deliveryState: deliveryState.trim(),
 productValue: Number(req.body.productValue),
           weightGrams: Math.round(weightKg * 1000),
           paymentMode: normalizedPaymentMode,
@@ -1644,9 +1667,11 @@ router.put(
         'pickupCity',
         'deliveryName',
         'deliveryPhone',
-        'deliveryAddress',
-        'deliveryPincode',
-        'deliveryCity',
+       'deliveryEmail',
+'deliveryAddress',
+'deliveryPincode',
+'deliveryCity',
+'deliveryState',
         'rtoName',
         'rtoPhone',
         'rtoAddress',
@@ -1669,6 +1694,18 @@ router.put(
               : String(body[field]).trim();
         }
       }
+      if (body.deliveryEmail !== undefined) {
+  const email = String(body.deliveryEmail).trim();
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Please enter a valid recipient email address.',
+    });
+  }
+
+  data.deliveryEmail = email.toLowerCase();
+}
 
       if (body.weight !== undefined) {
         const weight = Number(body.weight);
@@ -2406,7 +2443,10 @@ const shipment = await tx.shipment.create({
               pickupName: draft.pickupName,
               pickupPhone: draft.pickupPhone,
               pickupAddress: draft.pickupAddress,
-             pickupPincode: '395010',
+            pickupPincode:
+  requestedCourier === 'EKART'
+    ? '395010'
+    : draft.pickupPincode,
               deliveryName: draft.deliveryName,
               deliveryPhone: draft.deliveryPhone,
               deliveryAddress: draft.deliveryAddress,
@@ -3025,7 +3065,7 @@ try {
     });
   }
 }
-
+// SHIPPINGXPRESS LIVE BOOKING WILL GO HERE
 return res.status(201).json({
   success: true,
   message: result.isCod
@@ -3114,7 +3154,99 @@ return res.status(201).json({
     }
   }
 );
+router.post(
+  '/shippingxpress/track',
+  authenticateToken,
+  authorizeRole('CUSTOMER'),
+  async (req, res) => {
+    try {
+      const { trackingId } = req.body;
 
+      if (!trackingId) {
+        return res.status(400).json({
+          success: false,
+          message: 'ShipNext tracking ID is required.',
+        });
+      }
+
+      const shipment = await prisma.shipment.findFirst({
+        where: {
+          trackingId: String(trackingId).trim(),
+          customerId: req.user.userId,
+          courierPartner: 'SHIPPINGXPRESS',
+        },
+      });
+
+      if (!shipment) {
+        return res.status(404).json({
+          success: false,
+          message: 'ShippingXpress shipment not found.',
+        });
+      }
+
+      if (!shipment.courierAwb) {
+        return res.status(409).json({
+          success: false,
+          message: 'ShippingXpress AWB has not been assigned yet.',
+          trackingId: shipment.trackingId,
+        });
+      }
+
+      const trackingResult =
+        await trackShippingXpressOrder(shipment.courierAwb);
+
+      return res.json({
+        success: true,
+        trackingId: shipment.trackingId,
+        awbNumber: shipment.courierAwb,
+        tracking: trackingResult,
+      });
+    } catch (error) {
+      console.error('ShippingXpress tracking error:', error);
+
+      return res.status(502).json({
+        success: false,
+        message: 'Unable to fetch ShippingXpress tracking.',
+      });
+    }
+  }
+);
+
+router.post(
+  '/shippingxpress/order-details',
+  authenticateToken,
+  authorizeRole('ADMIN'),
+  async (req, res) => {
+    try {
+      const { orderId } = req.body;
+
+      if (!orderId) {
+        return res.status(400).json({
+          success: false,
+          message: 'ShippingXpress order ID is required.',
+        });
+      }
+
+      const orderDetails =
+        await getShippingXpressOrderDetails(orderId);
+
+      return res.json({
+        success: true,
+        orderDetails,
+      });
+    } catch (error) {
+      console.error(
+        'ShippingXpress order details error:',
+        error
+      );
+
+      return res.status(502).json({
+        success: false,
+        message: 'Unable to fetch ShippingXpress order details.',
+      });
+    }
+  }
+);
 // ADMIN: CUSTOMER AUTOCOMPLETE SUGGESTIONS
 
 router.get(

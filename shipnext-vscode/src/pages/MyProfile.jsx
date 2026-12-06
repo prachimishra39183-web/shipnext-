@@ -17,7 +17,7 @@ function MyProfile() {
   bankName: '',
   accountHolderName: '',
   accountNumber: '',
-  branchName: '',
+  ChildhName: '',
   ifscCode: '',
   });
 
@@ -27,6 +27,7 @@ function MyProfile() {
     cancelledCheque: null,
   });
 
+const [documentStatuses, setDocumentStatuses] = useState([]);
   const [error, setError] = useState('');
 const [message, setMessage] = useState('');
 const [loadingProfile, setLoadingProfile] = useState(true);
@@ -53,6 +54,7 @@ useEffect(() => {
         ...previous,
         ...data.profile,
       }));
+      setDocumentStatuses(data.documents || []);
     } catch (err) {
       setError(err.message || 'Unable to load profile.');
     } finally {
@@ -62,7 +64,22 @@ useEffect(() => {
 
   fetchProfile();
 }, []);
+const requiredDocumentTypes = [
+  'AADHAAR',
+  'PAN',
+  'CANCELLED_CHEQUE',
+];
 
+const allDocumentsApproved = requiredDocumentTypes.every((type) =>
+  documentStatuses.some(
+    (doc) =>
+      doc.documentType === type &&
+      doc.verificationStatus === 'APPROVED'
+  )
+);
+
+const getDocumentStatus = (type) =>
+  documentStatuses.find((doc) => doc.documentType === type);
   const handleChange = (event) => {
     setProfile((previous) => ({
       ...previous,
@@ -102,6 +119,7 @@ useEffect(() => {
       [name]: file,
     }));
   };
+
 const handleSubmit = async (event) => {
   event.preventDefault();
 
@@ -113,6 +131,7 @@ const handleSubmit = async (event) => {
 
     const token = sessionStorage.getItem('shipnextToken');
 
+    // 1. Save profile information
     const response = await fetch(`${API_URL}/api/profile/me`, {
       method: 'PUT',
       headers: {
@@ -133,13 +152,68 @@ const handleSubmit = async (event) => {
       ...data.profile,
     }));
 
-    setMessage('Your profile has been saved successfully.');
+    // 2. Prepare selected KYC documents
+    const formData = new FormData();
+
+    if (documents.aadhaar) {
+      formData.append('aadhaar', documents.aadhaar);
+    }
+
+    if (documents.pan) {
+      formData.append('pan', documents.pan);
+    }
+
+    if (documents.cancelledCheque) {
+      formData.append('cancelledCheque', documents.cancelledCheque);
+    }
+
+    // 3. Upload documents only when files are selected
+    const hasDocuments =
+      documents.aadhaar ||
+      documents.pan ||
+      documents.cancelledCheque;
+
+    if (hasDocuments) {
+      const uploadResponse = await fetch(
+        `${API_URL}/api/profile/documents`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          body: formData,
+        }
+      );
+
+      const uploadData = await uploadResponse.json();
+
+      if (!uploadResponse.ok) {
+        throw new Error(
+          uploadData.message || 'Profile saved, but KYC upload failed.'
+        );
+      }
+
+      setDocuments({
+        aadhaar: null,
+        pan: null,
+        cancelledCheque: null,
+      });
+
+      setMessage(
+        'Profile saved and KYC documents uploaded successfully. Your documents are awaiting admin verification.'
+      );
+    } else {
+      setMessage('Your profile has been saved successfully.');
+    }
+
   } catch (err) {
     setError(err.message || 'Unable to save profile.');
   } finally {
     setSaving(false);
   }
 };
+
+
   const documentFields = [
     {
       name: 'aadhaar',
@@ -371,12 +445,12 @@ const handleSubmit = async (event) => {
     </div>
 
     <div className="sn-profile-field">
-      <label>Branch Name</label>
+      <label>Child Name</label>
       <input
         name="branchName"
         value={profile.branchName}
         onChange={handleChange}
-        placeholder="Enter branch name"
+        placeholder="Enter Child name"
       />
     </div>
 
@@ -393,7 +467,25 @@ const handleSubmit = async (event) => {
     </div>
   </div>
 </section>
+<section className="sn-profile-approval-banner">
+  <h3>Account Verification</h3>
 
+  {allDocumentsApproved ? (
+    <>
+      <strong>✓ Your account is approved!</strong>
+      <p>You can now access Ship Parcel and book shipments.</p>
+      <Link to="/book-shipment">Go to Ship Parcel →</Link>
+    </>
+  ) : (
+    <>
+      <strong>Verification pending</strong>
+      <p>
+        Your ShipNext account will be approved after Aadhaar,
+        PAN and Cancelled Cheque have all been verified by admin.
+      </p>
+    </>
+  )}
+</section>
           <section className="sn-profile-card sn-profile-kyc">
             <div className="sn-profile-section-heading">
               <div>
@@ -432,9 +524,40 @@ const handleSubmit = async (event) => {
                     </span>
                   </div>
 
-                  <h3>{document.title}</h3>
-                  <p>{document.description}</p>
+                      <h3>{document.title}</h3>
+<p>{document.description}</p>
 
+{(() => {
+  const status = getDocumentStatus(
+    document.name === 'aadhaar'
+      ? 'AADHAAR'
+      : document.name === 'pan'
+      ? 'PAN'
+      : 'CANCELLED_CHEQUE'
+  );
+
+  return (
+    <div className="sn-profile-document-status">
+      <strong>
+        Status: {status?.verificationStatus || 'NOT UPLOADED'}
+      </strong>
+
+      {status?.rejectionReason && (
+        <p className="sn-profile-rejection-reason">
+          Reason: {status.rejectionReason}
+        </p>
+      )}
+
+      {status?.verificationStatus === 'PENDING' && (
+        <p>Your document is awaiting admin verification.</p>
+      )}
+
+      {status?.verificationStatus === 'APPROVED' && (
+        <p>Document verified successfully.</p>
+      )}
+    </div>
+  );
+})()}
                   <label
                     className="sn-profile-upload"
                     htmlFor={`profile-${document.name}`}

@@ -216,6 +216,8 @@ model ShipmentDraft {
   itemCategory           String?
   itemDescription        String?
   itemName               String?
+  deliveryEmail          String?
+deliveryState          String?
   shipmentType           ShipmentType  @default(DOCUMENT)
   codAmount              Decimal?      @db.Decimal(12, 2)
   paymentMode            String        @default("PREPAID")
@@ -223,6 +225,7 @@ model ShipmentDraft {
   productValue           Decimal?      @db.Decimal(12, 2)
   deliveryCity           String?
   pickupCity             String?
+  
   approvedShippingCharge Decimal?      @db.Decimal(12, 2)
   delhiveryExpressRate   Decimal?      @db.Decimal(12, 2)
   delhiveryStandardRate  Decimal?      @db.Decimal(12, 2)
@@ -356,22 +359,31 @@ model AdminNotification {
 }
 
 model CustomerDocument {
-  id            String               @id @default(uuid())
-  customerId    String
-  documentType  CustomerDocumentType
-  originalName  String
-  mimeType      String
-  fileSize      Int
-  encryptedData Bytes
-  encryptionIv  String
-  authTag       String
-  createdAt     DateTime             @default(now())
-  updatedAt     DateTime             @updatedAt
-  customer      User                 @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  id             String                     @id @default(uuid())
+  customerId     String
+  documentType   CustomerDocumentType
+  originalName   String
+  mimeType       String
+  fileSize       Int
+  encryptedData  Bytes
+  encryptionIv   String
+  authTag        String
+
+  verificationStatus DocumentVerificationStatus @default(PENDING)
+  reviewedAt         DateTime?
+  reviewedById       String?
+  rejectionReason    String?
+
+  createdAt      DateTime                   @default(now())
+  updatedAt      DateTime                   @updatedAt
+
+  customer       User                       @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
   @@unique([customerId, documentType])
   @@index([customerId])
+  @@index([verificationStatus])
 }
+
 
 model ChildAccount {
   id                 String             @id @default(uuid())
@@ -683,7 +695,11 @@ enum UserRole {
   CUSTOMER
   ADMIN
 }
-
+enum DocumentVerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
 enum ShipmentStatus {
   PENDING
   CONFIRMED
@@ -704,7 +720,6 @@ enum ShippingMode {
   AIR
   SURFACE
 }
-
 enum CourierPartner {
   DELHIVERY
   SKYKING
@@ -713,6 +728,7 @@ enum CourierPartner {
   AMAZON
   XPRESBEES
   EKART
+  SHIPPINGXPRESS
 }
 
 enum ShipmentType {

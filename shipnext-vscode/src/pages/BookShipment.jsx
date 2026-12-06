@@ -3,7 +3,6 @@ import { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import API_URL from '../config/api';
 import './BookShipment.css';
-
 const initialData = {
   paymentMode: 'PREPAID',
   codAmount: '',
@@ -14,8 +13,10 @@ const initialData = {
   pickupPincode: '',
   deliveryName: '',
   deliveryPhone: '',
+  deliveryEmail: '',
   deliveryAddress: '',
   deliveryCity: '',
+  deliveryState: '',
   deliveryPincode: '',
   rtoName: '',
   rtoPhone: '',
@@ -170,13 +171,30 @@ const [selectedCourier, setSelectedCourier] = useState(
   calculatorData.selectedCourier || ''
 );
 
-const [ekartAccountType, setEkartAccountType] = useState(
-  calculatorData.ekartAccountType || 'B2C'
-);
 
 const [shipmentWeight, setShipmentWeight] = useState(
   calculatorData.weight || '0.5'
 );
+
+
+
+const [ekartAccountType, setEkartAccountType] = useState(
+  calculatorData.ekartAccountType || 'B2C'
+);
+
+
+// Ekart requires B2B for shipments weighing 10 kg or more.
+useEffect(() => {
+  if (
+    selectedCourier === 'EKART' &&
+    Number(shipmentWeight) >= 5 &&
+    ekartAccountType !== 'B2B'
+  ) {
+    setEkartAccountType('B2B');
+    setRateResult(null);
+    setRateError('');
+  }
+}, [selectedCourier, shipmentWeight, ekartAccountType]);
 const [rateResult, setRateResult] = useState(() => {
   if (
     calculatorData.estimatedRate !== undefined &&
@@ -491,7 +509,15 @@ const defaultMode =
 
 const handleRateCalculation = async () => {
   const isEkart = selectedCourier === 'EKART';
-
+if (
+  isEkart &&
+  Number(shipmentWeight) >= 5 &&
+  ekartAccountType !== 'B2B'
+) {
+  setEkartAccountType('B2B');
+  setRateError('B2B is mandatory for Ekart shipments of 10 kg or more. Please calculate again.');
+  return;
+}
   if (isEkart) {
     const requiredEkartFields = [
       ['Pickup contact name', formData.pickupName],
@@ -717,6 +743,14 @@ try {
       deliveryAddress: d.deliveryAddress,
       deliveryCity: d.deliveryCity,
       deliveryPincode: d.deliveryPincode,
+      
+      deliveryName: d.deliveryName,
+deliveryPhone: d.deliveryPhone,
+deliveryEmail: d.deliveryEmail,
+deliveryAddress: d.deliveryAddress,
+deliveryCity: d.deliveryCity,
+deliveryState: d.deliveryState,
+deliveryPincode: d.deliveryPincode,
 
       weight: shipmentWeight,
       productValue: Number(d.productValue),
@@ -801,7 +835,14 @@ const validateStep = (step) => {
   const requiredFields = {
     0: ['pickupPincode', 'deliveryPincode'],
     1: ['pickupName', 'pickupPhone', 'pickupAddress', 'pickupCity'],
-    2: ['deliveryName', 'deliveryPhone', 'deliveryAddress', 'deliveryCity'],
+   2: [
+  'deliveryName',
+  'deliveryPhone',
+  'deliveryEmail',
+  'deliveryAddress',
+  'deliveryCity',
+  'deliveryState',
+],
     3: [],
     4: ['itemName', 'productValue'],
     5: ['weight'],
@@ -834,7 +875,15 @@ const validateStep = (step) => {
     alert('Please enter a valid 10-digit pickup phone number.');
     return false;
   }
-
+if (
+  step === 2 &&
+  !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
+    String(formData.deliveryEmail).trim()
+  )
+) {
+  alert('Please enter a valid recipient email address.');
+  return false;
+}
   if (
     step === 2 &&
     !/^\d{10}$/.test(formData.deliveryPhone)
@@ -1160,7 +1209,7 @@ const estimatedCodNet = Number(
                                 )}
                               </div>
 
-{selectedCourier === 'EKART' && (
+                                {selectedCourier === 'EKART' && (
   <div className="sn-wizard-field">
     <label htmlFor="ekartAccountType">
       Ekart Account Type *
@@ -1169,22 +1218,17 @@ const estimatedCodNet = Number(
     <select
       id="ekartAccountType"
       value={ekartAccountType}
-     onChange={(e) => {
-  const courier = e.target.value;
-
-  setSelectedCourier(courier);
-  setRateResult(null);
-  setRateError('');
-
-  if (courier === 'EKART') {
-    setEkartAccountType('B2C');
-    setAlternateEnabled(true);
-  } else {
-    setAlternateEnabled(false);
-  }
-}}
+      disabled={Number(shipmentWeight) >= 5}
+      onChange={(e) => {
+        setEkartAccountType(e.target.value);
+        setRateResult(null);
+        setRateError('');
+      }}
     >
-      <option value="B2C">
+      <option
+        value="B2C"
+        disabled={Number(shipmentWeight) >= 5}
+      >
         B2C — Business to Customer
       </option>
 
@@ -1194,9 +1238,11 @@ const estimatedCodNet = Number(
     </select>
 
     <small>
-      {ekartAccountType === 'B2B'
-        ? 'B2B: First 10 kg, followed by additional 1 kg slabs.'
-        : 'B2C: First 500 g, followed by additional 500 g slabs.'}
+      {Number(shipmentWeight) >= 5
+        ? 'B2B is mandatory for shipments weighing 5 kg or more.'
+        : ekartAccountType === 'B2B'
+          ? 'B2B: First 10 kg, followed by additional 1 kg slabs.'
+          : 'B2C: First 500 g, followed by additional 500 g slabs.'}
     </small>
   </div>
 )}
@@ -1802,6 +1848,13 @@ const estimatedCodNet = Number(
                     maxLength={10}
                     inputMode="numeric"
                   />
+                  <Field
+  {...fieldProps}
+  label="Recipient Email"
+  name="deliveryEmail"
+  type="email"
+  required
+/>
                  <Area
   {...fieldProps}
   label="Complete Delivery Address"
@@ -1820,7 +1873,12 @@ const estimatedCodNet = Number(
                     label="City"
                     name="deliveryCity"
                   />
-                
+                 <Field
+  {...fieldProps}
+  label="State"
+  name="deliveryState"
+  required
+/>
 
                   {selectedCourier === 'EKART' ? (
   <div className="sn-wizard-full sn-wizard-info">

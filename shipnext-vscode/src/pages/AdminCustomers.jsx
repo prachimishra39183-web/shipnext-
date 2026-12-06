@@ -15,6 +15,54 @@ function AdminCustomers() {
   const [selectedDocument, setSelectedDocument] = useState(null);
   const [documentLoading, setDocumentLoading] = useState(false);
   const [documentError, setDocumentError] = useState('');
+  const [reviewLoading, setReviewLoading] = useState(false);
+const [rejectionReason, setRejectionReason] = useState('');
+const [reviewError, setReviewError] = useState('');
+const [customerSearch, setCustomerSearch] = useState('');
+const [customerSearchFocused, setCustomerSearchFocused] = useState(false);
+const [customerSearchLoading, setCustomerSearchLoading] = useState(false);
+const [customerResults, setCustomerResults] = useState([]);
+const [selectedCustomer, setSelectedCustomer] = useState(null);
+
+// CUSTOMER SEARCH — SAME AS ADMIN DASHBOARD
+useEffect(() => {
+  if (!customerSearchFocused) return;
+
+  const searchCustomers = async () => {
+    try {
+      setCustomerSearchLoading(true);
+
+      const token = sessionStorage.getItem('shipnextToken');
+      const query = customerSearch.trim();
+
+      const response = await fetch(
+        `${API_URL}/api/shipments/admin/customer-suggestions?q=${encodeURIComponent(query)}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Customer search failed');
+      }
+
+      setCustomerResults(data.results || []);
+    } catch (error) {
+      console.error('Customer search error:', error);
+      setCustomerResults([]);
+    } finally {
+      setCustomerSearchLoading(false);
+    }
+  };
+
+  const timer = setTimeout(searchCustomers, 250);
+
+  return () => clearTimeout(timer);
+}, [customerSearch, customerSearchFocused]);
 
   useEffect(() => {
     const fetchCustomers = async () => {
@@ -101,17 +149,101 @@ function AdminCustomers() {
       const blob = await response.blob();
       const documentUrl = URL.createObjectURL(blob);
 
-      setSelectedDocument({
-        url: documentUrl,
-        name: customer.name,
-        type: documentType
-      });
+      const document = customer.customerDocuments?.find(
+  (doc) => doc.documentType === documentType
+);
+
+setSelectedDocument({
+  url: documentUrl,
+  name: customer.name,
+  customerId: customer.id,
+  type: documentType,
+  status: document?.verificationStatus || 'PENDING',
+});
+setRejectionReason('');
+setReviewError('');
     } catch (err) {
       setDocumentError(err.message || 'Unable to load document.');
     } finally {
       setDocumentLoading(false);
     }
   };
+
+const handleKycReview = async (action) => {
+  if (!selectedDocument || reviewLoading) return;
+
+  if (action === 'REJECT' && !rejectionReason.trim()) {
+    setReviewError('Please enter a rejection reason.');
+    return;
+  }
+
+  if (
+    action === 'APPROVE' &&
+    !window.confirm('Are you sure you want to approve this KYC document?')
+  ) {
+    return;
+  }
+
+  try {
+    setReviewLoading(true);
+    setReviewError('');
+
+    const token = sessionStorage.getItem('shipnextToken');
+
+    const response = await fetch(
+      `${API_URL}/api/admin/customers/${selectedDocument.customerId}/documents/${selectedDocument.type}/review`,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          action,
+          rejectionReason: action === 'REJECT'
+            ? rejectionReason.trim()
+            : null,
+        }),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || 'Unable to review KYC document.');
+    }
+
+    const updatedDocument = data.document;
+
+    setCustomers((previous) =>
+      previous.map((customer) =>
+        customer.id === selectedDocument.customerId
+          ? {
+              ...customer,
+              customerDocuments: customer.customerDocuments.map((doc) =>
+                doc.documentType === selectedDocument.type
+                  ? { ...doc, ...updatedDocument }
+                  : doc
+              ),
+            }
+          : customer
+      )
+    );
+
+    setSelectedDocument((previous) => ({
+      ...previous,
+      status: updatedDocument.verificationStatus,
+    }));
+
+    setRejectionReason('');
+    alert(data.message || 'KYC review completed successfully.');
+  } catch (err) {
+    setReviewError(err.message || 'Unable to review document.');
+  } finally {
+    setReviewLoading(false);
+  }
+};
+
 const handleAccountControl = async (customer, selectedAction) => {
   if (!selectedAction) return;
 
@@ -265,21 +397,66 @@ const handleAccountControl = async (customer, selectedAction) => {
                 </p>
               </div>
 
-              <div className="sn-customer-search">
-                <span className="sn-search-symbol">⌕</span>
-                <input
-                  type="search"
-                  placeholder="Search name, email or mobile..."
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  aria-label="Search customers"
-                />
-                {search && (
-                  <button type="button" onClick={() => setSearch('')}>
-                    Clear
-                  </button>
-                )}
-              </div>
+              
+<div className="sn-admin-global-search">
+  <Users size={18} />
+
+  <input
+    type="text"
+    placeholder="Search customer, phone, email, docket..."
+    value={customerSearch}
+    onFocus={() => setCustomerSearchFocused(true)}
+    onBlur={() => {
+      setTimeout(() => setCustomerSearchFocused(false), 150);
+    }}
+    onChange={(e) => {
+      setCustomerSearch(e.target.value);
+      setSelectedCustomer(null);
+    }}
+  />
+
+  {customerSearchLoading && <span>...</span>}
+
+  {customerSearchFocused && (
+    <div className="sn-admin-global-search-results">
+      {customerResults.length > 0 ? (
+        customerResults.map((result) => (
+          <button
+            type="button"
+            key={result.customer.id}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              navigate(
+                `/admin/customer-details/${result.customer.id}`,
+                {
+                  state: { customerResult: result },
+                }
+              );
+
+              setSelectedCustomer(result.customer);
+              setCustomerSearch(result.customer.name);
+              setCustomerResults([]);
+              setCustomerSearchFocused(false);
+            }}
+          >
+            <strong>{result.customer.name}</strong>
+            <span>{result.customer.email}</span>
+            <small>
+              {result.summary.totalShipments} Shipments
+            </small>
+          </button>
+        ))
+      ) : (
+        !customerSearchLoading && (
+          <div className="sn-admin-search-empty">
+            No customers found
+          </div>
+        )
+      )}
+    </div>
+  )}
+</div>
+
             </div>
 
             {loading && (
@@ -419,31 +596,48 @@ const handleAccountControl = async (customer, selectedAction) => {
                           </span>
                         </td>
 
-                        <td>
-                          <div className="sn-kyc-list">
-                            {documentTypes.map(({ type, label }) => {
-                              const uploaded = customer.customerDocuments?.some(
-                                (doc) => doc.documentType === type
-                              );
+                       
+<td>
+  <div className="sn-kyc-list">
+    {documentTypes.map(({ type, label }) => {
+      const document = customer.customerDocuments?.find(
+        (doc) => doc.documentType === type
+      );
 
-                              return (
-                                <button
-                                  key={type}
-                                  type="button"
-                                  className={`sn-kyc-button ${uploaded ? 'is-uploaded' : 'is-missing'}`}
-                                  disabled={!uploaded || documentLoading}
-                                  onClick={() => viewKycDocument(customer, type)}
-                                >
-                                  <span className="sn-kyc-indicator" />
-                                  {label}
-                                  <span className="sn-kyc-action">
-                                    {uploaded ? 'View' : 'Missing'}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </td>
+      const uploaded = Boolean(document);
+
+      const status = document?.verificationStatus || 'MISSING';
+
+      return (
+        <div className="sn-kyc-document-item" key={type}>
+          <button
+            type="button"
+            className={`sn-kyc-button ${
+              !uploaded
+                ? 'is-missing'
+                : `is-${status.toLowerCase()}`
+            }`}
+            disabled={!uploaded || documentLoading}
+            onClick={() => viewKycDocument(customer, type)}
+          >
+            <span className="sn-kyc-indicator" />
+            {label}
+            <span className="sn-kyc-action">
+              {uploaded ? 'View' : 'Missing'}
+            </span>
+          </button>
+
+          {uploaded && (
+            <span className={`sn-kyc-status status-${status.toLowerCase()}`}>
+              {status}
+            </span>
+          )}
+        </div>
+      );
+    })}
+  </div>
+</td>
+
                       </tr>
                     ))}
                   </tbody>
@@ -505,6 +699,61 @@ const handleAccountControl = async (customer, selectedAction) => {
               title="Customer KYC Document"
               className="sn-document-frame"
             />
+
+<div className="sn-kyc-review-panel">
+  <div className="sn-kyc-review-current">
+    <span>VERIFICATION STATUS</span>
+    <strong className={`status-${selectedDocument.status.toLowerCase()}`}>
+      {selectedDocument.status}
+    </strong>
+  </div>
+
+  {selectedDocument.status !== 'APPROVED' && (
+    <div className="sn-kyc-review-actions">
+      <button
+        type="button"
+        className="sn-kyc-approve-btn"
+        disabled={reviewLoading}
+        onClick={() => handleKycReview('APPROVE')}
+      >
+        {reviewLoading ? 'Processing...' : '✓ Approve Document'}
+      </button>
+
+      <div className="sn-kyc-reject-area">
+        <textarea
+          value={rejectionReason}
+          onChange={(event) => {
+            setRejectionReason(event.target.value);
+            setReviewError('');
+          }}
+          placeholder="Enter rejection reason (required)"
+          rows={2}
+          disabled={reviewLoading}
+        />
+
+        <button
+          type="button"
+          className="sn-kyc-reject-btn"
+          disabled={reviewLoading}
+          onClick={() => handleKycReview('REJECT')}
+        >
+          {reviewLoading ? 'Processing...' : '✕ Reject Document'}
+        </button>
+      </div>
+    </div>
+  )}
+
+  {selectedDocument.status === 'APPROVED' && (
+    <p className="sn-kyc-review-success">
+      This document has been approved.
+    </p>
+  )}
+
+  {reviewError && (
+    <p className="sn-kyc-review-error">{reviewError}</p>
+  )}
+</div>
+
           </section>
         </div>
       )}

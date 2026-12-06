@@ -1097,3 +1097,323 @@
   opacity: 0.6;
   cursor: wait;
 }
+
+/* ==========================================
+   SHIPNEXT CUSTOMER SEARCH
+   Premium White + Royal Blue
+========================================== */
+
+.sn-admin-global-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 420px;
+  height: 48px;
+  padding: 0 16px;
+  background: #ffffff;
+  border: 1px solid #dce6f3;
+  border-radius: 12px;
+  box-shadow: 0 3px 12px rgba(16, 43, 85, 0.045);
+  transition: all 0.22s ease;
+  z-index: 20;
+}
+
+.sn-admin-global-search:hover {
+  border-color: #a9c4e8;
+  box-shadow: 0 5px 16px rgba(23, 78, 148, 0.08);
+}
+
+.sn-admin-global-search:focus-within {
+  border-color: #245ca5;
+  box-shadow: 0 0 0 4px rgba(36, 92, 165, 0.09);
+}
+
+.sn-admin-global-search > svg {
+  flex-shrink: 0;
+  width: 19px;
+  height: 19px;
+  color: #245ca5;
+  stroke-width: 2;
+}
+
+.sn-admin-global-search input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  color: #102b55;
+  background: transparent;
+  border: none;
+  outline: none;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sn-admin-global-search input::placeholder {
+  color: #8b9db5;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.sn-admin-global-search input::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+
+.sn-admin-global-search > span {
+  flex-shrink: 0;
+  color: #245ca5;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* SEARCH RESULTS DROPDOWN */
+
+.sn-admin-global-search-results {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  right: 0;
+  z-index: 100;
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 7px;
+  background: #ffffff;
+  border: 1px solid #dce7f5;
+  border-radius: 13px;
+  box-shadow: 0 16px 40px rgba(16, 43, 85, 0.14);
+  animation: customerSearchOpen 0.18s ease;
+}
+
+.sn-admin-global-search-results button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  width: 100%;
+  padding: 13px 14px;
+  background: #ffffff;
+  border: none;
+  border-radius: 9px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.18s ease;
+}
+
+.sn-admin-global-search-results button:hover {
+  background: #eff5ff;
+}
+
+.sn-admin-global-search-results button strong {
+  color: #123c73;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.sn-admin-global-search-results button span {
+  color: #627d9f;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.sn-admin-global-search-results button small {
+  color: #245ca5;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* EMPTY SEARCH STATE */
+
+.sn-admin-search-empty {
+  padding: 20px 12px;
+  color: #7186a3;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* DROPDOWN SCROLLBAR */
+
+.sn-admin-global-search-results::-webkit-scrollbar {
+  width: 5px;
+}
+
+.sn-admin-global-search-results::-webkit-scrollbar-thumb {
+  background: #c6d6eb;
+  border-radius: 10px;
+}
+
+.sn-admin-global-search-results::-webkit-scrollbar-track {
+  background: #f5f8fd;
+}
+
+/* ANIMATION */
+
+@keyframes customerSearchOpen {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* RESPONSIVE */
+
+@media (max-width: 768px) {
+  .sn-admin-global-search {
+    max-width: 100%;
+    height: 45px;
+  }
+
+  .sn-admin-global-search-results {
+    max-height: 280px;
+  }
+}
+
+.sn-kyc-document-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.sn-kyc-status {
+  width: fit-content;
+  margin-left: 9px;
+  padding: 4px 9px;
+  border-radius: 20px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .45px;
+}
+
+.sn-kyc-status.status-pending {
+  color: #946200;
+  background: #fff5d9;
+}
+
+.sn-kyc-status.status-approved {
+  color: #087847;
+  background: #e3f7ed;
+}
+
+.sn-kyc-status.status-rejected {
+  color: #b42332;
+  background: #ffebed;
+}
+
+.sn-kyc-button.is-pending {
+  border-color: #f0d58a;
+}
+
+.sn-kyc-button.is-approved {
+  border-color: #a9dfc3;
+}
+
+.sn-kyc-button.is-rejected {
+  border-color: #f1b4bb;
+}
+
+.sn-kyc-review-panel {
+  padding: 20px;
+  border-top: 1px solid #e5e7eb;
+  background: #fff;
+}
+
+.sn-kyc-review-current {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 18px;
+}
+
+.sn-kyc-review-current > span {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #64748b;
+}
+
+.sn-kyc-review-current strong {
+  font-size: 12px;
+  padding: 6px 12px;
+  border-radius: 20px;
+}
+
+.sn-kyc-review-current .status-pending {
+  background: #fff4d6;
+  color: #946200;
+}
+
+.sn-kyc-review-current .status-approved {
+  background: #e3f7ed;
+  color: #087847;
+}
+
+.sn-kyc-review-current .status-rejected {
+  background: #ffebed;
+  color: #b42332;
+}
+
+.sn-kyc-review-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sn-kyc-approve-btn,
+.sn-kyc-reject-btn {
+  padding: 12px 18px;
+  border: none;
+  border-radius: 8px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sn-kyc-approve-btn {
+  background: #087847;
+  color: white;
+}
+
+.sn-kyc-reject-area {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.sn-kyc-reject-area textarea {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  resize: vertical;
+  font: inherit;
+}
+
+.sn-kyc-reject-btn {
+  background: #b42332;
+  color: white;
+}
+
+.sn-kyc-approve-btn:disabled,
+.sn-kyc-reject-btn:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+
+.sn-kyc-review-success {
+  color: #087847;
+  font-weight: 700;
+}
+
+.sn-kyc-review-error {
+  color: #b42332;
+  font-size: 13px;
+  font-weight: 600;
+}

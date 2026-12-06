@@ -6,13 +6,20 @@ import {
   UserRound,
   Settings,
   FileText,
-  ChevronDown,
+
   ArrowLeft,
   LogOut,
   CreditCard,
     Truck,
   CheckCircle2,
   ChartNoAxesCombined ,
+Zap,
+ChevronDown,
+ChevronRight,
+PlusCircle,
+Calculator,
+Ticket,
+PackageSearch,
 } from 'lucide-react';
 
 import {
@@ -552,54 +559,73 @@ const walletActivityData = Array.from({ length: 6 }, (_, index) => {
 
 </aside>
       <main className="dashboard-main" id="overview">
-        <header className="dashboard-header">
-          
-          <div>
-            <h1>Customer Dashboard</h1>
-            <p>
-  {bookingAccess
-    ? 'Welcome! Here are your booking details.'
-    : "Welcome back! Here's your shipping overview."}
-</p>
-          </div>
-
-         <div className="dashboard-header-actions">
-          <CustomerNotificationBell />
-             <Link to="/wallet" className="wallet-recharge-top-btn">
-    <CreditCard size={17} />
-    <span>Wallet Recharge</span>
-  </Link>
-
-  <details className="customer-child-dropdown">
-    <summary>
-      <span> Child Accounts</span>
-      <ChevronDown size={17} className="child-chevron" />
-    </summary>
-
-    <div className="customer-child-menu">
-      <Link to="/child-accounts">
-        <span>◈</span> Manage Child Accounts
-      </Link>
         
-      <Link to="/child-accounts">
-        <span>＋</span> Add New Child Account
-      </Link>
+<header className="dashboard-header">
+  <div>
+    <h1>Customer Dashboard</h1>
+    <p>
+      {bookingAccess
+        ? 'Welcome! Here are your booking details.'
+        : "Welcome back! Here's your shipping overview."}
+    </p>
+  </div>
+
+  <div className="dashboard-header-actions">
+
+
+    <CustomerNotificationBell />
+
+    <Link to="/wallet" className="wallet-recharge-top-btn">
+      <CreditCard size={17} />
+      <span>Wallet Recharge</span>
+    </Link>
+
+    <details className="sn-quick-actions-dropdown">
+  <summary>
+    
+    <span>Quick Actions</span>
+    <ChevronDown size={15} className="sn-quick-actions-chevron" />
+  </summary>
+
+  <div className="sn-quick-actions-menu">
+    <h3>Quick Actions</h3>
+    <p>Manage your shipments and support from here.</p>
+
+    <Link to="/book-shipment">
+      <PlusCircle size={18} />
+      <span>Add an Order</span>
+      <ChevronRight size={16} />
+    </Link>
+
+    
+
+    <Link to="/support">
+      <Ticket size={18} />
+      <span>Create a Ticket</span>
+      <ChevronRight size={16} />
+    </Link>
+
+    <Link to="/shipments">
+      <PackageSearch size={18} />
+      <span>Track Shipments</span>
+      <ChevronRight size={16} />
+    </Link>
+  </div>
+</details>
+
+    <div className="dashboard-user">
+      <div className="user-avatar">
+        <UserRound size={21} strokeWidth={2} />
+      </div>
+      <div className="dashboard-user-info">
+        <strong>{accountName}</strong>
+        <small>ShipNext {accountRole}</small>
+      </div>
     </div>
-  </details>
 
- <div className="dashboard-user">
-  <div className="user-avatar">
-    <UserRound size={21} strokeWidth={2} />
   </div>
+</header>
 
-  <div className="dashboard-user-info">
-    <strong>{accountName}</strong>
-    <small>ShipNext {accountRole}</small>
-  </div>
-</div>
-
-</div>
-        </header>
 
 <section className="dashboard-stats">
 

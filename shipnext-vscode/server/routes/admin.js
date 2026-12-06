@@ -41,10 +41,17 @@ wallet: {
   select: {
     balance: true,
   },
-},
-          customerDocuments: {
+},     
+customerDocuments: {
   select: {
+    id: true,
     documentType: true,
+    originalName: true,
+    mimeType: true,
+    fileSize: true,
+    verificationStatus: true,
+    reviewedAt: true,
+    rejectionReason: true,
     createdAt: true,
   }
 }
@@ -155,6 +162,107 @@ router.patch(
       return res.status(500).json({
         success: false,
         message: 'Unable to update customer account.',
+      });
+    }
+  }
+);
+
+// APPROVE OR REJECT CUSTOMER KYC DOCUMENT — ADMIN ONLY
+router.patch(
+  '/customers/:customerId/documents/:documentType/review',
+  authenticateToken,
+  authorizeRole('ADMIN'),
+  async (req, res) => {
+    try {
+      const { customerId, documentType } = req.params;
+      const { action, rejectionReason } = req.body;
+
+      const allowedTypes = [
+        'AADHAAR',
+        'PAN',
+        'CANCELLED_CHEQUE',
+      ];
+
+      if (!allowedTypes.includes(documentType)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid document type.',
+        });
+      }
+
+      if (!['APPROVE', 'REJECT'].includes(action)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Action must be APPROVE or REJECT.',
+        });
+      }
+
+      if (
+        action === 'REJECT' &&
+        (!rejectionReason || !rejectionReason.trim())
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'A rejection reason is required.',
+        });
+      }
+
+      const document = await prisma.customerDocument.findUnique({
+        where: {
+          customerId_documentType: {
+            customerId,
+            documentType,
+          },
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      if (!document) {
+        return res.status(404).json({
+          success: false,
+          message: 'Customer document not found.',
+        });
+      }
+
+      const updatedDocument = await prisma.customerDocument.update({
+        where: {
+          id: document.id,
+        },
+        data: {
+          verificationStatus:
+            action === 'APPROVE' ? 'APPROVED' : 'REJECTED',
+          reviewedAt: new Date(),
+          reviewedById: req.user.userId,
+          rejectionReason:
+            action === 'REJECT'
+              ? rejectionReason.trim()
+              : null,
+        },
+        select: {
+          id: true,
+          documentType: true,
+          verificationStatus: true,
+          reviewedAt: true,
+          rejectionReason: true,
+        },
+      });
+
+      return res.json({
+        success: true,
+        message:
+          action === 'APPROVE'
+            ? 'KYC document approved successfully.'
+            : 'KYC document rejected successfully.',
+        document: updatedDocument,
+      });
+    } catch (error) {
+      console.error('KYC document review error:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to update KYC document status.',
       });
     }
   }

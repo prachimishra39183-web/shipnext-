@@ -1,12 +1,35 @@
 const express = require('express');
 const crypto = require('crypto');
 const prisma = require('../prisma');
+const multer = require('multer');
 const {
   authenticateToken,
   authorizeRole,
 } = require('../middleware/auth');
 
 const router = express.Router();
+const kycUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 5 * 1024 * 1024,
+    files: 3,
+  },
+  fileFilter: (req, file, cb) => {
+    const allowedTypes = [
+      'image/jpeg',
+      'image/png',
+      'application/pdf',
+    ];
+
+    if (!allowedTypes.includes(file.mimetype)) {
+      return cb(
+        new Error('Only JPG, PNG and PDF documents are allowed.')
+      );
+    }
+
+    cb(null, true);
+  },
+});
 
 // Use the existing 32-byte base64 KYC encryption key.
 const getEncryptionKey = () => {
@@ -17,6 +40,26 @@ const getEncryptionKey = () => {
   }
 
   return key;
+};
+const encryptKycDocument = (buffer) => {
+  const iv = crypto.randomBytes(12);
+
+  const cipher = crypto.createCipheriv(
+    'aes-256-gcm',
+    getEncryptionKey(),
+    iv
+  );
+
+  const encryptedData = Buffer.concat([
+    cipher.update(buffer),
+    cipher.final(),
+  ]);
+
+  return {
+    encryptedData,
+    encryptionIv: iv.toString('hex'),
+    authTag: cipher.getAuthTag().toString('hex'),
+  };
 };
 
 // Encrypt sensitive profile values using AES-256-GCM.
@@ -43,7 +86,27 @@ const encryptValue = (value) => {
     encrypted.toString('base64'),
   ].join(':');
 };
+const isValidDocumentFile = (file) => {
+  const buffer = file.buffer;
 
+  if (file.mimetype === 'image/jpeg') {
+    return buffer.subarray(0, 3).equals(
+      Buffer.from([0xff, 0xd8, 0xff])
+    );
+  }
+
+  if (file.mimetype === 'image/png') {
+    return buffer.subarray(0, 8).equals(
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+    );
+  }
+
+  if (file.mimetype === 'application/pdf') {
+    return buffer.subarray(0, 5).toString() === '%PDF-';
+  }
+
+  return false;
+};
 // Decrypt values for the authenticated customer.
 const decryptValue = (value) => {
   if (!value) return '';
@@ -98,9 +161,21 @@ router.get(
   async (req, res) => {
     try {
       const user = await prisma.user.findUnique({
-        where: { id: req.user.userId },
-      });
-
+  where: { id: req.user.userId },
+  include: {
+    customerDocuments: {
+      select: {
+        id: true,
+        documentType: true,
+        originalName: true,
+        verificationStatus: true,
+        rejectionReason: true,
+        reviewedAt: true,
+        createdAt: true,
+      },
+    },
+  },
+});
       if (!user) {
         return res.status(404).json({
           success: false,
@@ -109,9 +184,18 @@ router.get(
       }
 
       return res.json({
-        success: true,
-        profile: formatProfile(user),
-      });
+  success: true,
+  profile: formatProfile(user),
+  documents: user.customerDocuments.map((doc) => ({
+    id: doc.id,
+    documentType: doc.documentType,
+    originalName: doc.originalName,
+    verificationStatus: doc.verificationStatus,
+    rejectionReason: doc.rejectionReason,
+    reviewedAt: doc.reviewedAt,
+    createdAt: doc.createdAt,
+  })),
+});
     } catch (error) {
       console.error('Get profile error:', error);
 
@@ -264,5 +348,118 @@ companyLogoUrl: clean(companyLogoUrl) || null,
     }
   }
 );
+// CUSTOMER: UPLOAD OR REPLACE KYC DOCUMENTS
+router.post(
+  '/documents',
+  authenticateToken,
+  authorizeRole('CUSTOMER'),
+  (req, res, next) => {
+    kycUpload.fields([
+      { name: 'aadhaar', maxCount: 1 },
+      { name: 'pan', maxCount: 1 },
+      { name: 'cancelledCheque', maxCount: 1 },
+    ])(req, res, (error) => {
+      if (error) {
+        return res.status(400).json({
+          success: false,
+          message: error.message || 'Document upload failed.',
+        });
+      }
 
+      next();
+    });
+  },
+  async (req, res) => {
+    try {
+      const documentMapping = {
+        aadhaar: 'AADHAAR',
+        pan: 'PAN',
+        cancelledCheque: 'CANCELLED_CHEQUE',
+      };
+
+      const files = req.files || {};
+      const uploadedDocuments = Object.entries(documentMapping)
+        .filter(([field]) => files[field]?.[0])
+        .map(([field, documentType]) => ({
+          file: files[field][0],
+          documentType,
+        }));
+
+      if (uploadedDocuments.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please select at least one KYC document.',
+        });
+      }
+
+      for (const { file } of uploadedDocuments) {
+        if (!isValidDocumentFile(file)) {
+          return res.status(400).json({
+            success: false,
+            message: `Invalid file content: ${file.originalname}`,
+          });
+        }
+      }
+
+      const results = [];
+
+      for (const { file, documentType } of uploadedDocuments) {
+        const encrypted = encryptKycDocument(file.buffer);
+
+        const document = await prisma.customerDocument.upsert({
+          where: {
+            customerId_documentType: {
+              customerId: req.user.userId,
+              documentType,
+            },
+          },
+          create: {
+            customerId: req.user.userId,
+            documentType,
+            originalName: file.originalname,
+            mimeType: file.mimetype,
+            fileSize: file.size,
+            ...encrypted,
+            verificationStatus: 'PENDING',
+          },
+          update: {
+            originalName: file.originalname,
+            mimeType: file.mimetype,
+            fileSize: file.size,
+            ...encrypted,
+
+            // Every replacement requires fresh admin approval.
+            verificationStatus: 'PENDING',
+            reviewedAt: null,
+            reviewedById: null,
+            rejectionReason: null,
+          },
+          select: {
+            id: true,
+            documentType: true,
+            originalName: true,
+            verificationStatus: true,
+            createdAt: true,
+          },
+        });
+
+        results.push(document);
+      }
+
+      return res.json({
+        success: true,
+        message: 'KYC documents uploaded successfully. Awaiting admin verification.',
+        documents: results,
+      });
+
+    } catch (error) {
+      console.error('KYC upload error:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to upload KYC documents.',
+      });
+    }
+  }
+);
 module.exports = router;
