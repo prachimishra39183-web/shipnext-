@@ -31,6 +31,7 @@ const {
   createShippingXpressOrder,
   trackShippingXpressOrder,
   getShippingXpressOrderDetails,
+  buildShippingXpressOrderPayload,
 } = require('../integrations/shippingxpress');
 
 const {
@@ -1912,6 +1913,7 @@ const allowedCouriers = [
   ...COURIERS,
   'SHADOWFAX',
   'EKART',
+  'SHIPPINGEXPRESS',
 ];
 
 if (!allowedCouriers.includes(requestedCourier)) {

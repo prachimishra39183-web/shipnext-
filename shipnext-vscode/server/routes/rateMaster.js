@@ -8,108 +8,188 @@ const {
 
 const router = express.Router();
 
-const COURIERS = [
-  'DELHIVERY',
-  'SKYKING',
-  'SHADOWFAX',
-  'EKART'
+const ZONES = ['A', 'B', 'C', 'D', 'E'];
+
+const ALLOWED_CHARGES = [
+  'COD',
+  'Fuel',
+  'Handling',
+  'RTO',
+  'Remote Area',
+  'GST'
 ];
 
-const MODES = [
-  'AIR',
-  'SURFACE'
-];
+const CHARGE_TYPES = ['FIXED', 'PERCENTAGE'];
 
-const ZONES = ['A', 'B', 'C1', 'C2', 'D1', 'D2', 'E', 'F'];
+const cardInclude = {
+  slabs: {
+    orderBy: { startsAfterWeightGrams: 'asc' },
+    include: {
+      zoneRates: true
+    }
+  },
+  charges: true
+};
 
-function validateRate(data) {
-  const {
-    name,
-    courierPartner,
-    shippingMode,
-    zone,
-    baseWeightGrams,
-    baseCharge,
-    slabs = []
-  } = data;
-
-  if (!name?.trim()) return 'Rate name is required.';
-  if (!COURIERS.includes(courierPartner)) return 'Invalid courier partner.';
-  if (!MODES.includes(shippingMode)) return 'Invalid shipping mode.';
-  if (!ZONES.includes(zone)) return 'Invalid zone.';
-
-  if (!Number.isInteger(Number(baseWeightGrams)) ||
-      Number(baseWeightGrams) < 500) {
-    return 'Base weight must be at least 500 grams.';
+function validateCard(data) {
+  if (!data.name || !data.name.trim()) {
+    return 'Rate card name is required.';
   }
 
-  if (!Number.isFinite(Number(baseCharge)) || Number(baseCharge) < 0) {
-    return 'Enter a valid base charge.';
+  if (!Array.isArray(data.slabs) || !data.slabs.length) {
+    return 'At least one weight slab is required.';
   }
 
-  if (!Array.isArray(slabs)) return 'Invalid rate slabs.';
+  if (!data.rates || typeof data.rates !== 'object') {
+    return 'Zone-wise rates are required.';
+  }
 
-  const sorted = [...slabs].sort(
-    (a, b) => Number(a.startsAfterWeightGrams) -
-              Number(b.startsAfterWeightGrams)
-  );
+  for (const zone of ZONES) {
+    const zoneRates = data.rates[zone];
+
+    if (zoneRates !== undefined && !Array.isArray(zoneRates)) {
+      return `Invalid rate matrix for zone ${zone}.`;
+    }
+
+    if (
+      Array.isArray(zoneRates) &&
+      zoneRates.length !== data.slabs.length
+    ) {
+      return `Invalid rate matrix for zone ${zone}.`;
+    }
+
+    for (const rate of zoneRates || []) {
+      // Blank cells mean the zone is not configured.
+      if (rate === '' || rate === null || rate === undefined) {
+        continue;
+      }
+
+      if (
+        !Number.isFinite(Number(rate)) ||
+        Number(rate) < 0
+      ) {
+        return `Invalid rate found in zone ${zone}.`;
+      }
+    }
+  }
+
+  const sorted = data.slabs
+    .map(s => ({
+      from: Number(s.from),
+      to: Number(s.to)
+    }))
+    .sort((a, b) => a.from - b.from);
 
   for (let i = 0; i < sorted.length; i++) {
     const slab = sorted[i];
 
-    const start = Number(slab.startsAfterWeightGrams);
-    const end = Number(slab.endsAtWeightGrams);
-    const weight = Number(slab.slabWeightGrams);
-    const charge = Number(slab.chargePerSlab);
-
     if (
-      !Number.isInteger(start) ||
-      !Number.isInteger(end) ||
-      !Number.isInteger(weight) ||
-      start < Number(baseWeightGrams) ||
-      end <= start ||
-      weight <= 0 ||
-      !Number.isFinite(charge) ||
-      charge < 0
+      !Number.isInteger(slab.from) ||
+      !Number.isInteger(slab.to) ||
+      slab.from < 0 ||
+      slab.to <= slab.from
     ) {
-      return 'One or more rate slabs contain invalid values.';
+      return 'Invalid weight slab range.';
     }
 
-    if (i > 0 &&
-        start < Number(sorted[i - 1].endsAtWeightGrams)) {
-      return 'Rate slabs must not overlap.';
+    if (i > 0 && slab.from <= sorted[i - 1].to) {
+      return 'Weight slabs must not overlap.';
     }
+
+    const hasConfiguredRate = ZONES.some(zone => {
+      const rate = data.rates[zone]?.[data.slabs.indexOf(
+        data.slabs.find(s =>
+          Number(s.from) === slab.from &&
+          Number(s.to) === slab.to
+        )
+      )];
+
+      return (
+        rate !== '' &&
+        rate !== null &&
+        rate !== undefined &&
+        Number.isFinite(Number(rate)) &&
+        Number(rate) >= 0
+      );
+    });
+
+    if (!hasConfiguredRate) {
+      return `Enter at least one zone rate for the ${slab.from}-${slab.to} g slab.`;
+    }
+  }
+
+  if (data.charges !== undefined && !Array.isArray(data.charges)) {
+    return 'Invalid additional charges.';
+  }
+
+  for (const charge of data.charges || []) {
+    if (
+      !ALLOWED_CHARGES.includes(charge.name) ||
+      !CHARGE_TYPES.includes(charge.type) ||
+      !Number.isFinite(Number(charge.value)) ||
+      Number(charge.value) < 0 ||
+      typeof charge.enabled !== 'boolean'
+    ) {
+      return 'One or more additional charges are invalid.';
+    }
+  }
+
+  if (
+    data.isActive !== undefined &&
+    typeof data.isActive !== 'boolean'
+  ) {
+    return 'Invalid rate card status.';
   }
 
   return null;
 }
 
-function prepareData(data) {
-  return {
-    name: data.name.trim(),
-    customerId: data.customerId || null,
-    courierPartner: data.courierPartner,
-    shippingMode: data.shippingMode,
-    zone: data.zone,
-    baseWeightGrams: Number(data.baseWeightGrams),
-    baseCharge: Number(data.baseCharge),
-    isActive: data.isActive !== false,
-    effectiveFrom: data.effectiveFrom
-      ? new Date(data.effectiveFrom)
-      : new Date(),
-    effectiveTo: data.effectiveTo
-      ? new Date(data.effectiveTo)
-      : null,
-    slabs: {
-      create: (data.slabs || []).map(slab => ({
-        startsAfterWeightGrams: Number(slab.startsAfterWeightGrams),
-        endsAtWeightGrams: Number(slab.endsAtWeightGrams),
-        slabWeightGrams: Number(slab.slabWeightGrams),
-        chargePerSlab: Number(slab.chargePerSlab)
-      }))
+function prepareSlabs(data) {
+  return data.slabs.map((slab, index) => ({
+    label: String(slab.label || `${slab.from}-${slab.to} g`),
+    startsAfterWeightGrams: Number(slab.from),
+    endsAtWeightGrams: Number(slab.to),
+
+    zoneRates: {
+      create: ZONES
+        .filter(zone => {
+          const rate = data.rates[zone]?.[index];
+
+          return (
+            rate !== '' &&
+            rate !== null &&
+            rate !== undefined
+          );
+        })
+        .map(zone => ({
+          zone,
+          rate: Number(data.rates[zone][index])
+        }))
     }
-  };
+  }));
 }
+
+function prepareCharges(data) {
+  return (data.charges || []).map(charge => ({
+    name: charge.name,
+    type: charge.type,
+    value: Number(charge.value),
+    enabled: charge.enabled === true
+  }));
+}
+
+async function recordHistory(tx, rateMasterId, adminId, action, details) {
+  return tx.rateMasterHistory.create({
+    data: {
+      rateMasterId: rateMasterId || null,
+      adminId: adminId || null,
+      action,
+      details: details || {}
+    }
+  });
+}
+
+
 
 // GET ALL RATE CARDS
 router.get(
@@ -119,22 +199,58 @@ router.get(
   async (req, res) => {
     try {
       const rates = await prisma.rateMaster.findMany({
+        where: {
+          courierPartner: null,
+          shippingMode: null,
+          zone: null
+        },
         include: {
-          slabs: {
-            orderBy: { startsAfterWeightGrams: 'asc' }
-          },
-          customer: {
-            select: {
-              id: true,
-              name: true,
-              email: true
+          ...cardInclude,
+          assignments: {
+            include: {
+              customer: {
+                select: {
+                  id: true,
+                  name: true,
+                  email: true,
+                  companyName: true
+                }
+              }
             }
           }
         },
         orderBy: { createdAt: 'desc' }
       });
 
-      res.json({ success: true, rates });
+      const cards = rates.map(rate => ({
+        id: rate.id,
+        name: rate.name,
+        description: rate.description || '',
+        isActive: rate.isActive,
+        createdAt: rate.createdAt,
+        updatedAt: rate.updatedAt,
+        slabs: rate.slabs.map(slab => ({
+          id: slab.id,
+          label: slab.label,
+          from: slab.startsAfterWeightGrams,
+          to: slab.endsAtWeightGrams
+        })),
+        rates: Object.fromEntries(
+          ZONES.map(zone => [
+            zone,
+            rate.slabs.map(slab => {
+              const zoneRate = slab.zoneRates.find(
+                item => item.zone === zone
+              );
+              return zoneRate ? Number(zoneRate.rate) : '';
+            })
+          ])
+        ),
+        charges: rate.charges,
+        assignments: rate.assignments
+      }));
+
+      res.json({ success: true, rates: cards });
     } catch (error) {
       console.error('Rate Master list error:', error);
       res.status(500).json({
@@ -152,30 +268,40 @@ router.post(
   authorizeRole('ADMIN'),
   async (req, res) => {
     try {
-      const error = validateRate(req.body);
+      const error = validateCard(req.body);
+
       if (error) {
-        return res.status(400).json({ success: false, message: error });
+        return res.status(400).json({
+          success: false,
+          message: error
+        });
       }
 
-      if (req.body.customerId) {
-        const customer = await prisma.user.findFirst({
-          where: {
-            id: req.body.customerId,
-            role: 'CUSTOMER'
-          }
+      const rate = await prisma.$transaction(async tx => {
+        const created = await tx.rateMaster.create({
+          data: {
+            name: req.body.name.trim(),
+            description: req.body.description || null,
+            isActive: req.body.isActive !== false,
+            slabs: {
+              create: prepareSlabs(req.body)
+            },
+            charges: {
+              create: prepareCharges(req.body)
+            }
+          },
+          include: cardInclude
         });
 
-        if (!customer) {
-          return res.status(400).json({
-            success: false,
-            message: 'Selected customer was not found.'
-          });
-        }
-      }
+        await recordHistory(
+          tx,
+          created.id,
+          req.user.userId,
+          'CREATED',
+          { name: created.name }
+        );
 
-      const rate = await prisma.rateMaster.create({
-        data: prepareData(req.body),
-        include: { slabs: true, customer: true }
+        return created;
       });
 
       res.status(201).json({
@@ -200,9 +326,13 @@ router.put(
   authorizeRole('ADMIN'),
   async (req, res) => {
     try {
-      const error = validateRate(req.body);
+      const error = validateCard(req.body);
+
       if (error) {
-        return res.status(400).json({ success: false, message: error });
+        return res.status(400).json({
+          success: false,
+          message: error
+        });
       }
 
       const existing = await prisma.rateMaster.findUnique({
@@ -216,40 +346,40 @@ router.put(
         });
       }
 
-      if (req.body.customerId) {
-        const customer = await prisma.user.findFirst({
-          where: {
-            id: req.body.customerId,
-            role: 'CUSTOMER'
-          }
-        });
-
-        if (!customer) {
-          return res.status(400).json({
-            success: false,
-            message: 'Selected customer was not found.'
-          });
-        }
-      }
-
-      const data = prepareData(req.body);
-      const { slabs, ...rateData } = data;
-
       const rate = await prisma.$transaction(async tx => {
-        await tx.rateMaster.update({
-          where: { id: req.params.id },
-          data: rateData
-        });
-
         await tx.rateMasterSlab.deleteMany({
           where: { rateMasterId: req.params.id }
         });
 
-        return tx.rateMaster.update({
-          where: { id: req.params.id },
-          data: slabs,
-          include: { slabs: true, customer: true }
+        await tx.rateMasterCharge.deleteMany({
+          where: { rateMasterId: req.params.id }
         });
+
+        const updated = await tx.rateMaster.update({
+          where: { id: req.params.id },
+          data: {
+            name: req.body.name.trim(),
+            description: req.body.description || null,
+            isActive: req.body.isActive !== false,
+            slabs: {
+              create: prepareSlabs(req.body)
+            },
+            charges: {
+              create: prepareCharges(req.body)
+            }
+          },
+          include: cardInclude
+        });
+
+        await recordHistory(
+          tx,
+          updated.id,
+          req.user.userId,
+          'UPDATED',
+          { name: updated.name }
+        );
+
+        return updated;
       });
 
       res.json({
@@ -281,9 +411,21 @@ router.patch(
         });
       }
 
-      const rate = await prisma.rateMaster.update({
-        where: { id: req.params.id },
-        data: { isActive: req.body.isActive }
+      const rate = await prisma.$transaction(async tx => {
+        const updated = await tx.rateMaster.update({
+          where: { id: req.params.id },
+          data: { isActive: req.body.isActive }
+        });
+
+        await recordHistory(
+          tx,
+          updated.id,
+          req.user.userId,
+          req.body.isActive ? 'ACTIVATED' : 'DEACTIVATED',
+          { name: updated.name }
+        );
+
+        return updated;
       });
 
       res.json({
@@ -301,4 +443,424 @@ router.patch(
   }
 );
 
+// DELETE RATE CARD
+router.delete(
+  '/:id',
+  authenticateToken,
+  authorizeRole('ADMIN'),
+  async (req, res) => {
+    try {
+      const existing = await prisma.rateMaster.findUnique({
+        where: { id: req.params.id }
+      });
+
+      if (!existing) {
+        return res.status(404).json({
+          success: false,
+          message: 'Rate card not found.'
+        });
+      }
+
+      await prisma.$transaction(async tx => {
+        await tx.customerRateAssignment.deleteMany({
+          where: { rateMasterId: req.params.id }
+        });
+
+        await recordHistory(
+          tx,
+          null,
+          req.user.userId,
+          'DELETED',
+          { name: existing.name }
+        );
+
+        await tx.rateMaster.delete({
+          where: { id: req.params.id }
+        });
+      });
+
+      res.json({
+        success: true,
+        message: 'Rate card deleted successfully.'
+      });
+    } catch (error) {
+      console.error('Rate Master delete error:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Unable to delete rate card.'
+      });
+    }
+  }
+);
+
+// ASSIGN RATE CARD TO CUSTOMER
+router.post(
+  '/assignments',
+  authenticateToken,
+  authorizeRole('ADMIN'),
+  async (req, res) => {
+    try {
+      const { customerId, rateMasterId } = req.body;
+
+      if (!customerId || !rateMasterId) {
+        return res.status(400).json({
+          success: false,
+          message: 'Customer and rate card are required.'
+        });
+      }
+
+      const [customer, rateCard] = await Promise.all([
+        prisma.user.findUnique({
+          where: { id: customerId },
+          select: { id: true, role: true }
+        }),
+        prisma.rateMaster.findUnique({
+          where: { id: rateMasterId }
+        })
+      ]);
+
+      if (!customer || customer.role !== 'CUSTOMER') {
+        return res.status(404).json({
+          success: false,
+          message: 'Customer not found.'
+        });
+      }
+
+      if (!rateCard || !rateCard.isActive) {
+        return res.status(400).json({
+          success: false,
+          message: 'Rate card not found or inactive.'
+        });
+      }
+
+      const assignment = await prisma.$transaction(async tx => {
+        const saved = await tx.customerRateAssignment.upsert({
+          where: { customerId },
+          update: { rateMasterId },
+          create: { customerId, rateMasterId },
+          include: {
+            customer: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                companyName: true
+              }
+            },
+            rateMaster: {
+              select: {
+                id: true,
+                name: true
+              }
+            }
+          }
+        });
+
+        await recordHistory(
+          tx,
+          rateMasterId,
+          req.user.userId,
+          'ASSIGNED',
+          {
+            customerId,
+            customerName: saved.customer.companyName || saved.customer.name || saved.customer.email
+          }
+        );
+
+        return saved;
+      });
+
+      res.json({
+        success: true,
+        message: 'Rate card assigned successfully.',
+        assignment
+      });
+    } catch (error) {
+      console.error('Rate Master assignment error:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Unable to assign rate card.'
+      });
+    }
+  }
+);
+
+// REMOVE CUSTOMER RATE CARD ASSIGNMENT
+router.delete(
+  '/assignments/:customerId',
+  authenticateToken,
+  authorizeRole('ADMIN'),
+  async (req, res) => {
+    try {
+      const existing = await prisma.customerRateAssignment.findUnique({
+        where: { customerId: req.params.customerId },
+        include: {
+          rateMaster: {
+            select: { id: true, name: true }
+          }
+        }
+      });
+
+      if (!existing) {
+        return res.status(404).json({
+          success: false,
+          message: 'Customer assignment not found.'
+        });
+      }
+
+      await prisma.$transaction(async tx => {
+        await tx.customerRateAssignment.delete({
+          where: { customerId: req.params.customerId }
+        });
+
+        await recordHistory(
+          tx,
+          existing.rateMasterId,
+          req.user.userId,
+          'UNASSIGNED',
+          { customerId: req.params.customerId }
+        );
+      });
+
+      res.json({
+        success: true,
+        message: 'Customer assignment removed successfully.'
+      });
+    } catch (error) {
+      console.error('Rate Master unassignment error:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Unable to remove customer assignment.'
+      });
+    }
+  }
+);
+
+
+// IMPORT COMPLETE RATE CARD FROM CSV DATA
+router.post(
+  '/import',
+  authenticateToken,
+  authorizeRole('ADMIN'),
+  async (req, res) => {
+    try {
+      const { mode, card } = req.body;
+
+      if (!['CREATE', 'UPDATE'].includes(mode)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid import mode.'
+        });
+      }
+
+      if (!card || typeof card !== 'object') {
+        return res.status(400).json({
+          success: false,
+          message: 'Rate card data is required.'
+        });
+      }
+
+      const payload = {
+        name: card.name,
+        description: card.description || null,
+        isActive: true,
+        slabs: card.slabs,
+        rates: card.rates,
+        charges: card.charges || []
+      };
+
+      const validationError = validateCard(payload);
+
+      if (validationError) {
+        return res.status(400).json({
+          success: false,
+          message: validationError
+        });
+      }
+
+      const matchingCards = await prisma.rateMaster.findMany({
+        where: {
+          name: payload.name.trim(),
+          courierPartner: null,
+          shippingMode: null,
+          zone: null
+        },
+        select: { id: true }
+      });
+
+      let existing = null;
+
+      if (mode === 'CREATE' && matchingCards.length > 0) {
+        return res.status(409).json({
+          success: false,
+          message: 'A rate card with this name already exists. Choose UPDATE or use another name.'
+        });
+      }
+
+      if (mode === 'UPDATE') {
+        if (matchingCards.length > 1) {
+          return res.status(409).json({
+            success: false,
+            message: 'Multiple rate cards have this name. Rename or resolve duplicates before updating.'
+          });
+        }
+
+        if (matchingCards.length === 0) {
+          return res.status(404).json({
+            success: false,
+            message: 'No existing rate card found with this name.'
+          });
+        }
+
+        existing = matchingCards[0];
+      }
+
+      const rate = await prisma.$transaction(async tx => {
+        let saved;
+
+        if (mode === 'UPDATE') {
+          await tx.rateMasterSlab.deleteMany({
+            where: { rateMasterId: existing.id }
+          });
+
+          await tx.rateMasterCharge.deleteMany({
+            where: { rateMasterId: existing.id }
+          });
+
+          saved = await tx.rateMaster.update({
+            where: { id: existing.id },
+            data: {
+              description: payload.description,
+              isActive: true,
+              slabs: {
+                create: prepareSlabs(payload)
+              },
+              charges: {
+                create: prepareCharges(payload)
+              }
+            },
+            include: cardInclude
+          });
+        } else {
+          saved = await tx.rateMaster.create({
+            data: {
+              name: payload.name.trim(),
+              description: payload.description,
+              isActive: true,
+              slabs: {
+                create: prepareSlabs(payload)
+              },
+              charges: {
+                create: prepareCharges(payload)
+              }
+            },
+            include: cardInclude
+          });
+        }
+
+        await recordHistory(
+          tx,
+          saved.id,
+          req.user.userId,
+          mode === 'CREATE' ? 'CSV_IMPORTED' : 'CSV_UPDATED',
+          {
+            name: saved.name,
+            source: 'CSV',
+            slabCount: payload.slabs.length
+          }
+        );
+
+        return saved;
+      });
+
+      return res.status(mode === 'CREATE' ? 201 : 200).json({
+        success: true,
+        message: mode === 'CREATE'
+          ? 'Rate card imported successfully.'
+          : 'Rate card updated successfully.',
+        rate
+      });
+
+    } catch (error) {
+      console.error('Rate Master CSV import error:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to import rate card.'
+      });
+    }
+  }
+);
+// GET ALL RATE MASTER HISTORY
+router.get(
+  '/history',
+  authenticateToken,
+  authorizeRole('ADMIN'),
+  async (req, res) => {
+    try {
+      const history = await prisma.rateMasterHistory.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+        include: {
+          rateMaster: {
+            select: { name: true }
+          }
+        }
+      });
+
+      return res.json({
+        success: true,
+        history
+      });
+    } catch (error) {
+      console.error('All Rate Master history error:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to load rate history.'
+      });
+    }
+  }
+);
+// GET RATE MASTER HISTORY
+router.get(
+  '/:id/history',
+  authenticateToken,
+  authorizeRole('ADMIN'),
+  async (req, res) => {
+    try {
+      const { id } = req.params;
+
+      const rateCard = await prisma.rateMaster.findUnique({
+        where: { id },
+        select: { id: true, name: true }
+      });
+
+      if (!rateCard) {
+        return res.status(404).json({
+          success: false,
+          message: 'Rate card not found.'
+        });
+      }
+
+      const history = await prisma.rateMasterHistory.findMany({
+        where: { rateMasterId: id },
+        orderBy: { createdAt: 'desc' }
+      });
+
+      return res.json({
+        success: true,
+        rateCard,
+        history
+      });
+    } catch (error) {
+      console.error('Rate Master history error:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to load rate card history.'
+      });
+    }
+  }
+);
 module.exports = router;

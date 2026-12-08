@@ -191,20 +191,20 @@ const [ekartAccountType, setEkartAccountType] = useState(
   calculatorData.ekartAccountType || 'B2C'
 );
 
-
-// Ekart requires B2B for shipments weighing 10 kg or more.
+// Automatically select Ekart account type based on shipment weight.
 useEffect(() => {
-  if (
-    selectedCourier === 'EKART' &&
-    Number(shipmentWeight) >= 5 &&
-    ekartAccountType !== 'B2B'
-  ) {
-    setEkartAccountType('B2B');
+  if (selectedCourier !== 'EKART') return;
+
+  const requiredAccountType =
+    Number(shipmentWeight) >= 5 ? 'B2B' : 'B2C';
+
+  if (ekartAccountType !== requiredAccountType) {
+    setEkartAccountType(requiredAccountType);
     setRateResult(null);
     setRateError('');
   }
-
 }, [selectedCourier, shipmentWeight, ekartAccountType]);
+
 const [rateResult, setRateResult] = useState(() => {
   const price = Number(calculatorData.estimatedRate);
 
@@ -273,7 +273,13 @@ const serviceableSurfaceCouriers = courierResults
   )
   .map((item) => item.courier)
  .filter((courier) =>
-  ['DELHIVERY', 'SHADOWFAX', 'EKART', 'SKYKING'].includes(courier)
+  [
+    'DELHIVERY',
+    'SHADOWFAX',
+    'EKART',
+    'SKYKING',
+    'SHIPPINGEXPRESS',
+  ].includes(courier)
 );
 
   // PACKAGE WEIGHT CALCULATIONS
@@ -1274,43 +1280,7 @@ const estimatedCodNet = Number(
                                 )}
                               </div>
 
-                                {selectedCourier === 'EKART' && (
-  <div className="sn-wizard-field">
-    <label htmlFor="ekartAccountType">
-      Ekart Account Type *
-    </label>
-
-    <select
-      id="ekartAccountType"
-      value={ekartAccountType}
-      disabled={Number(shipmentWeight) >= 5}
-      onChange={(e) => {
-        setEkartAccountType(e.target.value);
-        setRateResult(null);
-        setRateError('');
-      }}
-    >
-      <option
-        value="B2C"
-        disabled={Number(shipmentWeight) >= 5}
-      >
-        B2C — Business to Customer
-      </option>
-
-      <option value="B2B">
-        B2B — Business to Business
-      </option>
-    </select>
-
-    <small>
-      {Number(shipmentWeight) >= 5
-        ? 'B2B is mandatory for shipments weighing 5 kg or more.'
-        : ekartAccountType === 'B2B'
-          ? 'B2B: First 10 kg, followed by additional 1 kg slabs.'
-          : 'B2C: First 500 g, followed by additional 500 g slabs.'}
-    </small>
-  </div>
-)}
+                            
 
                               <div className="sn-wizard-field">
                                 <label>Shipment Weight (kg) *</label>

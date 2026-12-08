@@ -74,7 +74,7 @@ model User {
   walletRechargeRequests  WalletRechargeRequest[]
   adminWalletTransactions WalletTransaction[]      @relation("WalletTransactionAdmin")
   transactions            WalletTransaction[]
-
+rateAssignments CustomerRateAssignment[]
 }
 
 model Wallet {
@@ -590,37 +590,102 @@ model InvoiceSequence {
 }
 
 model RateMaster {
-  id              String           @id @default(uuid())
+  id              String   @id @default(uuid())
   name            String
+  description     String?
+
+  // Legacy fields retained for existing records
   customerId      String?
-  courierPartner  String
-  shippingMode    String
-  zone            String
-  baseWeightGrams Int
-  baseCharge      Decimal          @db.Decimal(12, 2)
-  isActive        Boolean          @default(true)
-  effectiveFrom   DateTime         @default(now())
+  courierPartner  String?
+  shippingMode    String?
+  zone            String?
+  baseWeightGrams Int?
+  baseCharge      Decimal? @db.Decimal(12, 2)
+
+  isActive        Boolean  @default(true)
+  effectiveFrom   DateTime @default(now())
   effectiveTo     DateTime?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  customer        User?            @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  customer        User?                    @relation(fields: [customerId], references: [id], onDelete: Cascade)
   slabs           RateMasterSlab[]
+  charges         RateMasterCharge[]
+  assignments     CustomerRateAssignment[]
+  history         RateMasterHistory[]
 
   @@index([customerId, courierPartner, shippingMode, zone])
   @@index([isActive])
 }
 
 model RateMasterSlab {
-  id                     String     @id @default(uuid())
+  id                     String   @id @default(uuid())
   rateMasterId           String
+  label                  String?
+
   startsAfterWeightGrams Int
   endsAtWeightGrams      Int
-  slabWeightGrams        Int
-  chargePerSlab          Decimal    @db.Decimal(12, 2)
-  rateMaster             RateMaster @relation(fields: [rateMasterId], references: [id], onDelete: Cascade)
+  slabWeightGrams        Int?
+  chargePerSlab          Decimal? @db.Decimal(12, 2)
+
+  rateMaster             RateMaster           @relation(fields: [rateMasterId], references: [id], onDelete: Cascade)
+  zoneRates              RateMasterZoneRate[]
 
   @@unique([rateMasterId, startsAfterWeightGrams, endsAtWeightGrams])
 }
+
+model RateMasterZoneRate {
+  id          String   @id @default(uuid())
+  slabId      String
+  zone        String
+  rate        Decimal  @db.Decimal(12, 2)
+
+  slab        RateMasterSlab @relation(fields: [slabId], references: [id], onDelete: Cascade)
+
+  @@unique([slabId, zone])
+  @@index([zone])
+}
+
+model RateMasterCharge {
+  id           String   @id @default(uuid())
+  rateMasterId String
+  name         String
+  type         String
+  value        Decimal  @db.Decimal(12, 2)
+  enabled      Boolean  @default(false)
+
+  rateMaster   RateMaster @relation(fields: [rateMasterId], references: [id], onDelete: Cascade)
+
+  @@index([rateMasterId])
+}
+
+model CustomerRateAssignment {
+  id           String   @id @default(uuid())
+  customerId   String   @unique
+  rateMasterId String
+  assignedAt   DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  customer     User       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  rateMaster   RateMaster @relation(fields: [rateMasterId], references: [id], onDelete: Cascade)
+
+  @@index([rateMasterId])
+}
+
+model RateMasterHistory {
+  id           String   @id @default(uuid())
+  rateMasterId String?
+  adminId      String?
+  action       String
+  details      Json?
+  createdAt    DateTime @default(now())
+
+  rateMaster   RateMaster? @relation(fields: [rateMasterId], references: [id], onDelete: SetNull)
+
+  @@index([rateMasterId])
+  @@index([createdAt])
+}
+
 
 model StaffProfile {
   id             String             @id @default(uuid())
