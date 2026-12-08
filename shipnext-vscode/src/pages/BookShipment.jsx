@@ -125,6 +125,14 @@ function BookShipment() {
 const location = useLocation();
 
 const calculatorData = location.state || {};
+console.log('PRICE HANDOFF CHECK:', {
+  estimatedRate: calculatorData.estimatedRate,
+  total: calculatorData.total,
+  shippingCharge: calculatorData.shippingCharge,
+  selectedCourier: calculatorData.selectedCourier,
+  selectedMode: calculatorData.selectedMode,
+});
+console.log('RATE CALCULATOR DATA:', calculatorData);
 const fromRateCalculator =
   calculatorData.fromRateCalculator === true;
 
@@ -194,14 +202,25 @@ useEffect(() => {
     setRateResult(null);
     setRateError('');
   }
+
 }, [selectedCourier, shipmentWeight, ekartAccountType]);
 const [rateResult, setRateResult] = useState(() => {
+  const price = Number(calculatorData.estimatedRate);
+
+  console.log('RATE INITIALIZER DIAGNOSTIC:', {
+    fromRateCalculator: calculatorData.fromRateCalculator,
+    estimatedRate: calculatorData.estimatedRate,
+    convertedPrice: price,
+    isValid: Number.isFinite(price) && price > 0,
+  });
+
   if (
-    calculatorData.estimatedRate !== undefined &&
-    Number.isFinite(Number(calculatorData.estimatedRate))
+    calculatorData.fromRateCalculator === true &&
+    Number.isFinite(price) &&
+    price > 0
   ) {
     return {
-      total: Number(calculatorData.estimatedRate),
+      total: price,
       courier: calculatorData.selectedCourier,
       mode: calculatorData.selectedMode,
     };
@@ -209,6 +228,36 @@ const [rateResult, setRateResult] = useState(() => {
 
   return null;
 });
+console.log('INITIAL RATE RESULT:', rateResult);
+
+useEffect(() => {
+  const price = Number(calculatorData.estimatedRate);
+
+  if (
+    calculatorData.fromRateCalculator === true &&
+    Number.isFinite(price) &&
+    price > 0
+  ) {
+    setRateResult({
+      total: price,
+      courier: calculatorData.selectedCourier,
+      mode: calculatorData.selectedMode,
+    });
+
+    setRateError('');
+  }
+}, [
+  location.key,
+  calculatorData.estimatedRate,
+  calculatorData.selectedCourier,
+  calculatorData.selectedMode,
+  calculatorData.fromRateCalculator,
+]);
+
+useEffect(() => {
+  console.log('RATE RESULT STATE CHANGED:', rateResult);
+}, [rateResult]);
+
   const [rateError, setRateError] = useState('');
 const [bookingTab, setBookingTab] = useState('single');
   // COURIER OPTIONS
@@ -862,11 +911,19 @@ const validateStep = (step) => {
     alert('Please check PIN code serviceability first.');
     return false;
   }
-
-  if (step === 0 && fromRateCalculator && !rateResult) {
-    alert('The selected shipping rate is missing. Please return to the rate calculator.');
-    return false;
-  }
+console.log('BOOKING RATE CHECK:', {
+  fromRateCalculator,
+  rateResult,
+  calculatorData,
+});
+ if (
+  step === 0 &&
+  fromRateCalculator &&
+  (!rateResult || !Number.isFinite(Number(rateResult.total)) || Number(rateResult.total) <= 0)
+) {
+  alert('The selected shipping rate is missing. Please return to the rate calculator.');
+  return false;
+}
 
   if (
     step === 1 &&

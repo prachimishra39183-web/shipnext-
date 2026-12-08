@@ -35,12 +35,15 @@ async function shippingXpressRequest(endpoint, payload) {
   }
 
   if (!response.ok) {
-    throw new Error(
-      `ShippingXpress API error (${response.status}): ${
-        data.message || data.error || responseText || 'Unknown provider error'
-      }`
-    );
-  }
+  console.error(
+    'ShippingXpress validation response:',
+    JSON.stringify(data, null, 2)
+  );
+
+  throw new Error(
+    `ShippingXpress API error (${response.status}): ${responseText}`
+  );
+}
 
   return data;
 }
@@ -68,7 +71,16 @@ async function getShippingXpressOrderDetails(orderId) {
     order_id: String(orderId).trim(),
   });
 }
-function buildShippingXpressOrderPayload(draft, orderId) {
+function buildShippingXpressOrderPayload(
+  draft,
+  orderId,
+  serviceType = 'SHIPPINGXPRESS'
+) {
+  const allowedServices = ['DELHIVERY_B2B', 'SHIPPINGXPRESS'];
+
+  if (!allowedServices.includes(serviceType)) {
+    throw new Error('Invalid ShippingXpress service type.');
+  }
   const nameParts = String(draft.deliveryName || '')
     .trim()
     .split(/\s+/);
@@ -88,15 +100,15 @@ function buildShippingXpressOrderPayload(draft, orderId) {
       city: draft.deliveryCity,
       zip_code: draft.deliveryPincode,
     },
-
-    pickup_location: {
-      warehouse_name: draft.pickupName,
-      contact: draft.pickupPhone,
-      address_line_1: draft.pickupAddress,
-      address_line_2: '',
-      city: draft.pickupCity,
-      pincode: draft.pickupPincode,
-    },
+pickup_location: {
+  warehouse_name: draft.pickupName,
+  contact: draft.pickupPhone,
+  address_line_1: draft.pickupAddress,
+  address_line_2: '',
+  city: draft.pickupCity,
+  state: process.env.SHIPPINGXPRESS_PICKUP_STATE || '',
+  pincode: draft.pickupPincode,
+},
 
     shipping_mode: 'Surface',
     order_date: new Intl.DateTimeFormat('en-CA', {

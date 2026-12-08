@@ -1,82 +1,203 @@
 
+/* ============================================
+   SETTLEMENT DASHBOARD
+   PREMIUM NAVY BLUE / WHITE / PURPLE THEME
+============================================ */
+
 .sn-settlement-page {
   min-height: 100vh;
-  padding: 16px;
-  background: #f3f7fa;
-  color: #17345c;
-  font-family: 'Inter', 'Segoe UI', sans-serif;
+  width: 100%;
+  padding: 20px;
   box-sizing: border-box;
+  background: #f3f6fc;
+  color: #243858;
+  font-family: 'Inter', 'Segoe UI', sans-serif;
 }
 
-/* TOP PANEL */
+/* ============================================
+   TOP HEADER — SEPARATE BLUE SECTION
+============================================ */
+
+.sn-settlement-top-panel {
+  width: 100%;
+  padding: 27px 30px 25px;
+  box-sizing: border-box;
+  background: linear-gradient(
+    115deg,
+    #102d61 0%,
+    #174b91 48%,
+    #394aab 100%
+  );
+  border-radius: 14px;
+  box-shadow: 0 9px 28px rgba(22, 54, 111, 0.18);
+  position: relative;
+  overflow: hidden;
+}
+
+/* Decorative background */
+
+.sn-settlement-top-panel::before {
+  content: '';
+  position: absolute;
+  width: 320px;
+  height: 320px;
+  right: -100px;
+  top: -190px;
+  border-radius: 50%;
+  border: 1px solid rgba(255,255,255,0.10);
+  box-shadow:
+    0 0 0 35px rgba(255,255,255,0.025),
+    0 0 0 75px rgba(255,255,255,0.02);
+  pointer-events: none;
+}
+
+.sn-settlement-top-panel::after {
+  content: '';
+  position: absolute;
+  width: 200px;
+  height: 200px;
+  left: 35%;
+  bottom: -160px;
+  border-radius: 50%;
+  background: rgba(132, 148, 255, 0.12);
+  filter: blur(35px);
+  pointer-events: none;
+}
+
+/* BACK LINK */
+
+.sn-settlement-back-link {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  color: #dceaff;
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: none;
+  padding: 9px 14px;
+  background: rgba(255,255,255,0.09);
+  border: 1px solid rgba(255,255,255,0.17);
+  border-radius: 7px;
+  transition: 0.25s ease;
+}
+
+.sn-settlement-back-link:hover {
+  background: rgba(255,255,255,0.19);
+  color: #ffffff;
+  transform: translateX(-3px);
+}
+
+/* ============================================
+   HEADING AND FILTER ROW
+============================================ */
 
 .sn-settlement-top-row {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  width: 100%;
+  justify-content: flex-end;
+  min-height: 64px;
 }
 
+.sn-settlement-top-row h1 {
+  position: absolute;
+  left: 10%;
+  transform: translateX(-50%);
+  margin: 0;
+  color: #ffffff;
+  font-size: 48px;
+  font-weight: 750;
+  margin-top: 100px;
+  letter-spacing: 0.3px;
+  text-align: left;
+  white-space: nowrap;
+}
 .sn-settlement-heading {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 12px;
+  gap: 8px;
+  min-width: 180px;
 }
 
-.sn-settlement-back-link {
-  color: #dbeafe;
-  font-size: 12px;
-  font-weight: 700;
-  text-decoration: none;
+
+.sn-settlement-heading h1::after {
+  content: '';
+  display: block;
+  width: 48px;
+  height: 3px;
+  margin-top: 9px;
+  border-radius: 5px;
+  background: #9daaff;
 }
 
-.sn-settlement-heading h1 {
-  margin: 0;
-  color: #ffffff;
-}
+/* ============================================
+   FILTERS
+============================================ */
 
+.sn-settlement-filters {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 11px;
+}
 
 /* DATE RANGE */
 
 .sn-date-range {
   display: flex;
   align-items: center;
-  gap: 12px;
-  border: 1px solid #d6dce5;
-  border-radius: 11px;
-  padding: 0 12px;
+  gap: 10px;
   height: 42px;
+  padding: 0 12px;
+  background: #ffffff;
+  border: 1px solid #dce5f5;
+  border-radius: 8px;
+  transition: 0.25s;
+}
+
+.sn-date-range:focus-within {
+  border-color: #9bafff;
+  box-shadow: 0 0 0 3px rgba(172, 188, 255, 0.2);
 }
 
 .sn-date-range input {
   width: 120px;
   border: none;
   outline: none;
-  color: #294768;
-  font-size: 13px;
+  color: #29466f;
+  font-size: 12px;
+  font-weight: 600;
   font-family: inherit;
   background: transparent;
 }
 
 .sn-date-range span {
-  color: #9aa8b9;
+  color: #899bb5;
+  font-size: 15px;
 }
 
-/* INFORMATION */
+/* INFO BUTTON */
 
 .sn-info-button {
-  width: 22px;
-  height: 22px;
-  border: 2px solid #173b60;
-  color: #173b60;
-  background: transparent;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border: 1.5px solid #dce7ff;
+  color: #ffffff;
+  background: rgba(255,255,255,0.12);
   border-radius: 50%;
   font-size: 13px;
   font-weight: 800;
   cursor: pointer;
-  padding: 0;
+  transition: 0.25s;
+}
+
+.sn-info-button:hover {
+  background: #ffffff;
+  color: #244c9c;
 }
 
 /* SEARCH */
@@ -84,99 +205,128 @@
 .sn-settlement-search {
   display: flex;
   height: 42px;
-  border: 1px solid #d6dce5;
-  border-radius: 11px;
+  width: 310px;
   overflow: hidden;
-  width: 365px;
+  background: #ffffff;
+  border: 1px solid #dce5f5;
+  border-radius: 8px;
 }
 
 .sn-settlement-search input {
   flex: 1;
   min-width: 0;
-  padding: 0 14px;
+  padding: 0 13px;
   border: none;
   outline: none;
   color: #294768;
-  font-size: 13px;
-  background: #fff;
+  font-size: 12px;
+  background: #ffffff;
 }
 
 .sn-settlement-search input::placeholder {
-  color: #aab5c2;
+  color: #929fb4;
 }
 
 .sn-settlement-search button {
-  width: 66px;
+  width: 47px;
+  flex-shrink: 0;
   border: none;
-  background: #3180bc;
-  color: #fff;
+  background: #ffffff;
+  color: #315db2;
   cursor: pointer;
+  transition: 0.2s;
 }
 
-/* STATUS ROW */
+.sn-settlement-search button:hover {
+  background: #eaf0ff;
+  color: #694bd1;
+}
+
+/* ============================================
+   STATUS AND SUMMARY SECTION
+============================================ */
 
 .sn-settlement-status-row {
+  position: relative;
+  z-index: 2;
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  gap: 20px;
+  gap: 25px;
+  margin-top: 32px;
 }
 
 .sn-settlement-status-area > p {
-  font-size: 13px;
-  color: #7c899a;
-  margin: 0 0 9px 6px;
+  font-size: 12px;
+  font-weight: 650;
+  color: #dce8ff;
+  margin: 0 0 10px 3px;
+  letter-spacing: 0.4px;
 }
 
+/* DONE STATUS */
+
 .sn-settlement-done-box {
-  width: 105px;
-  height: 70px;
-  background: #f6faff;
-  border: 1px solid #e1eaf5;
-  border-bottom: 2px solid #3185c8;
-  border-radius: 10px;
+  width: 115px;
+  height: 66px;
+  background: rgba(255,255,255,0.97);
+  border: 1px solid rgba(255,255,255,0.6);
+  border-bottom: 3px solid #53b99b;
+  border-radius: 8px;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.08);
 }
 
 .sn-settlement-done-box span {
-  color: #17345c;
-  font-size: 14px;
+  color: #28856e;
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .sn-settlement-done-box strong {
-  color: #17345c;
-  font-size: 17px;
+  color: #183f68;
+  font-size: 18px;
+  font-weight: 800;
 }
 
-/* SUMMARY CARDS */
+/* SUMMARY */
 
 .sn-settlement-summary {
   display: flex;
+  justify-content: flex-end;
   gap: 12px;
+  flex: 1;
 }
 
 .sn-settlement-summary-card {
-  width: 185px;
-  min-height: 68px;
-  border: 1px solid #dce1e8;
-  border-radius: 9px;
-  background: #fff;
+  width: 195px;
+  min-height: 66px;
+  border: 1px solid rgba(255,255,255,0.55);
+  border-radius: 8px;
+  background: rgba(255,255,255,0.97);
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 5px;
-  padding: 8px;
+  gap: 6px;
+  padding: 9px;
   box-sizing: border-box;
+  transition: 0.25s ease;
+}
+
+.sn-settlement-summary-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 7px 17px rgba(0,0,0,0.13);
 }
 
 .sn-settlement-summary-card span {
-  font-size: 13px;
-  color: #17345c;
+  font-size: 11px;
+  font-weight: 650;
+  color: #637694;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -184,42 +334,63 @@
 }
 
 .sn-settlement-summary-card small {
-  color: #71839a;
+  color: #6b57cb;
   font-size: 12px;
 }
 
 .sn-settlement-summary-card strong {
-  font-size: 16px;
-  color: #102b50;
+  font-size: 19px;
+  font-weight: 800;
+  color: #1c3d76;
 }
 
-/* TABLE PANEL */
+/* ============================================
+   MAIN TABLE PANEL
+============================================ */
 
 .sn-settlement-table-panel {
-  margin-top: 12px;
-  background: #fff;
-  border-radius: 10px;
+  margin-top: 18px;
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid #e4eaf3;
+  border-radius: 11px;
   min-height: 570px;
   overflow: visible;
+  box-shadow: 0 5px 20px rgba(32, 57, 104, 0.045);
 }
 
-/* TABLE TOOLBAR */
+/* ============================================
+   TABLE TOOLBAR
+============================================ */
 
 .sn-settlement-table-toolbar {
-  min-height: 63px;
-  padding: 10px 18px 10px 30px;
+  min-height: 68px;
+  padding: 12px 23px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 15px;
-  border-bottom: 1px solid #edf0f4;
+  border-bottom: 1px solid #e9edf5;
+  background: #ffffff;
+  border-radius: 11px 11px 0 0;
 }
 
 .sn-settlement-table-toolbar h2 {
-  color: #454d57;
+  color: #243c69;
   font-size: 18px;
-  font-weight: 650;
+  font-weight: 750;
   margin: 0;
+}
+
+.sn-settlement-table-toolbar h2::before {
+  content: '';
+  display: inline-block;
+  width: 4px;
+  height: 21px;
+  margin-right: 11px;
+  vertical-align: -4px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #347fe0, #8057d7);
 }
 
 .sn-settlement-toolbar-actions {
@@ -228,58 +399,73 @@
   gap: 9px;
 }
 
+/* REPORT BUTTON */
+
 .sn-due-report-button {
   display: flex;
   align-items: center;
   gap: 9px;
-  height: 40px;
-  padding: 0 17px;
+  height: 39px;
+  padding: 0 16px;
   border: none;
-  border-radius: 10px;
-  background: #3283bd;
-  color: #fff;
-  font-size: 13px;
-  font-weight: 600;
+  border-radius: 7px;
+  background: linear-gradient(110deg, #2465c2, #4b59bc);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
   cursor: pointer;
+  box-shadow: 0 3px 9px rgba(42, 91, 178, 0.18);
+  transition: 0.25s;
 }
 
 .sn-due-report-button:hover {
-  background: #216da6;
+  background: linear-gradient(110deg, #174d9f, #6547bc);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 13px rgba(42, 91, 178, 0.23);
 }
 
+/* ICON BUTTONS */
+
 .sn-settlement-icon-button {
-  width: 34px;
+  width: 36px;
   height: 36px;
-  border: none;
-  background: transparent;
-  color: #344d68;
-  font-size: 23px;
+  border: 1px solid #e5eaf3;
+  background: #f8faff;
+  color: #526b91;
+  font-size: 19px;
+  border-radius: 7px;
   cursor: pointer;
   display: flex;
   justify-content: center;
   align-items: center;
+  transition: 0.2s;
 }
 
 .sn-settlement-icon-button:hover {
-  color: #1670b8;
-  background: #f0f6fc;
-  border-radius: 7px;
+  color: #ffffff;
+  background: #365fb2;
+  border-color: #365fb2;
 }
 
+/* CLEAR FILTER */
+
 .sn-clear-filters {
-  height: 31px;
-  padding: 0 12px;
-  border: 1px solid #d9dee6;
-  border-radius: 9px;
-  background: #f8f9fb;
-  color: #a1acba;
-  font-size: 12px;
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid #dce3ef;
+  border-radius: 7px;
+  background: #f7f9fc;
+  color: #60728e;
+  font-size: 11px;
+  font-weight: 650;
   cursor: pointer;
+  transition: 0.2s;
 }
 
 .sn-clear-filters:hover {
-  color: #155eef;
-  border-color: #155eef;
+  color: #ffffff;
+  border-color: #5c57bd;
+  background: #5c57bd;
 }
 
 /* SETTINGS MENU */
@@ -290,29 +476,32 @@
 
 .sn-settlement-settings-menu {
   position: absolute;
-  z-index: 10;
+  z-index: 20;
   right: 0;
-  top: 42px;
+  top: 43px;
   width: 220px;
-  padding: 15px;
-  background: white;
-  border: 1px solid #e1e8f0;
+  padding: 16px;
+  background: #ffffff;
+  border: 1px solid #e0e7f2;
   border-radius: 9px;
-  box-shadow: 0 8px 25px rgba(20, 45, 80, 0.12);
+  box-shadow: 0 8px 25px rgba(20, 45, 80, 0.14);
 }
 
 .sn-settlement-settings-menu strong {
   font-size: 13px;
+  color: #263f6c;
 }
 
 .sn-settlement-settings-menu p {
-  color: #7b8ca2;
+  color: #7889a2;
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.6;
   margin-bottom: 0;
 }
 
-/* TABLE */
+/* ============================================
+   SETTLEMENT TABLE
+============================================ */
 
 .sn-settlement-table-wrapper {
   width: 100%;
@@ -321,27 +510,28 @@
 
 .sn-settlement-table {
   width: 100%;
-  min-width: 1250px;
+  min-width: 1100px;
   border-collapse: collapse;
 }
 
 .sn-settlement-table thead {
-  background: #fff;
+  background: #f2f5fc;
 }
 
 .sn-settlement-table th {
-  padding: 15px 12px;
-  color: #17283d;
-  font-size: 12px;
-  font-weight: 750;
+  padding: 16px 12px;
+  color: #334969;
+  font-size: 11px;
+  font-weight: 800;
   text-align: center;
   white-space: nowrap;
-  border-bottom: 1px solid #e5eaf0;
+  letter-spacing: 0.25px;
+  border-bottom: 1px solid #e1e7f0;
 }
 
 .sn-settlement-table th span {
-  color: #536981;
-  font-size: 15px;
+  color: #637da5;
+  font-size: 14px;
   margin-left: 5px;
 }
 
@@ -350,33 +540,48 @@
 }
 
 .sn-settlement-table input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
-  accent-color: #3183bd;
+  width: 16px;
+  height: 16px;
+  accent-color: #376cc6;
 }
 
 .sn-settlement-table td {
-  border-bottom: 1px solid #edf0f4;
+  border-bottom: 1px solid #edf0f5;
+  color: #455b7a;
+  font-size: 12px;
 }
 
-/* NO DATA */
+.sn-settlement-table tbody tr:hover {
+  background: #f8faff;
+}
+
+/* ============================================
+   NO DATA
+============================================ */
 
 .sn-settlement-no-data {
-  height: 180px;
+  height: 240px;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
+}
+
+.sn-settlement-no-data svg {
+  opacity: 0.8;
 }
 
 .sn-settlement-no-data p {
   margin: 0;
-  color: #b3bdc9;
-  font-size: 14px;
+  color: #8292ab;
+  font-size: 13px;
+  font-weight: 650;
 }
 
-/* RESPONSIVE */
+/* ============================================
+   RESPONSIVE
+============================================ */
 
 @media (max-width: 1100px) {
   .sn-settlement-top-row {
@@ -385,8 +590,8 @@
   }
 
   .sn-settlement-filters {
+    justify-content: flex-start;
     width: 100%;
-    flex-wrap: wrap;
   }
 
   .sn-settlement-status-row {
@@ -396,6 +601,7 @@
 
   .sn-settlement-summary {
     width: 100%;
+    justify-content: flex-start;
     flex-wrap: wrap;
   }
 
@@ -408,6 +614,14 @@
 @media (max-width: 650px) {
   .sn-settlement-page {
     padding: 10px;
+  }
+
+  .sn-settlement-top-panel {
+    padding: 20px 15px;
+  }
+
+  .sn-settlement-heading h1 {
+    font-size: 27px;
   }
 
   .sn-settlement-filters {
@@ -442,27 +656,9 @@
   .sn-settlement-toolbar-actions {
     flex-wrap: wrap;
   }
-}
-.sn-settlement-heading {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-}
 
-.sn-settlement-back-link {
-  color: #c81e1e;
-  font-size: 12px;
-  font-weight: 700;
-  text-decoration: none;
-  transition: 0.2s ease;
-}
-
-.sn-settlement-back-link:hover {
-  color: #1308a3;
-  transform: translateX(-3px);
-}
-
-.sn-settlement-heading h1 {
-  margin: 0;
+  .sn-due-report-button {
+    font-size: 11px;
+    padding: 0 10px;
+  }
 }

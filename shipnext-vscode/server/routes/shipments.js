@@ -39,18 +39,25 @@ const {
 } = require('../middleware/auth');
 
 const {
-  getRateMasterZone,
-  calculateRateMaster,
-} = require('../utils/rateMasterCalculator');
+  calculateCourierRate,
 
-const {
-  calculateShippingCharge,
+  // Keep these temporarily until all old pricing references are replaced.
+  calculateDelhiveryB2C,
+  calculateDelhiveryB2CLarge,
+  calculateDelhiveryB2B,
+  calculateShadowfaxB2C,
+  calculateEkartB2C,
+  calculateEkartB2B,
+  calculateSkykingDocs,
+  calculateSkykingNonDocsAir,
+  calculateSkykingSurface,
+  calculateShippingExpress,
 } = require('../utils/shippingPricing');
 
 const {
-  getShippingZone,
+  getPincodeZone,
+  getPickupAndDeliveryZones,
 } = require('../utils/shippingZone');
-
 const {
   getProcessingDate,
   generateDocketNumber,
@@ -65,8 +72,6 @@ const COURIERS = [
   'DELHIVERY',
   'SKYKING',
   'SHADOWFAX',
-  'AMAZON',
-  'XPRESBEES',
   'EKART',
     'SHIPPINGXPRESS',
 ];
@@ -185,7 +190,6 @@ router.post(
     try {
       const { mode, courier } = req.body;
       const requestedCourier = String(courier || '').toUpperCase();
-     
       const customerId = req.user.userId;
 
       if (!VALID_MODES.includes(mode)) {
@@ -195,25 +199,21 @@ router.post(
         });
       }
 
-     const isAirMode = mode === 'AIR';
+      const isAirMode = mode === 'AIR';
 
-if (isAirMode && requestedCourier !== 'SKYKING') {
-  return res.status(400).json({
-    success: false,
-    message: 'Air shipments are available only through Skyking.',
-  });
-}
-    
+      if (isAirMode && requestedCourier !== 'SKYKING') {
+        return res.status(400).json({
+          success: false,
+          message: 'Air shipments are available only through Skyking.',
+        });
+      }
 
-      if (
-  !COURIERS.includes(requestedCourier) &&
-  !['SHADOWFAX', 'EKART'].includes(requestedCourier)
-) {
-  return res.status(400).json({
-    success: false,
-    message: 'Please select a valid delivery option.',
-  });
-}
+      if (!COURIERS.includes(requestedCourier)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please select a valid delivery option.',
+        });
+      }
 
       const draft = await prisma.shipmentDraft.findFirst({
         where: {
@@ -242,6 +242,7 @@ if (isAirMode && requestedCourier !== 'SKYKING') {
         });
       }
 
+      // SHADOWFAX SERVICEABILITY
       if (requestedCourier === 'SHADOWFAX') {
         if (Number(draft.productValue) >= 50000) {
           return res.status(400).json({
@@ -263,213 +264,6 @@ if (isAirMode && requestedCourier !== 'SKYKING') {
           });
         }
       }
-// EKART: VERIFY ROUTE AND GET ACTUAL EKART PRICE
-if (requestedCourier === 'EKART') {
-  if (mode !== 'SURFACE') {
-  return res.status(400).json({
-    success: false,
-    message: 'Ekart supports Surface shipments only.',
-  });
-}
-
-  if (!draft.length || !draft.width || !draft.height) {
-    return res.status(400).json({
-      success: false,
-      message: 'Parcel dimensions are required for Ekart.',
-    });
-  }
-
-  const weightKg = Number(draft.weightGrams) / 1000;
-
-  if (!Number.isFinite(weightKg) || weightKg < 0.5) {
-    return res.status(400).json({
-      success: false,
-      message: 'Minimum shipment weight is 500 grams.',
-    });
-  }
-
-  const ekartResult = await checkV3Serviceability({
-    pickupPincode,
-    dropPincode: deliveryPincode,
-    length: draft.length,
-    width: draft.width,
-    height: draft.height,
-    weight: weightKg,
-    paymentMode: draft.paymentMode,
-    invoiceAmount: draft.productValue,
-    codAmount: draft.codAmount,
-    serviceType:
-      mode === 'EXPRESS_SURFACE' ? 'EXPRESS' : 'SURFACE',
-  });
-
-  console.log(
-    'EKART ACTUAL PRICING RESPONSE:',
-    JSON.stringify(ekartResult, null, 2)
-  );
-
-  const partners = Array.isArray(ekartResult)
-    ? ekartResult
-    : Array.isArray(ekartResult?.data)
-      ? ekartResult.data
-      : [];
-
-  const validQuotes = partners
-    .map((partner) => ({
-      partner,
-      amount: Number(
-        partner.forwardDeliveredCharges?.totalForwardDeliveredEstimate
-      ),
-    }))
-    .filter(
-      (item) =>
-        Number.isFinite(item.amount) && item.amount > 0
-    );
-
-  if (validQuotes.length === 0) {
-    return res.status(422).json({
-      success: false,
-      message:
-        'Ekart has not returned a valid price for this route and parcel.',
-    });
-  }
-
-  validQuotes.sort((a, b) => a.amount - b.amount);
-const locationRecords =
-  await prisma.courierPincodeServiceability.findMany({
-    where: {
-      pincode: {
-        in: [pickupPincode, deliveryPincode],
-      },
-    },
-    select: {
-      pincode: true,
-      district: true,
-      stateCode: true,
-    },
-  });
-
-const locationMap = new Map();
-
-locationRecords.forEach((record) => {
-  if (!locationMap.has(record.pincode)) {
-    locationMap.set(record.pincode, record);
-  }
-});
-
-const pickupLocation = locationMap.get(pickupPincode);
-const deliveryLocation = locationMap.get(deliveryPincode);
-
-if (!pickupLocation || !deliveryLocation) {
-  return res.status(404).json({
-    success: false,
-    message: 'Unable to determine the rate zone for this route.',
-  });
-}
-
-const rateZone = getRateMasterZone(
-  pickupLocation,
-  deliveryLocation
-);
-
-const rateResult = calculateRateMaster({
-  courier: 'EKART',
-  weight: weightKg,
-  zone: rateZone,
-  shipmentType: draft.shipmentType || 'NON_DOCUMENT',
-  mode,
-});
-
-const shippingCharge = rateResult.shippingCharge;
-  
-
-  await prisma.shipmentDraft.update({
-    where: { id: draft.id },
-    data: {
-      shippingMode: mode,
-      selectedCourier: 'EKART',
-      quotedShippingCharge: shippingCharge,
-      approvedShippingCharge: shippingCharge,
-      rateApprovalStatus: 'NOT_REQUIRED',
-      selectedRateOption: 'EKART',
-    },
-  });
-
-  return res.json({
-    success: true,
-    courier: 'EKART',
-    shippingMode: mode,
-    shippingCharge,
-    message: 'Ekart shipping price calculated successfully.',
-  });
-}
-      const locationRecords =
-        await prisma.courierPincodeServiceability.findMany({
-          where: {
-            courier: { in: COURIERS },
-            pincode: {
-              in: [pickupPincode, deliveryPincode],
-            },
-          },
-        });
-
-      let zoneCourier = requestedCourier;
-
-      if (requestedCourier === 'SHADOWFAX') {
-        zoneCourier = COURIERS.find((partner) => {
-          const hasPickup = locationRecords.some(
-            (item) =>
-              item.courier === partner &&
-              item.pincode === pickupPincode
-          );
-
-          const hasDelivery = locationRecords.some(
-            (item) =>
-              item.courier === partner &&
-              item.pincode === deliveryPincode
-          );
-
-          return hasPickup && hasDelivery;
-        });
-
-        if (!zoneCourier) {
-          return res.status(404).json({
-            success: false,
-            message: 'Unable to determine the shipping zone for this route.',
-          });
-        }
-      }
-
-      const pickup = locationRecords.find(
-        (item) =>
-          item.courier === zoneCourier &&
-          item.pincode === pickupPincode
-      );
-
-      const delivery = locationRecords.find(
-        (item) =>
-          item.courier === zoneCourier &&
-          item.pincode === deliveryPincode
-      );
-
-      if (!pickup || !delivery) {
-        return res.status(404).json({
-          success: false,
-          message: 'The selected delivery option does not cover both PIN codes.',
-        });
-      }
-
-      if (
-        isAirMode &&
-        (
-          pickup.firstMile !== true ||
-          delivery.lastMile !== true
-        )
-      ) {
-        return res.status(404).json({
-          success: false,
-          message: 'Skyking Air requires First Mile at pickup and Last Mile at delivery.',
-        });
-      }
 
       const weightKg = Number(draft.weightGrams) / 1000;
 
@@ -480,63 +274,179 @@ const shippingCharge = rateResult.shippingCharge;
         });
       }
 
-      let shippingCharge;
-let pricingBasis;
+      // EKART SERVICEABILITY
+      if (requestedCourier === 'EKART') {
+        if (mode !== 'SURFACE') {
+          return res.status(400).json({
+            success: false,
+            message: 'Ekart supports Surface shipments only.',
+          });
+        }
 
-// All active couriers use RATE MASTER.xlsx.
-const rateZone = getRateMasterZone(pickup, delivery);
+        if (
+          !Number.isFinite(Number(draft.length)) ||
+          !Number.isFinite(Number(draft.width)) ||
+          !Number.isFinite(Number(draft.height)) ||
+          Number(draft.length) <= 0 ||
+          Number(draft.width) <= 0 ||
+          Number(draft.height) <= 0
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: 'Parcel dimensions are required for Ekart.',
+          });
+        }
 
-const rateResult = calculateRateMaster({
-  courier: requestedCourier,
-  weight: weightKg,
-  zone: rateZone,
-  shipmentType: draft.shipmentType || 'NON_DOCUMENT',
-  mode,
-});
+        const ekartResult = await checkV3Serviceability({
+          pickupPincode,
+          dropPincode: deliveryPincode,
+          length: draft.length,
+          width: draft.width,
+          height: draft.height,
+          weight: weightKg,
+          paymentMode: draft.paymentMode,
+          invoiceAmount: draft.productValue,
+          codAmount: draft.codAmount,
+          serviceType: 'SURFACE',
+        });
 
-shippingCharge = rateResult.shippingCharge;
-pricingBasis = 'RATE_MASTER';
-     console.log('SHIPNEXT RATE PREPARED:', {
-  draftId: draft.id,
-  pickupPincode,
-  deliveryPincode,
-  mode,
-  weightKg,
-  requestedCourier,
-  pricingBasis,
-  total: shippingCharge,
-});
+        console.log('EKART ACTUAL PRICING RESPONSE:', ekartResult);
 
-await prisma.shipmentDraft.update({
-  where: { id: draft.id },
-  data: {
-    shippingMode: mode,
-    selectedCourier: requestedCourier,
-    quotedShippingCharge: shippingCharge,
+        if (
+          !ekartResult ||
+          ekartResult.success === false ||
+          ekartResult.serviceable === false
+        ) {
+          return res.status(404).json({
+            success: false,
+            message: 'Ekart is not serviceable for this shipment.',
+          });
+        }
+      }
 
-  
-    // Other couriers use Rate Master pricing.
-   shipNextRate: null,
+      // VERIFY SELECTED COURIER PINCODE COVERAGE
+      const locationRecords =
+        await prisma.courierPincodeServiceability.findMany({
+          where: {
+            courier: requestedCourier,
+            pincode: {
+              in: [pickupPincode, deliveryPincode],
+            },
+          },
+        });
 
-    rateApprovalStatus: 'NOT_REQUIRED',
-    selectedRateOption: requestedCourier,
-    approvedShippingCharge: shippingCharge,
-    rateApprovedById: null,
-    rateApprovedAt: null,
+      const pickup = locationRecords.find(
+        (item) => item.pincode === pickupPincode
+      );
 
-    delhiveryExpressRate: null,
-    delhiveryStandardRate: null,
-  },
-});
+      const delivery = locationRecords.find(
+        (item) => item.pincode === deliveryPincode
+      );
 
-return res.json({
-  success: true,
-  message: 'Shipping charge calculated successfully.',
-  shippingMode: mode,
-  selectedCourier: requestedCourier,
-  shippingCharge: Number(shippingCharge),
-  pricingBasis,
-});
+      if (requestedCourier !== 'SHADOWFAX') {
+        if (!pickup || !delivery) {
+          return res.status(404).json({
+            success: false,
+            message: 'The selected delivery option does not cover both PIN codes.',
+          });
+        }
+      }
+
+      if (
+        isAirMode &&
+        (
+          pickup?.firstMile !== true ||
+          delivery?.lastMile !== true
+        )
+      ) {
+        return res.status(404).json({
+          success: false,
+          message: 'Skyking Air requires First Mile at pickup and Last Mile at delivery.',
+        });
+      }
+
+      // GET NEW PRICING ZONES
+      const { pickupZone, deliveryZone } =
+        await getPickupAndDeliveryZones(
+          pickupPincode,
+          deliveryPincode
+        );
+
+      if (!deliveryZone) {
+        return res.status(400).json({
+          success: false,
+          message: 'Unable to determine the delivery pricing zone.',
+        });
+      }
+
+      // CALCULATE ALL COURIER RATES USING NEW PRICING
+      const rateResult = calculateCourierRate({
+        courier: requestedCourier,
+        weight: weightKg,
+        deliveryZone,
+        pickupZone,
+        shipmentType: draft.shipmentType || 'NON_DOCUMENT',
+        mode,
+        length: Number(draft.length),
+        breadth: Number(draft.width),
+        height: Number(draft.height),
+      });
+
+      const shippingCharge =
+        typeof rateResult === 'number'
+          ? rateResult
+          : rateResult?.total ?? rateResult?.shippingCharge;
+
+      if (
+        !Number.isFinite(Number(shippingCharge)) ||
+        Number(shippingCharge) <= 0
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: `No applicable ${requestedCourier} rate is available for this shipment.`,
+        });
+      }
+
+      const pricingBasis = 'NEW_PRICING';
+
+      console.log('SHIPNEXT RATE PREPARED:', {
+        draftId: draft.id,
+        pickupPincode,
+        deliveryPincode,
+        pickupZone,
+        deliveryZone,
+        mode,
+        weightKg,
+        requestedCourier,
+        pricingBasis,
+        total: shippingCharge,
+      });
+
+      await prisma.shipmentDraft.update({
+        where: { id: draft.id },
+        data: {
+          shippingMode: mode,
+          selectedCourier: requestedCourier,
+          quotedShippingCharge: Number(shippingCharge),
+          approvedShippingCharge: Number(shippingCharge),
+          rateApprovalStatus: 'NOT_REQUIRED',
+          selectedRateOption: requestedCourier,
+          rateApprovedById: null,
+          rateApprovedAt: null,
+          shipNextRate: null,
+          delhiveryExpressRate: null,
+          delhiveryStandardRate: null,
+        },
+      });
+
+      return res.json({
+        success: true,
+        message: 'Shipping charge calculated successfully.',
+        shippingMode: mode,
+        selectedCourier: requestedCourier,
+        shippingCharge: Number(shippingCharge),
+        pricingBasis,
+      });
     } catch (error) {
       console.error('Prepare shipment rates error:', error);
 
@@ -2105,14 +2015,22 @@ if (requestedCourier === 'SHADOWFAX') {
             },
           });
 
+            const weightKg = Number(draft.weightGrams) / 1000;
+
+if (!Number.isFinite(weightKg) || weightKg < 0.5) {
+  const error = new Error('Minimum shipment weight is 500 grams.');
+  error.code = 'INVALID_WEIGHT';
+  throw error;
+}
+
 const ekartAccountTypeForShipment =
-  requestedCourier === 'EKART'
-    ? String(draft?.ekartAccountType || 'B2C').toUpperCase()
+  requestedCourier === 'EKART' && weightKg > 5
+    ? 'B2B'
     : 'B2C';
 
-if (!['B2C', 'B2B'].includes(ekartAccountTypeForShipment)) {
-  const error = new Error('Invalid Ekart account type.');
-  error.code = 'INVALID_EKART_ACCOUNT_TYPE';
+if (!Number.isFinite(weightKg) || weightKg < 0.5) {
+  const error = new Error('Minimum shipment weight is 500 grams.');
+  error.code = 'INVALID_WEIGHT';
   throw error;
 }
           // Prevent booking the same draft more than once.
@@ -2159,30 +2077,8 @@ if (!['B2C', 'B2B'].includes(ekartAccountTypeForShipment)) {
 let zoneCourier = requestedCourier;
 
 if (requestedCourier === 'SHADOWFAX') {
-  // Use existing courier PIN records only to determine the shipping zone.
-  zoneCourier = COURIERS.find((courier) => {
-    const hasPickup = locationRecords.some(
-      (item) =>
-        item.courier === courier &&
-        item.pincode === pickupPincode
-    );
+  zoneCourier = 'SHADOWFAX';
 
-    const hasDelivery = locationRecords.some(
-      (item) =>
-        item.courier === courier &&
-        item.pincode === deliveryPincode
-    );
-
-    return hasPickup && hasDelivery;
-  });
-
-  if (!zoneCourier) {
-    const error = new Error(
-      'Unable to determine the shipping zone for these PIN codes.'
-    );
-    error.code = 'NOT_SERVICEABLE';
-    throw error;
-  }
 
 } else if (requestedCourier !== 'EKART') {
   const hasPickup = locationRecords.some(
@@ -2241,7 +2137,7 @@ const delivery = locationRecords.find(
     item.pincode === deliveryPincode
 );
           // Recalculate price on the backend.
-          const weightKg = draft.weightGrams / 1000;
+         
 
           if (weightKg < 0.5) {
             const error = new Error(
@@ -2252,37 +2148,61 @@ const delivery = locationRecords.find(
           }
            
           
-let charge;
 
-if (requestedCourier === 'EKART') {
-  const ekartQuote = Number(draft.quotedShippingCharge);
+const { pickupZone, deliveryZone } =
+  await getPickupAndDeliveryZones(
+    pickupPincode,
+    deliveryPincode
+  );
 
-  if (!Number.isFinite(ekartQuote) || ekartQuote <= 0) {
-    const error = new Error(
-      'Valid Ekart quote not found. Please calculate the shipping charge again.'
-    );
-    error.code = 'INVALID_SHIPPING_CHARGE';
-    throw error;
-  }
-
-  charge = {
-    total: ekartQuote,
-  };
-} else {
-  const rateZone = getRateMasterZone(pickup, delivery);
-
-  const rateResult = calculateRateMaster({
-    courier: requestedCourier,
-    weight: weightKg,
-    zone: rateZone,
-    shipmentType: draft.shipmentType || 'NON_DOCUMENT',
-    mode,
-  });
-
-  charge = {
-    total: rateResult.shippingCharge,
-  };
+if (!deliveryZone) {
+  const error = new Error(
+    'Unable to determine the delivery pricing zone.'
+  );
+  error.code = 'INVALID_SHIPPING_CHARGE';
+  throw error;
 }
+
+// Recalculate the selected courier's price on the backend.
+const rateResult = calculateCourierRate({
+  courier: requestedCourier,
+  weight: weightKg,
+  deliveryZone,
+  pickupZone,
+  shipmentType: draft.shipmentType || 'NON_DOCUMENT',
+  mode,
+  length: Number(draft.length),
+  breadth: Number(draft.width),
+  height: Number(draft.height),
+});
+
+const shippingCharge =
+  typeof rateResult === 'number'
+    ? rateResult
+    : rateResult?.total ?? rateResult?.shippingCharge;
+
+if (
+  !Number.isFinite(Number(shippingCharge)) ||
+  Number(shippingCharge) <= 0
+) {
+  const error = new Error(
+    `No applicable ${requestedCourier} rate found for this shipment.`
+  );
+  error.code = 'INVALID_SHIPPING_CHARGE';
+  throw error;
+}
+
+const charge = {
+  total: Number(shippingCharge),
+};
+
+console.log('FINAL BOOKING PRICE:', {
+  courier: requestedCourier,
+  weightKg,
+  pickupZone,
+  deliveryZone,
+  shippingCharge: charge.total,
+});
 
           // Load customer's saved tax preferences.
 const taxSettings = await tx.customerTaxSettings.findUnique({

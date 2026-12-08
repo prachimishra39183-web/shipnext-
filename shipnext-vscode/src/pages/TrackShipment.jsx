@@ -117,15 +117,9 @@ const trackingEvents =
   ← Back to Dashboard
 </Link>
     
-        <div className="sn-track-eyebrow">
-          SHIPNEXT DELIVERY NETWORK
-        </div>
+       
 
        
-        <p>
-          Track your shipment using its ShipNext tracking ID
-          and view the latest recorded shipment information.
-        </p>
 
         <div className="sn-track-search-card">
           <div className="sn-track-search-heading">

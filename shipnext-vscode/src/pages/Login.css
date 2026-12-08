@@ -662,3 +662,41 @@
   color: #ff3b1f;
 }
 
+.sn-reset-panel {
+  width: 100%;
+}
+
+.sn-reset-panel .sn-login-heading {
+  margin-bottom: 26px;
+}
+
+.sn-forgot-password-row button,
+.sn-reset-back {
+  background: none;
+  border: none;
+  color: #ff4b2b;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sn-forgot-password-row button:hover,
+.sn-reset-back:hover {
+  text-decoration: underline;
+}
+
+.sn-reset-back {
+  margin-top: 18px;
+  padding: 5px 0;
+}
+
+.sn-reset-success {
+  margin-top: 15px;
+  padding: 12px 14px;
+  border: 1px solid rgba(34, 197, 94, 0.3);
+  border-radius: 8px;
+  background: rgba(34, 197, 94, 0.08);
+  color: #16a34a;
+  font-size: 13px;
+}

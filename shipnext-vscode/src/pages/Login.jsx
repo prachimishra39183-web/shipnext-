@@ -13,7 +13,14 @@ function Login() {
   const [loginMethod, setLoginMethod] = useState('account');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-
+const [resetStep, setResetStep] = useState(0);
+const [resetEmail, setResetEmail] = useState('');
+const [resetOtp, setResetOtp] = useState('');
+const [newPassword, setNewPassword] = useState('');
+const [confirmPassword, setConfirmPassword] = useState('');
+const [resetLoading, setResetLoading] = useState(false);
+const [resetError, setResetError] = useState('');
+const [resetMessage, setResetMessage] = useState('');
   const navigate = useNavigate();
 
   const handleLogin = async (event) => {
@@ -83,6 +90,113 @@ function Login() {
     setLoginMethod(method);
     setError('');
   };
+
+  const handleSendOTP = async (event) => {
+  event.preventDefault();
+  setResetError('');
+  setResetMessage('');
+  setResetLoading(true);
+
+  try {
+    const response = await fetch(`${API_URL}/api/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: resetEmail }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || 'Unable to send OTP.');
+    }
+
+    setResetMessage(data.message);
+    setResetStep(2);
+  } catch (error) {
+    setResetError(error.message);
+  } finally {
+    setResetLoading(false);
+  }
+};
+
+const handleVerifyOTP = async (event) => {
+  event.preventDefault();
+  setResetError('');
+  setResetMessage('');
+  setResetLoading(true);
+
+  try {
+    const response = await fetch(`${API_URL}/api/auth/verify-reset-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: resetEmail,
+        otp: resetOtp,
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || 'OTP verification failed.');
+    }
+
+    setResetMessage('OTP verified successfully.');
+    setResetStep(3);
+  } catch (error) {
+    setResetError(error.message);
+  } finally {
+    setResetLoading(false);
+  }
+};
+
+const handleResetPassword = async (event) => {
+  event.preventDefault();
+  setResetError('');
+  setResetMessage('');
+
+  if (newPassword.length < 8) {
+    setResetError('Password must be at least 8 characters.');
+    return;
+  }
+
+  if (newPassword !== confirmPassword) {
+    setResetError('Passwords do not match.');
+    return;
+  }
+
+  setResetLoading(true);
+
+  try {
+    const response = await fetch(`${API_URL}/api/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: resetEmail,
+        otp: resetOtp,
+        newPassword,
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || 'Password reset failed.');
+    }
+
+    setResetMessage('Password reset successfully. You can now log in.');
+    setResetStep(0);
+    setEmail(resetEmail);
+    setPassword('');
+    setResetOtp('');
+    setNewPassword('');
+    setConfirmPassword('');
+  } catch (error) {
+    setResetError(error.message);
+  } finally {
+    setResetLoading(false);
+  }
+};
 
   return (
     <div className="sn-login-page">
@@ -161,7 +275,8 @@ function Login() {
             <h2>Welcome <span>back.</span></h2>
             <p>Sign in to continue your ShipNext journey.</p>
           </div>
-
+            {resetStep === 0 ? (
+  <>
           <div className="sn-login-switch">
             <button
               type="button"
@@ -220,11 +335,18 @@ function Login() {
     </button>
   </div>
 </div>
-
-                 <div className="sn-forgot-password-row">
-  <a href="mailto:YOUR_SUPPORT_EMAIL?subject=ShipNext%20Password%20Reset%20Request">
+            <div className="sn-forgot-password-row">
+  <button
+    type="button"
+    onClick={() => {
+      setResetEmail(email);
+      setResetStep(1);
+      setResetError('');
+      setResetMessage('');
+    }}
+  >
     Forgot Password?
-  </a>
+  </button>
 </div>
               {error && (
                 <div className="sn-login-error">{error}</div>
@@ -275,7 +397,133 @@ function Login() {
               </button>
             </form>
           )}
+  </>
+) : (
+  <div className="sn-reset-panel">
+    <div className="sn-login-heading">
+      <h2>
+        {resetStep === 1 && <>Reset <span>password.</span></>}
+        {resetStep === 2 && <>Verify <span>OTP.</span></>}
+        {resetStep === 3 && <>Create new <span>password.</span></>}
+      </h2>
 
+      <p>
+        {resetStep === 1 && 'Enter your registered email address.'}
+        {resetStep === 2 && 'Enter the 6-digit OTP sent to your email.'}
+        {resetStep === 3 && 'Choose a secure new password for your account.'}
+      </p>
+    </div>
+
+    {resetStep === 1 && (
+      <form className="sn-login-form" onSubmit={handleSendOTP}>
+        <div className="sn-login-field">
+          <label>REGISTERED EMAIL ADDRESS</label>
+          <input
+            type="email"
+            placeholder="name@company.com"
+            value={resetEmail}
+            onChange={(e) => setResetEmail(e.target.value)}
+            required
+          />
+        </div>
+
+        <button className="sn-login-submit" disabled={resetLoading}>
+          <span>{resetLoading ? 'Sending OTP...' : 'Send OTP'}</span>
+          <span>→</span>
+        </button>
+      </form>
+    )}
+
+    {resetStep === 2 && (
+      <form className="sn-login-form" onSubmit={handleVerifyOTP}>
+        <div className="sn-login-field">
+          <label>6-DIGIT OTP</label>
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={6}
+            placeholder="Enter OTP"
+            value={resetOtp}
+            onChange={(e) =>
+              setResetOtp(e.target.value.replace(/\D/g, '').slice(0, 6))
+            }
+            required
+          />
+        </div>
+
+        <button className="sn-login-submit" disabled={resetLoading}>
+          <span>{resetLoading ? 'Verifying...' : 'Verify OTP'}</span>
+          <span>→</span>
+        </button>
+
+        <button
+          type="button"
+          className="sn-reset-back"
+          onClick={() => {
+            setResetStep(1);
+            setResetError('');
+            setResetMessage('');
+          }}
+        >
+          Change email address
+        </button>
+      </form>
+    )}
+
+    {resetStep === 3 && (
+      <form className="sn-login-form" onSubmit={handleResetPassword}>
+        <div className="sn-login-field">
+          <label>NEW PASSWORD</label>
+          <input
+            type="password"
+            placeholder="Enter new password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            minLength={8}
+            required
+          />
+        </div>
+
+        <div className="sn-login-field">
+          <label>CONFIRM NEW PASSWORD</label>
+          <input
+            type="password"
+            placeholder="Confirm new password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            minLength={8}
+            required
+          />
+        </div>
+
+        <button className="sn-login-submit" disabled={resetLoading}>
+          <span>{resetLoading ? 'Updating password...' : 'Reset Password'}</span>
+          <span>→</span>
+        </button>
+      </form>
+    )}
+
+    {resetError && (
+      <div className="sn-login-error">{resetError}</div>
+    )}
+
+    {resetMessage && (
+      <div className="sn-reset-success">{resetMessage}</div>
+    )}
+
+    <button
+      type="button"
+      className="sn-reset-back"
+      onClick={() => {
+        setResetStep(0);
+        setResetError('');
+        setResetMessage('');
+      }}
+    >
+      ← Back to Login
+    </button>
+  </div>
+)}
           <div className="sn-login-divider">
             <span />
             <small>NEW TO SHIPNEXT?</small>

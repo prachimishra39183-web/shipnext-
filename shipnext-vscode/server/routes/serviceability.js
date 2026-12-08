@@ -8,19 +8,21 @@ const {
 } = require('../middleware/auth');
 
 const {
+  calculateCourierRate,
   calculateShippingCharge,
   calculateDelhiveryExpress,
   calculateDelhiveryStandard,
   calculateSkykingStandard,
   calculateShadowfaxStandard,
 } = require('../utils/shippingPricing');
+
 const {
   getRateMasterZone,
   calculateRateMaster,
 } = require('../utils/rateMasterCalculator');
 const {
-  getShippingZone,
-  getPartnerPricingZone,
+  getPincodeZone,
+  getPickupAndDeliveryZones,
 } = require('../utils/shippingZone');
 
 const {
@@ -1025,37 +1027,39 @@ if (courier === 'EKART') {
       message: 'Ekart has no available service for this route and parcel.',
     });
   }
+// Get the new A–E delivery zone.
+const deliveryZone = await getPincodeZone(deliveryPincode);
 
-// Get registered warehouse and customer delivery locations.
-const {
-  pickupLocation,
-  deliveryLocation,
-} = await getPincodeLocations([
-  ekartPickupPincode,
-  deliveryPincode,
-]);
-
-if (!pickupLocation || !deliveryLocation) {
+if (!deliveryZone) {
   return res.status(404).json({
     success: false,
     unavailable: true,
-    message: 'Unable to determine the rate zone for this route.',
+    message: 'Unable to determine the delivery rate zone.',
   });
 }
 
-// Calculate Ekart price using RATE MASTER.xlsx.
-const rateZone = getRateMasterZone(
-  pickupLocation,
-  deliveryLocation
-);
-
-const rateResult = calculateRateMaster({
+// Automatically select Ekart B2C (up to 5 kg)
+// or Ekart B2B (above 5 kg).
+const rateResult = calculateCourierRate({
   courier: 'EKART',
   weight: Number(weight),
-  zone: rateZone,
+  deliveryZone,
   shipmentType: req.body.shipmentType || 'NON_DOCUMENT',
   mode,
 });
+
+if (rateResult == null) {
+  return res.status(400).json({
+    success: false,
+    unavailable: true,
+    message: 'No applicable Ekart rate card is available for this weight.',
+  });
+}
+
+const shippingCharge =
+  typeof rateResult === 'number'
+    ? rateResult
+    : rateResult.total ?? rateResult.shippingCharge;
 
 const selectedQuote = validQuotes[0];
 
@@ -1064,13 +1068,12 @@ return res.json({
   courier: 'EKART',
   mode,
   weight: Number(weight),
-  total: rateResult.shippingCharge,
-  base: rateResult.shippingCharge,
-  additionalSlabs: 0,
-  additionalCharge: 0,
-  pricingBasis: 'RATE_MASTER',
-  rateCategory: rateResult.category,
-  rateZone: rateResult.zone,
+ total: shippingCharge,
+base: shippingCharge,
+additionalSlabs: 0,
+additionalCharge: 0,
+pricingBasis: 'NEW_PRICING',
+rateZone: deliveryZone,
   tat: selectedQuote.partner?.tat || null,
   message: 'Ekart shipping charge calculated successfully.',
 });
@@ -1130,6 +1133,7 @@ const locationRecords =
     },
   });
 
+  
 let zonePickup;
 let zoneDelivery;
 
@@ -1262,45 +1266,88 @@ if (courier === 'SHADOWFAX') {
   }
 }
 
-
 const parcelWeight = Number(weight);
 
-
-// All other supported couriers use RATE MASTER.xlsx.
-const rateZone = getRateMasterZone(
-  zonePickup,
-  zoneDelivery
-);
-
 try {
-  const rateResult = calculateRateMaster({
+  // Resolve the new A–E zones from the PIN-code master.
+  const {
+    pickupZone,
+    deliveryZone,
+  } = await getPickupAndDeliveryZones(
+    pickupPincode,
+    deliveryPincode
+  );
+
+  if (!pickupZone || !deliveryZone) {
+    return res.status(404).json({
+      success: false,
+      courier,
+      unavailable: true,
+      message: 'Unable to determine the new shipping zones for this route.',
+    });
+  }
+
+  // Calculate using the selected courier's own rate card.
+  const rateResult = calculateCourierRate({
     courier,
     weight: parcelWeight,
-    zone: rateZone,
+    pickupZone,
+    deliveryZone,
     shipmentType: req.body.shipmentType || 'NON_DOCUMENT',
     mode,
+    length: Number(req.body.length),
+    breadth: Number(req.body.width || req.body.breadth),
+    height: Number(req.body.height),
   });
+
+  if (rateResult == null) {
+    return res.status(400).json({
+      success: false,
+      courier,
+      unavailable: true,
+      message: 'No applicable rate card is available for this courier and shipment weight.',
+    });
+  }
+
+  const shippingCharge =
+    typeof rateResult === 'number'
+      ? rateResult
+      : Number(
+          rateResult.total ?? rateResult.shippingCharge
+        );
+
+  if (!Number.isFinite(shippingCharge) || shippingCharge <= 0) {
+    return res.status(400).json({
+      success: false,
+      courier,
+      unavailable: true,
+      message: 'Unable to calculate a valid shipping charge.',
+    });
+  }
 
   return res.json({
     success: true,
     courier,
     mode,
     weight: parcelWeight,
-    total: rateResult.shippingCharge,
-    base: rateResult.shippingCharge,
+    total: shippingCharge,
+    base: shippingCharge,
     additionalSlabs: 0,
     additionalCharge: 0,
-    pricingBasis: 'RATE_MASTER',
-    rateCategory: rateResult.category,
-    rateZone: rateResult.zone,
+    pricingBasis: 'NEW_PRICING',
+    pickupZone,
+    deliveryZone,
     message: 'Shipping charge calculated successfully.',
   });
+
 } catch (error) {
+  console.error('New courier pricing error:', error);
+
   return res.status(400).json({
     success: false,
     courier,
     unavailable: true,
-    message: error.message,
+    message: error.message || 'Unable to calculate shipping charge.',
   });
 }
   } catch (error) {
@@ -1319,7 +1366,7 @@ router.post(
   authorizeRole('CUSTOMER'),
   async (req, res) => {
     try {
-      const {
+     const {
   pickupPincode,
   deliveryPincode,
   length,
@@ -1330,18 +1377,19 @@ router.post(
   productValue,
   codAmount,
   mode,
-  ekartAccountType = 'B2C',
 } = req.body;
 
-const accountType = String(ekartAccountType).toUpperCase();
+const weightKg = Number(weight);
 
-if (!['B2C', 'B2B'].includes(accountType)) {
+if (!Number.isFinite(weightKg) || weightKg <= 0) {
   return res.status(400).json({
     success: false,
-    message: 'Invalid Ekart account type.',
+    message: 'Enter a valid shipment weight.',
   });
 }
 
+// Automatically select Ekart account type by weight.
+const accountType = weightKg <= 5 ? 'B2C' : 'B2B';
       if (
         !validPincode(pickupPincode) ||
         !validPincode(deliveryPincode)

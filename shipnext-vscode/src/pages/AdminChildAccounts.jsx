@@ -228,25 +228,25 @@ function AdminChildAccounts() {
       {/* Account statistics */}
       <section className="child-stats">
         <div className="child-stat-card">
-          <span className="child-stat-label">Total branches</span>
+          <span className="child-stat-label">Total child accounts</span>
           <strong>{stats.total}</strong>
           <small>Registered child accounts</small>
         </div>
 
         <div className="child-stat-card">
-          <span className="child-stat-label">Active branches</span>
+          <span className="child-stat-label">Active child accounts</span>
           <strong>{stats.active}</strong>
           <small>Currently active</small>
         </div>
 
         <div className="child-stat-card">
-          <span className="child-stat-label">Inactive branches</span>
+          <span className="child-stat-label">Inactive child accounts</span>
           <strong>{stats.inactive}</strong>
           <small>Awaiting activation</small>
         </div>
 
         <div className="child-stat-card">
-          <span className="child-stat-label">Suspended branches</span>
+          <span className="child-stat-label">Suspended child accounts</span>
           <strong>{stats.suspended}</strong>
           <small>Access suspended</small>
         </div>
@@ -256,9 +256,9 @@ function AdminChildAccounts() {
       <section className="child-directory">
         <div className="child-directory-heading">
           <div>
-            <span className="section-kicker">BRANCH NETWORK</span>
-            <h2>Branch accounts</h2>
-            <p>View and manage all registered merchant branches.</p>
+            <span className="section-kicker">CHILD ACCOUNT NETWORK</span>
+            <h2>Child accounts</h2>
+            <p>View and manage all registered merchant child accounts.</p>
           </div>
 
           <div className="child-total-pill">
@@ -301,7 +301,7 @@ function AdminChildAccounts() {
         {loading ? (
           <div className="child-empty">
             <div className="child-loader" />
-            <strong>Loading branch accounts...</strong>
+            <strong>Loading child accounts...</strong>
             <span>Connecting to ShipNext records.</span>
           </div>
         ) : filteredChildren.length === 0 ? (

@@ -11371,44 +11371,40 @@ body,
   color: #172554;
   font-family: 'Inter', 'Segoe UI', sans-serif;
 }
+/* PREMIUM SHIPNEXT SUPPORT HEADER */
+
 .sn-support-header {
   position: relative;
-  display: flex !important;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.sn-support-heading {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  width: max-content;
-  text-align: center;
-}
-
-.sn-support-brand,
-.sn-support-back {
-  position: relative;
-  z-index: 1;
-}
-.sn-support-header {
-  display: grid;
+  display: grid !important;
   grid-template-columns: 1fr 1.5fr 1fr;
   align-items: center;
   gap: 20px;
-  padding: 22px 30px;
+  padding: 25px 30px;
   margin-bottom: 28px;
-  background: linear-gradient(120deg, #ffffff 0%, #f4f1ff 55%, #eef2ff 100%);
-  border: 1px solid #e4e7f0;
-  border-radius: 16px;
-  box-shadow: 0 5px 20px rgba(40, 48, 90, 0.07);
+
+  background:
+    radial-gradient(circle at 15% 0%, rgba(73, 145, 255, 0.25), transparent 38%),
+    radial-gradient(circle at 90% 100%, rgba(40, 105, 210, 0.3), transparent 40%),
+    linear-gradient(120deg, #071d3b 0%, #103b78 52%, #0b2b59 100%);
+
+  border: 1px solid rgba(130, 177, 240, 0.25);
+  border-radius: 18px;
+  box-shadow:
+    0 12px 30px rgba(8, 35, 75, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+
+  overflow: hidden;
 }
 
+/* BRAND */
 .sn-support-brand {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
-  gap: 10px;
-  color: #263b78;
+  gap: 11px;
+
+  color: #ffffff;
   font-size: 19px;
   font-weight: 800;
   letter-spacing: 1px;
@@ -11419,55 +11415,118 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #3156a3, #7654c8);
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+
+  border-radius: 13px;
+  background: linear-gradient(135deg, #3988ef, #1b5bb5);
+  border: 1px solid rgba(255,255,255,0.2);
   color: #ffffff;
-  font-size: 15px;
+
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
 }
 
-.sn-support-heading {
-  text-align: center;
-}
+/* CENTER HEADING */
+.sn-support-header {
+  position: relative;
+  display: flex !important;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 25px 30px;
+  min-height: 110px;
+  margin-bottom: 28px;
 
-.sn-support-heading h1 {
-  margin: 0;
-  color: #263b78;
-  font-size: 27px;
-  font-weight: 800;
-  letter-spacing: -0.5px;
-}
+  background:
+    radial-gradient(circle at 15% 0%, rgba(73,145,255,.25), transparent 38%),
+    radial-gradient(circle at 90% 100%, rgba(40,105,210,.3), transparent 40%),
+    linear-gradient(120deg, #071d3b 0%, #103b78 52%, #0b2b59 100%);
 
-.sn-support-heading p {
-  margin: 6px 0 0;
-  color: #68738b;
-  font-size: 13px;
+  border: 1px solid rgba(130,177,240,.25);
+  border-radius: 18px;
+  box-shadow: 0 12px 30px rgba(8,35,75,.2);
 }
 
 .sn-support-back {
-  justify-self: end;
-  padding: 11px 17px;
-  border: 1px solid #d8dff0;
-  border-radius: 9px;
-  background: #ffffff;
-  color: #3156a3;
+  position: relative;
+  z-index: 2;
+  order: 0;
+  margin: 0;
+  flex-shrink: 0;
+
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 18px;
+
+  color: #ffffff;
+  background: rgba(255,255,255,.12);
+  border: 1px solid rgba(255,255,255,.3);
+  border-radius: 10px;
+  text-decoration: none;
   font-size: 13px;
   font-weight: 700;
-  text-decoration: none;
-  transition: 0.2s ease;
+}
+
+.sn-support-heading {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: 60%;
+  text-align: center;
+  z-index: 1;
+}
+
+.sn-support-heading h1 {
+  color: #ffffff;
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+}
+
+.sn-support-heading p {
+  color: #d5e6ff;
+  margin: 7px 0 0;
+  font-size: 13px;
 }
 
 .sn-support-back:hover {
-  background: #3156a3;
-  color: #ffffff;
-  border-color: #3156a3;
+  background: #ffffff;
+  color: #12447f;
+  border-color: #ffffff;
 }
 
+@media (max-width: 600px) {
+  .sn-support-header {
+    min-height: 125px;
+    padding: 15px;
+    align-items: flex-end;
+  }
+
+  .sn-support-heading {
+    top: 20px;
+    transform: translateX(-50%);
+    max-width: 90%;
+  }
+
+  .sn-support-heading h1 {
+    font-size: 22px;
+  }
+
+  .sn-support-back {
+    font-size: 12px;
+    padding: 9px 12px;
+  }
+}
+
+/* RESPONSIVE */
 @media (max-width: 700px) {
   .sn-support-header {
     grid-template-columns: 1fr 1fr;
-    padding: 18px;
+    padding: 20px;
+    gap: 16px;
   }
 
   .sn-support-heading {
@@ -11475,26 +11534,21 @@ body,
     grid-row: 1;
   }
 
+  .sn-support-heading h1 {
+    font-size: 23px;
+  }
+
   .sn-support-brand {
     grid-column: 1;
     grid-row: 2;
+    font-size: 16px;
   }
 
   .sn-support-back {
     grid-column: 2;
     grid-row: 2;
   }
-
-  .sn-support-heading h1 {
-    font-size: 23px;
-  }
 }
-
-.sn-support-back {
-  order: -1;
-  margin-right: auto;
-}
-
 .sn-support-brand {
   display: flex;
   align-items: center;
@@ -19426,8 +19480,11 @@ body,
 ========================================= */
 
 .sn-customer-sidebar {
-  width: 275px;
-  min-width: 275px;
+ width: 76px;
+min-width: 76px;
+overflow-x: hidden;
+overflow-y: auto;
+transition: width 0.3s ease, min-width 0.3s ease;
   min-height: 100vh;
   height: 100vh;
   position: sticky;
@@ -19440,7 +19497,7 @@ body,
   box-shadow: 8px 0 30px rgba(44, 55, 110, 0.07);
   font-family: 'Inter', sans-serif;
   z-index: 20;
-  overflow-y: auto;
+  
 }
 
 /* BRAND AREA */
@@ -19691,19 +19748,338 @@ body,
   background: #d9dcf2;
   border-radius: 10px;
 }
+/* =========================================
+   HOVER EXPAND / COLLAPSE SIDEBAR
+========================================= */
 
+.sn-customer-sidebar:hover {
+  width: 275px;
+  min-width: 275px;
+}
+
+/* Logo */
+.sn-customer-sidebar-logo {
+  width: 225px;
+  max-width: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.sn-customer-sidebar:hover .sn-customer-sidebar-logo {
+  opacity: 1;
+}
+
+/* Center logo area when collapsed */
+.sn-customer-sidebar:not(:hover) .sn-customer-sidebar-brand {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* Hide text when collapsed */
+.sn-customer-sidebar:not(:hover) .sn-customer-sidebar-label,
+.sn-customer-sidebar:not(:hover) .sn-customer-nav-link span,
+.sn-customer-sidebar:not(:hover) .sn-customer-menu-title,
+.sn-customer-sidebar:not(:hover) .sn-customer-menu-toggle > svg,
+.sn-customer-sidebar:not(:hover) .sn-customer-submenu,
+.sn-customer-sidebar:not(:hover) .sn-customer-sidebar-bottom a {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* Center navigation icons */
+.sn-customer-sidebar:not(:hover) .sn-customer-nav-link,
+.sn-customer-sidebar:not(:hover) .sn-customer-menu-toggle {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.sn-customer-sidebar:not(:hover) .sn-customer-menu-group {
+  align-items: center;
+}
+
+/* Hide logout text but keep icon visible */
+.sn-customer-sidebar:not(:hover) .sn-customer-logout-btn {
+  font-size: 0;
+  gap: 0;
+}
+
+.sn-customer-sidebar:not(:hover) .sn-customer-logout-btn svg {
+  flex-shrink: 0;
+}
+
+/* Smooth text appearance */
+.sn-customer-sidebar .sn-customer-nav-link span,
+.sn-customer-sidebar .sn-customer-sidebar-label,
+.sn-customer-sidebar .sn-customer-menu-title {
+  transition: opacity 0.2s ease;
+}
+
+/* =========================================
+   SHIPNEXT COLLAPSIBLE SIDEBAR
+========================================= */
+
+.sn-customer-sidebar {
+  position: sticky;
+  top: 0;
+  width: 76px;
+  min-width: 76px;
+  height: 100vh;
+  padding: 25px 10px 20px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  transition: width 0.3s ease, min-width 0.3s ease,
+              padding 0.3s ease;
+  box-sizing: border-box;
+}
+
+.sn-customer-sidebar:hover {
+  width: 275px;
+  min-width: 275px;
+  padding: 25px 17px 20px;
+}
+
+/* BRAND / LOGO */
+
+.sn-customer-sidebar-brand {
+  width: 100%;
+  min-height: 65px;
+  margin-bottom: 25px;
+  padding: 5px 0 15px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+}
+
+.sn-customer-sidebar-logo {
+  width: 225px;
+  max-width: none;
+  height: 65px;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.sn-customer-sidebar:hover .sn-customer-sidebar-logo {
+  opacity: 1;
+}
+
+/* SECTION LABEL */
+
+.sn-customer-sidebar-label {
+  white-space: nowrap;
+  overflow: hidden;
+  transition: opacity 0.2s ease;
+}
+
+.sn-customer-sidebar:not(:hover) .sn-customer-sidebar-label {
+  opacity: 0;
+  visibility: hidden;
+  height: 0;
+  margin: 0;
+  padding: 0;
+}
+
+/* NAVIGATION */
+
+.sn-customer-sidebar-nav {
+  width: 100%;
+  gap: 7px;
+}
+
+.sn-customer-nav-link {
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 13px;
+  padding: 0 15px;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+.sn-customer-nav-link svg {
+  width: 19px;
+  height: 19px;
+  min-width: 19px;
+  flex-shrink: 0;
+}
+
+.sn-customer-nav-link span {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.2s ease;
+}
+
+/* COLLAPSED NAVIGATION ALIGNMENT */
+
+.sn-customer-sidebar:not(:hover) .sn-customer-nav-link {
+  justify-content: center;
+  padding: 0;
+}
+
+.sn-customer-sidebar:not(:hover) .sn-customer-nav-link span {
+  display: none;
+}
+
+/* PAYMENTS */
+
+.sn-customer-menu-group {
+  width: 100%;
+}
+
+.sn-customer-menu-toggle {
+  width: 100%;
+  height: 48px;
+  min-height: 48px;
+  justify-content: space-between;
+  padding: 0 15px;
+  box-sizing: border-box;
+}
+
+.sn-customer-menu-title {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  white-space: nowrap;
+}
+
+.sn-customer-menu-title svg {
+  width: 19px;
+  height: 19px;
+  min-width: 19px;
+  flex-shrink: 0;
+}
+
+.sn-customer-sidebar:not(:hover) .sn-customer-menu-toggle {
+  justify-content: center;
+  padding: 0;
+}
+
+.sn-customer-sidebar:not(:hover) .sn-customer-menu-title {
+  font-size: 0;
+  gap: 0;
+}
+
+.sn-customer-sidebar:not(:hover) .sn-customer-menu-toggle > svg {
+  display: none;
+}
+
+.sn-customer-sidebar:not(:hover) .sn-customer-submenu {
+  display: none;
+}
+
+/* BOTTOM LINKS */
+
+.sn-customer-sidebar-bottom {
+  width: 100%;
+  overflow: hidden;
+}
+
+.sn-customer-sidebar-bottom a {
+  width: 100%;
+  height: 45px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 13px;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+.sn-customer-sidebar-bottom a svg {
+  width: 19px;
+  height: 19px;
+  min-width: 19px;
+  flex-shrink: 0;
+}
+
+.sn-customer-sidebar:not(:hover) .sn-customer-sidebar-bottom a {
+  justify-content: center;
+  padding: 0;
+  font-size: 0;
+}
+
+/* LOGOUT */
+
+.sn-customer-logout-btn {
+  width: 100%;
+  min-width: 0;
+  height: 45px;
+  min-height: 45px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+.sn-customer-logout-btn svg {
+  width: 19px;
+  height: 19px;
+  min-width: 19px;
+  flex-shrink: 0;
+}
+
+.sn-customer-sidebar:not(:hover) .sn-customer-logout-btn {
+  font-size: 0;
+  gap: 0;
+  padding: 0;
+}
+
+/* EXPAND ARROW */
+
+.sn-sidebar-hover-arrow {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  width: 20px;
+  height: 36px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  transform: translateY(-50%);
+  color: #6554d9;
+  background: #eef1ff;
+  border-radius: 7px;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.sn-customer-sidebar:hover .sn-sidebar-hover-arrow {
+  opacity: 0;
+}
+
+/* MOBILE */
+
+@media (max-width: 900px) {
+  .sn-customer-sidebar {
+    width: 76px;
+    min-width: 76px;
+  }
+
+  .sn-customer-sidebar:hover {
+    width: 245px;
+    min-width: 245px;
+  }
+}
 /* RESPONSIVE */
 
 @media (max-width: 900px) {
   .sn-customer-sidebar {
-    width: 245px;
-    min-width: 245px;
-    padding-left: 13px;
-    padding-right: 13px;
+    width: 76px;
+    min-width: 76px;
   }
 
-  .sn-customer-sidebar-logo {
-    width: 205px;
+  .sn-customer-sidebar:hover {
+    width: 245px;
+    min-width: 245px;
   }
 }
 .sn-rate-option {

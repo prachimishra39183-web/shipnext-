@@ -252,14 +252,14 @@ const handleLogoUpload = async (e) => {
     e.target.value = '';
   }
 };
+const handleLabelChange = (e) => {
+  const { name, value, type, checked } = e.target;
 
-const handleLabelChange = (key, value) => {
-  setLabelSettings(prev => ({
+  setLabelSettings((prev) => ({
     ...prev,
-    [key]: value,
+    [name]: type === 'checkbox' ? checked : value,
   }));
 };
-
 const saveLabelSettings = async () => {
   
   setLabelSaving(true);
@@ -1319,10 +1319,15 @@ const deletePickup = async (id) => {
     
   </div>
 
-  <div className="label-preview-heading">
-    <small>COURIER PARTNER</small>
-    <strong> Skyking / Delhivery</strong>
-  </div>
+ <div className="label-preview-brand">
+  {labelSettings.showLogo && (
+    <img
+      src="/logo.jpeg"
+      alt="ShipNext"
+      className="label-preview-logo"
+    />
+  )}
+</div>
 </div>
 
 
@@ -1569,7 +1574,7 @@ const deletePickup = async (id) => {
       <div>
         <h3>Manage Child Accounts</h3>
         <p>
-          Create and manage branch accounts, assign contact
+          Create and manage child accounts, assign contact
           details and configure account limits.
         </p>
       </div>

@@ -28,7 +28,18 @@ const kycUpload = multer({
     cb(null, true);
   }
 });
+const { sendPasswordResetOTP } = require('../utils/emailService');
 
+const OTP_EXPIRY_MINUTES = 10;
+const OTP_RESEND_SECONDS = 60;
+const MAX_OTP_ATTEMPTS = 5;
+
+function hashOTP(otp) {
+  return crypto
+    .createHmac('sha256', process.env.JWT_SECRET)
+    .update(otp)
+    .digest('hex');
+}
 function encryptKycDocument(buffer) {
   const key = Buffer.from(process.env.KYC_ENCRYPTION_KEY || '', 'base64');
 
@@ -240,6 +251,278 @@ console.log('LOGIN CHECK: Password matches:', passwordMatches);
   }
 });
 
+
+const genericResetMessage =
+  'If an account exists with that email, a password reset OTP will be sent.';
+
+// 1. SEND PASSWORD RESET OTP
+router.post('/forgot-password', async (req, res) => {
+  try {
+    const email = req.body.email?.trim().toLowerCase();
+
+    if (!email) {
+      return res.status(400).json({
+        success: false,
+        message: 'Email address is required.'
+      });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { email }
+    });
+
+    // Do not reveal whether an account exists.
+    if (!user) {
+      return res.json({
+        success: true,
+        message: genericResetMessage
+      });
+    }
+
+    const existingOTP = await prisma.passwordResetOTP.findUnique({
+      where: { userId: user.id }
+    });
+
+    if (
+      existingOTP &&
+      Date.now() - existingOTP.lastSentAt.getTime() <
+        OTP_RESEND_SECONDS * 1000
+    ) {
+      return res.json({
+        success: true,
+        message: genericResetMessage
+      });
+    }
+
+    const otp = crypto.randomInt(100000, 1000000).toString();
+    const otpHash = hashOTP(otp);
+
+    await prisma.passwordResetOTP.upsert({
+      where: { userId: user.id },
+      update: {
+        otpHash,
+        expiresAt: new Date(
+          Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000
+        ),
+        attempts: 0,
+        lastSentAt: new Date()
+      },
+      create: {
+        userId: user.id,
+        otpHash,
+        expiresAt: new Date(
+          Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000
+        ),
+        attempts: 0,
+        lastSentAt: new Date()
+      }
+    });
+
+    try {
+      await sendPasswordResetOTP(email, otp);
+    } catch (emailError) {
+      console.error('Password reset email error:', emailError);
+
+      await prisma.passwordResetOTP.deleteMany({
+        where: {
+          userId: user.id,
+          otpHash
+        }
+      });
+
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to send OTP. Please try again later.'
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: genericResetMessage
+    });
+
+  } catch (error) {
+    console.error('Forgot password error:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to process your request.'
+    });
+  }
+});
+
+
+// 2. VERIFY PASSWORD RESET OTP
+router.post('/verify-reset-otp', async (req, res) => {
+  try {
+    const email = req.body.email?.trim().toLowerCase();
+    const otp = String(req.body.otp || '').trim();
+
+    if (!email || !/^\d{6}$/.test(otp)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Enter a valid 6-digit OTP.'
+      });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { email }
+    });
+
+    if (!user) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid or expired OTP.'
+      });
+    }
+
+    const record = await prisma.passwordResetOTP.findUnique({
+      where: { userId: user.id }
+    });
+
+    if (!record || record.expiresAt <= new Date()) {
+      return res.status(400).json({
+        success: false,
+        message: 'OTP has expired. Please request a new one.'
+      });
+    }
+
+    if (record.attempts >= MAX_OTP_ATTEMPTS) {
+      return res.status(429).json({
+        success: false,
+        message: 'Too many incorrect attempts. Request a new OTP.'
+      });
+    }
+
+    if (hashOTP(otp) !== record.otpHash) {
+      const updated = await prisma.passwordResetOTP.updateMany({
+        where: {
+          userId: user.id,
+          otpHash: record.otpHash,
+          attempts: record.attempts
+        },
+        data: {
+          attempts: { increment: 1 }
+        }
+      });
+
+      return res.status(400).json({
+        success: false,
+        message: 'Incorrect OTP. Please try again.'
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: 'OTP verified successfully.'
+    });
+
+  } catch (error) {
+    console.error('OTP verification error:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to verify OTP.'
+    });
+  }
+});
+
+
+// 3. RESET PASSWORD
+router.post('/reset-password', async (req, res) => {
+  try {
+    const email = req.body.email?.trim().toLowerCase();
+    const otp = String(req.body.otp || '').trim();
+    const newPassword = req.body.newPassword;
+
+    if (!email || !/^\d{6}$/.test(otp) || !newPassword) {
+      return res.status(400).json({
+        success: false,
+        message: 'Email, OTP and new password are required.'
+      });
+    }
+
+    if (newPassword.length < 8) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password must be at least 8 characters.'
+      });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { email }
+    });
+
+    if (!user) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid or expired OTP.'
+      });
+    }
+
+    const record = await prisma.passwordResetOTP.findUnique({
+      where: { userId: user.id }
+    });
+
+   if (!record || record.expiresAt <= new Date()) {
+  return res.status(400).json({
+    success: false,
+    message: 'Invalid or expired OTP.'
+  });
+}
+
+if (record.attempts >= MAX_OTP_ATTEMPTS) {
+  return res.status(429).json({
+    success: false,
+    message: 'Too many incorrect attempts. Request a new OTP.'
+  });
+}
+
+if (hashOTP(otp) !== record.otpHash) {
+  await prisma.passwordResetOTP.updateMany({
+    where: {
+      userId: user.id,
+      otpHash: record.otpHash,
+      attempts: record.attempts
+    },
+    data: {
+      attempts: { increment: 1 }
+    }
+  });
+
+  return res.status(400).json({
+    success: false,
+    message: 'Incorrect OTP. Please try again.'
+  });
+}
+     
+
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: user.id },
+        data: { passwordHash }
+      }),
+      prisma.passwordResetOTP.delete({
+        where: { userId: user.id }
+      })
+    ]);
+
+    return res.json({
+      success: true,
+      message: 'Password reset successfully. Please log in with your new password.'
+    });
+
+  } catch (error) {
+    console.error('Password reset error:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to reset password.'
+    });
+  }
+});
 
 // VERIFY LOGGED-IN USER
 router.get('/me', authenticateToken, async (req, res) => {

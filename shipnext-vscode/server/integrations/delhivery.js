@@ -47,6 +47,108 @@ async function delhiveryRequest(path, options = {}) {
 
   return data;
 }
+async function delhiveryRequestWithToken(
+  baseUrl,
+  path,
+  token,
+  authType = 'Token'
+) {
+  if (!token) {
+    throw new Error('Delhivery API token is not configured.');
+  }
+
+  const response = await fetch(`${baseUrl}${path}`, {
+    method: 'GET',
+    headers: {
+      Authorization: `${authType} ${token}`,
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    signal: AbortSignal.timeout(30000),
+  });
+
+  const responseText = await response.text();
+
+  let data;
+  try {
+    data = responseText ? JSON.parse(responseText) : {};
+  } catch {
+    throw new Error('Invalid response from Delhivery.');
+  }
+
+if (!response.ok) {
+  const errorDetails =
+    data.message ||
+    (typeof data.error === 'object'
+      ? JSON.stringify(data.error)
+      : data.error) ||
+    JSON.stringify(data);
+
+  throw new Error(
+    `Delhivery API error (${response.status}): ${errorDetails}`
+  );
+}
+
+  return data;
+}
+const DELHIVERY_HEAVY_BASE_URL =
+  process.env.DELHIVERY_HEAVY_BASE_URL ||
+  'https://track.delhivery.com';
+
+const DELHIVERY_B2B_BASE_URL =
+  process.env.DELHIVERY_B2B_BASE_URL ||
+  'https://ltl-clients-api.delhivery.com';
+
+// CHECK DELHIVERY B2C HEAVY SERVICEABILITY
+async function checkDelhiveryHeavyServiceability(pincode) {
+  const pin = String(pincode).trim();
+
+  if (!/^\d{6}$/.test(pin)) {
+    throw new Error('Invalid delivery pincode.');
+  }
+
+  const params = new URLSearchParams({
+    product_type: 'Heavy',
+    pincode: pin,
+  });
+
+  return delhiveryRequestWithToken(
+    DELHIVERY_HEAVY_BASE_URL,
+    `/api/dc/fetch/serviceability/pincode?${params}`,
+    process.env.DELHIVERY_HEAVY_API_TOKEN,
+    'Token'
+  );
+}
+
+// CHECK DELHIVERY B2B SERVICEABILITY
+async function checkDelhiveryB2BServiceability(pincode, weight) {
+  const pin = String(pincode).trim();
+
+  if (!/^\d{6}$/.test(pin)) {
+    throw new Error('Invalid delivery pincode.');
+  }
+
+  const params = new URLSearchParams();
+
+  if (weight !== undefined && weight !== null) {
+    const weightValue = Number(weight);
+
+    if (!Number.isFinite(weightValue) || weightValue <= 0) {
+      throw new Error('Invalid shipment weight.');
+    }
+
+    params.set('weight', String(weightValue));
+  }
+
+  const query = params.toString() ? `?${params}` : '';
+
+  return delhiveryRequestWithToken(
+    DELHIVERY_B2B_BASE_URL,
+    `/pincode-service/${encodeURIComponent(pin)}${query}`,
+    process.env.DELHIVERY_B2B_API_TOKEN,
+    'Bearer'
+  );
+}
 
 // CHECK PINCODE SERVICEABILITY
 async function checkServiceability(pincode) {
@@ -127,6 +229,8 @@ async function trackDelhiveryShipment(awbNumber) {
 module.exports = {
   delhiveryRequest,
   checkServiceability,
+  checkDelhiveryHeavyServiceability,
+  checkDelhiveryB2BServiceability,
   createDelhiveryShipment,
   trackDelhiveryShipment,
   generateDelhiveryLabel,

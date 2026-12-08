@@ -505,11 +505,11 @@ export default function AdminCustomerDetails() {
     <div className="acd-page">
       <div className="acd-page-header">
         <button className="acd-back-button" onClick={() => navigate(-1)}>
-          <ArrowLeft size={18} /> Back
+          <ArrowLeft size={18} /> Back to Dashboard
         </button>
 
         <div>
-          <span className="acd-eyebrow">ADMIN CUSTOMER DETAILS</span>
+    
           <h1>Customer Analytics</h1>
           <p>Customer profile, shipments and account performance</p>
         </div>

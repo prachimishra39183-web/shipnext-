@@ -44,111 +44,110 @@
    SHIPNEXT PREMIUM BLUE-WHITE SIDEBAR
 ====================================== */
 
+
+/* ADMIN SIDEBAR — WHITE & BLUE THEME */
 .sn-admin-sidebar {
-  position: sticky;
-  top: 0;
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-
-  width: 265px;
-  height: 100vh;
-  padding: 20px 17px 18px;
-  overflow-y: auto;
-
-  background: linear-gradient(180deg, #103B78 0%, #082B5C 100%);
-  color: #ffffff;
-
-  border-right: 1px solid #16477f;
-  box-shadow: 8px 0 30px rgba(8, 35, 75, 0.16);
-
-  z-index: 50;
-}
-
-/* BRAND HEADER */
-
-.sn-admin-brand {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  width: calc(100% + 34px);
-  min-height: 95px;
-  padding: 8px 15px;
-  margin: -20px -17px 24px;
-
   background: #ffffff;
-  border-bottom: 1px solid #dce8f8;
+  color: #17365f;
+  border-right: 1px solid #dce7f5;
+  box-shadow: 5px 0 20px rgba(20, 60, 110, 0.06);
 }
 
-.sn-admin-brand img {
-  display: block;
-  width: 175px;
-  height: 58px;
-  max-width: 100%;
-  object-fit: contain;
+/* BRAND */
+.sn-admin-brand {
+  background: #ffffff;
+  border-bottom: 1px solid #e7eef8;
 }
 
-/* ADMIN PROFILE */
-
+/* PROFILE */
 .sn-admin-profile {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-
-  padding: 15px 13px;
-  margin-bottom: 24px;
-
-  background: rgba(255, 255, 255, 0.11);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 14px;
-
-  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.08);
-}
-
-.sn-admin-profile-info {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  min-width: 0;
+  background: #f2f7ff;
+  border: 1px solid #dce9fa;
+  border-radius: 12px;
 }
 
 .sn-admin-profile-info strong {
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 800;
+  color: #123b70;
 }
 
 .sn-admin-profile-info span {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-
-  color: #d3e5ff;
-  font-size: 11px;
-  font-weight: 600;
+  color: #647b99;
 }
 
-.sn-admin-profile-info i,
-.sn-admin-live i,
-.sn-admin-section-status span,
-.sn-admin-eyebrow span {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  flex-shrink: 0;
-  border-radius: 50%;
-
-  background: #55e6a5;
-  box-shadow: 0 0 9px rgba(85, 230, 165, 0.5);
+/* SECTION LABELS */
+.sn-admin-sidebar .sn-admin-eyebrow {
+  color: #6683a8;
 }
 
-.sn-admin-profile > svg {
+/* MENU TEXT */
+.sn-admin-sidebar nav a,
+.sn-admin-sidebar nav button {
+  color: #29496f;
+  background: transparent;
+  font-weight: 550;
+  border-radius: 9px;
+}
+
+/* MENU ICONS */
+.sn-admin-sidebar nav a svg,
+.sn-admin-sidebar nav button svg {
+  color: #2864a5;
+}
+
+/* HOVER */
+.sn-admin-sidebar nav a:hover,
+.sn-admin-sidebar nav button:hover {
+  color: #1555a0;
+  background: #edf5ff;
+}
+
+.sn-admin-sidebar nav a:hover svg,
+.sn-admin-sidebar nav button:hover svg {
+  color: #1555a0;
+}
+
+/* ACTIVE MENU */
+.sn-admin-sidebar nav a.active,
+.sn-admin-sidebar nav button.active {
   color: #ffffff;
-  flex-shrink: 0;
+  background: #1756a0;
+  font-weight: 650;
 }
 
+.sn-admin-sidebar nav a.active svg,
+.sn-admin-sidebar nav button.active svg {
+  color: #ffffff;
+}
+
+/* SUBMENU */
+.sn-admin-sidebar .sn-admin-submenu {
+  background: #f4f8fe;
+}
+
+.sn-admin-sidebar .sn-admin-submenu a {
+  color: #365779;
+}
+
+.sn-admin-sidebar .sn-admin-submenu a:hover {
+  color: #1555a0;
+  background: #e5f0ff;
+}
+
+/* BOTTOM LINKS */
+.sn-admin-sidebar-bottom a,
+.sn-admin-logout-btn {
+  color: #28527f;
+}
+
+.sn-admin-sidebar-bottom a:hover {
+  color: #1555a0;
+  background: #edf5ff;
+}
+
+.sn-admin-logout-btn:hover {
+  color: #d94841;
+  background: #fff1ef;
+}
 /* SECTION LABELS */
 
 .sn-admin-sidebar .sn-admin-eyebrow {
@@ -188,7 +187,154 @@
 .sn-admin-nav a:hover svg {
   color: #ffffff;
 }
+/* =========================================
+   ADMIN SIDEBAR - CLEAN COLLAPSE / EXPAND
+========================================= */
 
+.sn-admin-sidebar {
+  width: 76px;
+  min-width: 76px;
+  flex: 0 0 76px;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  transition: width 0.3s ease, flex-basis 0.3s ease;
+}
+
+.sn-admin-sidebar:hover {
+  width: 265px;
+  min-width: 265px;
+  flex-basis: 265px;
+}
+
+/* Brand */
+.sn-admin-sidebar .sn-admin-brand {
+  width: calc(100% + 20px);
+  min-height: 95px;
+  margin: -20px -10px 24px;
+  padding: 8px 10px;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.sn-admin-sidebar .sn-admin-brand img {
+  width: 175px;
+  min-width: 175px;
+  max-width: none;
+  opacity: 0;
+}
+
+.sn-admin-sidebar:hover .sn-admin-brand img {
+  opacity: 1;
+}
+
+/* Profile */
+.sn-admin-sidebar .sn-admin-profile {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.sn-admin-sidebar:not(:hover) .sn-admin-profile-info {
+  display: none;
+}
+
+/* Section headings */
+.sn-admin-sidebar:not(:hover) .sn-admin-eyebrow {
+  display: none;
+}
+
+/* Navigation links and buttons */
+.sn-admin-sidebar nav a,
+.sn-admin-sidebar nav button {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* Keep all icons visible */
+.sn-admin-sidebar nav svg {
+  width: 19px;
+  height: 19px;
+  min-width: 19px;
+  flex-shrink: 0;
+}
+
+/* Collapsed alignment */
+.sn-admin-sidebar:not(:hover) nav a,
+.sn-admin-sidebar:not(:hover) nav button {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+  gap: 0;
+}
+
+/* Hide only text */
+.sn-admin-sidebar:not(:hover) nav a span,
+.sn-admin-sidebar:not(:hover) nav button span {
+  display: none;
+}
+
+/* Hide submenu when collapsed */
+.sn-admin-sidebar:not(:hover) .sn-admin-submenu {
+  display: none;
+}
+
+/* Arrow */
+.sn-admin-hover-arrow {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  width: 20px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  background: #24569a;
+  border-radius: 7px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.sn-admin-sidebar:hover .sn-admin-hover-arrow {
+  opacity: 0;
+}
+/* FIX BACK TO WEBSITE AND LOGOUT TEXT */
+
+.sn-admin-sidebar:not(:hover) .sn-admin-sidebar-bottom a,
+.sn-admin-sidebar:not(:hover) .sn-admin-logout-btn {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+  gap: 0;
+  font-size: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* Keep their icons visible */
+.sn-admin-sidebar .sn-admin-sidebar-bottom svg,
+.sn-admin-sidebar .sn-admin-logout-btn svg {
+  width: 19px;
+  height: 19px;
+  min-width: 19px;
+  flex-shrink: 0;
+}
+
+/* Restore text when expanded */
+.sn-admin-sidebar:hover .sn-admin-sidebar-bottom a,
+.sn-admin-sidebar:hover .sn-admin-logout-btn {
+  font-size: 13px;
+  gap: 10px;
+}
 /* ACTIVE NAVIGATION */
 
 .sn-admin-nav a.active {

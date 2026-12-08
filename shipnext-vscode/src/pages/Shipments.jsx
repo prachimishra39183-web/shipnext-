@@ -147,6 +147,193 @@ const getStatusLabel = (status) => {
   return normalizeStatus(status).replaceAll('_', ' ');
 };
 
+function ShipmentLiveTracker({ trackingId }) {
+  const [shipment, setShipment] = useState(null);
+  const [courierTracking, setCourierTracking] = useState(null);
+  const [trackingError, setTrackingError] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!trackingId) {
+      setLoading(false);
+      setTrackingError('Tracking ID is not available for this shipment.');
+      return;
+    }
+
+    let cancelled = false;
+
+    const fetchTracking = async () => {
+      setLoading(true);
+      setTrackingError('');
+
+      try {
+        const response = await fetch(
+          `${API_URL}/api/shipments/track/${encodeURIComponent(trackingId)}`
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || 'Unable to retrieve tracking.');
+        }
+
+        if (!cancelled) {
+          setShipment(data.shipment);
+          setCourierTracking(data.courierTracking || null);
+          setTrackingError(data.courierTrackingError || '');
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setTrackingError(error.message || 'Unable to load tracking.');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    fetchTracking();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [trackingId]);
+
+  const formatDate = (date) => {
+    if (!date) return 'Not available';
+
+    const parsed = new Date(date);
+
+    if (Number.isNaN(parsed.getTime())) return 'Not available';
+
+    return parsed.toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
+
+  const partner = shipment?.courierPartner?.toUpperCase();
+
+  const events =
+    partner === 'DELHIVERY'
+      ? (courierTracking?.ShipmentData?.[0]?.Shipment?.Scans || []).map(
+          (item) => {
+            const scan = item.ScanDetail || {};
+
+            return {
+              status: scan.Instructions || scan.Scan || 'Shipment update',
+              created: scan.ScanDateTime || scan.StatusDateTime,
+              remarks: scan.Instructions || scan.Scan || '',
+              location: scan.ScannedLocation || '',
+            };
+          }
+        )
+      : partner === 'EKART'
+      ? (
+          Array.isArray(courierTracking?.track)
+            ? courierTracking.track
+            : courierTracking?.track
+            ? [courierTracking.track]
+            : []
+        ).map((item) => ({
+          status: item.status || 'Shipment update',
+          created: item.ctime,
+          remarks: item.desc || item.status || '',
+          location: item.location || '',
+        }))
+      : courierTracking?.tracking_details || [];
+
+  const sortedEvents = [...events].sort(
+    (a, b) => new Date(b.created) - new Date(a.created)
+  );
+
+  if (loading) {
+    return (
+      <div className="sn-modal-tracking-loading">
+        <div className="sn-tracking-spinner" />
+        <strong>Loading live tracking...</strong>
+        <span>Retrieving the latest courier updates</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="sn-modal-tracking-content">
+      <div className="sn-modal-tracking-title">
+        <div>
+          <span className="sn-section-eyebrow">COURIER MOVEMENT</span>
+          <h3>Live Tracking History</h3>
+          <p>Latest updates from the delivery network</p>
+        </div>
+
+        {partner && (
+          <span className="sn-modal-courier-badge">{partner}</span>
+        )}
+      </div>
+
+      {shipment && (
+        <div className="sn-modal-current-status">
+          <span>CURRENT SHIPMENT STATUS</span>
+          <strong>
+            {(shipment.status || 'STATUS UNAVAILABLE')
+              .replaceAll('_', ' ')
+              .toUpperCase()}
+          </strong>
+        </div>
+      )}
+
+      {trackingError && (
+        <div className="sn-modal-tracking-warning">
+          {trackingError}
+        </div>
+      )}
+
+      {sortedEvents.length > 0 ? (
+        <div className="sn-modal-timeline">
+          {sortedEvents.map((event, index) => (
+            <div
+              className="sn-modal-timeline-event"
+              key={`${event.created}-${index}`}
+            >
+              <div className="sn-modal-timeline-marker">
+                <span />
+              </div>
+
+              <div className="sn-modal-timeline-info">
+                <strong>{event.status || 'Shipment update'}</strong>
+
+                <time>{formatDate(event.created)}</time>
+
+                <p>
+                  {event.remarks || 'Shipment status updated.'}
+                </p>
+
+                {event.location && (
+                  <span className="sn-modal-timeline-location">
+                    <strong>Location:</strong> {event.location}
+                  </span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="sn-modal-no-events">
+          <span>Tracking history</span>
+          <strong>No courier updates available yet.</strong>
+          <p>
+            Tracking events will appear here when the courier network
+            provides new movement updates.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+
 function Shipments() {
   const [shipments, setShipments] = useState([]);
   const [selectedShipment, setSelectedShipment] = useState(null);
@@ -1140,27 +1327,77 @@ const selectShipmentCategory = (category) => {
         </button>
       </div>
 
-      <div className="sn-modal-body">
-        <h3>Shipment Information</h3>
-        <p><strong>Status:</strong> {getStatusLabel(selectedShipment.status)}</p>
-        <p><strong>AWB:</strong> {selectedShipment.courierAwb || 'Pending'}</p>
-        <p><strong>Courier:</strong> {selectedShipment.courierPartner || 'ShipNext Network'}</p>
-        <p><strong>Weight:</strong> {selectedShipment.weightGrams ? `${selectedShipment.weightGrams} g` : '—'}</p>
-        <p><strong>Shipping Charge:</strong> {selectedShipment.shippingCharge ?? '—'}</p>
-        <p><strong>Payment Mode:</strong> {selectedShipment.paymentMode || '—'}</p>
+     
+<div className="sn-shipment-modal-grid">
 
-        <h3>Pickup Details</h3>
-        <p><strong>Name:</strong> {selectedShipment.pickupName || '—'}</p>
-        <p><strong>Phone:</strong> {selectedShipment.pickupPhone || '—'}</p>
-        <p><strong>Address:</strong> {selectedShipment.pickupAddress || '—'}</p>
-        <p><strong>PIN:</strong> {selectedShipment.pickupPincode || '—'}</p>
+  {/* LEFT: SHIPMENT INFORMATION */}
+  <div className="sn-modal-body">
 
-        <h3>Delivery Details</h3>
-        <p><strong>Name:</strong> {selectedShipment.deliveryName || '—'}</p>
-        <p><strong>Phone:</strong> {selectedShipment.deliveryPhone || '—'}</p>
-        <p><strong>Address:</strong> {selectedShipment.deliveryAddress || '—'}</p>
-        <p><strong>PIN:</strong> {selectedShipment.deliveryPincode || '—'}</p>
-      </div>
+    <div className="sn-modal-info-section">
+      <h3>Shipment Information</h3>
+
+      <p>
+        <strong>Status:</strong>
+        {getStatusLabel(selectedShipment.status)}
+      </p>
+
+      <p>
+        <strong>AWB:</strong>
+        {selectedShipment.courierAwb || 'Pending'}
+      </p>
+
+      <p>
+        <strong>Courier:</strong>
+        {selectedShipment.courierPartner || 'ShipNext Network'}
+      </p>
+
+      <p>
+        <strong>Weight:</strong>
+        {selectedShipment.weightGrams
+          ? `${selectedShipment.weightGrams} g`
+          : '—'}
+      </p>
+
+      <p>
+        <strong>Shipping Charge:</strong>
+        {selectedShipment.shippingCharge ?? '—'}
+      </p>
+
+      <p>
+        <strong>Payment Mode:</strong>
+        {selectedShipment.paymentMode || '—'}
+      </p>
+    </div>
+
+    <div className="sn-modal-info-section">
+      <h3>Pickup Details</h3>
+
+      <p><strong>Name:</strong> {selectedShipment.pickupName || '—'}</p>
+      <p><strong>Phone:</strong> {selectedShipment.pickupPhone || '—'}</p>
+      <p><strong>Address:</strong> {selectedShipment.pickupAddress || '—'}</p>
+      <p><strong>PIN:</strong> {selectedShipment.pickupPincode || '—'}</p>
+    </div>
+
+    <div className="sn-modal-info-section">
+      <h3>Delivery Details</h3>
+
+      <p><strong>Name:</strong> {selectedShipment.deliveryName || '—'}</p>
+      <p><strong>Phone:</strong> {selectedShipment.deliveryPhone || '—'}</p>
+      <p><strong>Address:</strong> {selectedShipment.deliveryAddress || '—'}</p>
+      <p><strong>PIN:</strong> {selectedShipment.deliveryPincode || '—'}</p>
+    </div>
+
+  </div>
+
+  {/* RIGHT: LIVE TRACKING */}
+  <div className="sn-modal-tracking-panel">
+    <ShipmentLiveTracker
+      trackingId={selectedShipment.trackingId}
+    />
+  </div>
+
+</div>
+
     </div>
   </div>
 )}

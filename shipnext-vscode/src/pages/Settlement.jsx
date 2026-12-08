@@ -100,14 +100,7 @@ function Settlement() {
         {/* STATUS AND SUMMARY */}
         <div className="sn-settlement-status-row">
 
-          <div className="sn-settlement-status-area">
-            <p>Settlement Status</p>
-
-            <div className="sn-settlement-done-box">
-              <span>Done</span>
-              <strong>0</strong>
-            </div>
-          </div>
+         
 
           <div className="sn-settlement-summary">
 

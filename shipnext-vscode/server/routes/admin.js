@@ -15,8 +15,13 @@ const {
 
 } = require('../utils/shippingPricing');
 
-const { getShippingZone } = require('../utils/shippingZone');
+const {
+  getPincodeZone,
+  getPickupAndDeliveryZones,
+} = require('../utils/shippingZone');
+
 const router = express.Router();
+
 
 // GET ALL REGISTERED CUSTOMERS
 router.get(
@@ -1391,17 +1396,23 @@ router.post(
       }
 
       // SHIPNEXT STANDARD — EXISTING PRICING LOGIC
-      const shipNextZone = getShippingZone(pickup, delivery);
+     const {
+  pickupZone,
+  deliveryZone,
+} = await getPickupAndDeliveryZones(
+  draft.pickupPincode,
+  draft.deliveryPincode
+);
 
-      const pricingMode = String(draft.shippingMode).endsWith('_AIR')
+const pricingMode = String(draft.shippingMode).endsWith('_AIR')
   ? 'AIR'
   : 'SURFACE';
 
-      const shipNextCharge = calculateShippingCharge(
-        shipNextZone,
-        pricingMode,
-        weightKg
-      );
+const shipNextCharge = calculateShippingCharge(
+  deliveryZone,
+  pricingMode,
+  weightKg
+);
 
       // DELHIVERY EXPRESS — EXCEL TARIFF
       const expressRate = calculateDelhiveryExpress(

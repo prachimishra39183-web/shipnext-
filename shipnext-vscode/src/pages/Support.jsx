@@ -325,7 +325,7 @@ function Support() {
 
             {tickets.length === 0 ? (
               <div className="sn-support-empty">
-                <div className="sn-support-empty-art">SN</div>
+               
                 <h3>No tickets yet</h3>
                 <p>
                   Your submitted support requests will appear here.

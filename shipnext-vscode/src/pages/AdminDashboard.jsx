@@ -48,7 +48,7 @@ import {
 import './AdminDashboard.css';
 
 const navigation = [
-  { title: 'OVERVIEW', items: [
+  { title: '', items: [
     {
   label: "Reports",
   icon: FileBarChart,
@@ -481,7 +481,10 @@ const trackingStages = [
   return (
     <div className="sn-admin">
 
-      <aside className="sn-admin-sidebar">
+      <aside className="sn-admin-sidebar sn-admin-collapsible">
+  <div className="sn-admin-hover-arrow">
+    <ChevronRight size={16} />
+  </div>
         <div className="sn-admin-brand">
           <img src="/logo.jpeg" alt="ShipNext" />
           <div>

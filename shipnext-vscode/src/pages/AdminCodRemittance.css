@@ -69,22 +69,30 @@
 }
 
 .cod-admin-header .sn-back-dashboard {
+ justify-self: start;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  background: #174f91;
-  margin-bottom: 19px;
-  color: #f6f7fa;
+  gap: 9px;
+  padding: 11px 16px;
+
+  color: #ffffff;
+  background: rgba(255,255,255,0.10);
+  border: 1px solid rgba(255,255,255,0.28);
+  border-radius: 10px;
+
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 750;
   text-decoration: none;
-  transition: 0.2s ease;
+
+  backdrop-filter: blur(8px);
+  transition: 0.25s ease;
 }
 
 .cod-admin-header .sn-back-dashboard:hover {
-  color: #ffffff;
-  transform: translateX(-3px);
-  background: #0150aa;
+  color: var(--customer-blue-dark);
+  background: #fff;
+  border-color: #fff;
+  transform: translateX(-2px);
 }
 
 .cod-eyebrow {

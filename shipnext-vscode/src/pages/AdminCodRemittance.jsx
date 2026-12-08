@@ -100,7 +100,7 @@ export default function AdminCodRemittance() {
   <ArrowLeft size={18} />
   Back to Dashboard
 </Link>
-          <span className="cod-eyebrow">FINANCE MANAGEMENT</span>
+          <span className="cod-eyebrow"></span>
           <h1>COD Remittance</h1>
        
         </div>

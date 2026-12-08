@@ -450,8 +450,10 @@ const walletActivityData = Array.from({ length: 6 }, (_, index) => {
 });
   return (
     <div className="dashboard">
-     <aside className="sn-customer-sidebar">
-
+     <aside className="sn-customer-sidebar sn-collapsible-sidebar">
+     <div className="sn-sidebar-hover-arrow">
+  <ChevronRight size={16} />
+</div>
   <div className="sn-customer-sidebar-brand">
     <img
       src="/logo.jpeg"
@@ -658,9 +660,9 @@ const walletActivityData = Array.from({ length: 6 }, (_, index) => {
 
 
   {/* IN TRANSIT */}
-  <Link to="/shipments" className="stat-card stat-card-link stat-graph-purple">
+  <Link to="/track" className="stat-card stat-card-link stat-graph-purple">
     <div className="stat-card-top">
-      <span>In Transit</span>
+      <span>Track</span>
       <div className="stat-icon">
         <Truck size={21} />
       </div>
@@ -686,9 +688,9 @@ const walletActivityData = Array.from({ length: 6 }, (_, index) => {
 
 
   {/* DELIVERED */}
-  <Link to="/shipments" className="stat-card stat-card-link stat-graph-green">
+  <Link to="/support" className="stat-card stat-card-link stat-graph-green">
     <div className="stat-card-top">
-      <span>Delivered</span>
+      <span>Ticket</span>
       <div className="stat-icon">
         <CheckCircle2 size={21} />
       </div>
@@ -697,7 +699,7 @@ const walletActivityData = Array.from({ length: 6 }, (_, index) => {
     <strong>
       {loadingDashboardData ? '...' : deliveredShipments}
     </strong>
-    <small>Successfully delivered</small>
+    <small>Support Ticket</small>
 
     <div className="stat-mini-graph">
       <span style={{ height: '35%' }} />
