@@ -379,7 +379,160 @@ router.post(
           message: 'Unable to determine the delivery pricing zone.',
         });
       }
+                // CHECK WHETHER ADMIN ASSIGNED A RATE MASTER TO THIS CUSTOMER
+      const customerRateAssignment =
+        await prisma.customerRateAssignment.findUnique({
+          where: {
+            customerId,
+          },
+          include: {
+            rateMaster: {
+              include: {
+                slabs: {
+                  include: {
+                    zoneRates: true,
+                  },
+                  orderBy: {
+                    startsAfterWeightGrams: 'asc',
+                  },
+                },
+                charges: true,
+              },
+            },
+          },
+        });
 
+      // IF ASSIGNED, USE ONLY THAT CUSTOMER'S RATE MASTER
+      if (customerRateAssignment) {
+        const rateMaster = customerRateAssignment.rateMaster;
+        const now = new Date();
+
+        // Do not silently use standard pricing if the assigned card is invalid
+        if (
+          !rateMaster ||
+          !rateMaster.isActive ||
+          new Date(rateMaster.effectiveFrom) > now ||
+          (
+            rateMaster.effectiveTo &&
+            new Date(rateMaster.effectiveTo) < now
+          )
+        ) {
+          return res.status(409).json({
+            success: false,
+            message: 'Your assigned shipping rate card is inactive or expired. Please contact ShipNext Admin.',
+          });
+        }
+
+        const weightGrams = Number(draft.weightGrams);
+
+        // Find the slab applicable to the shipment weight
+        const applicableSlab = rateMaster.slabs.find(
+          (slab) =>
+            weightGrams > Number(slab.startsAfterWeightGrams) &&
+            weightGrams <= Number(slab.endsAtWeightGrams)
+        );
+
+        if (!applicableSlab) {
+          return res.status(400).json({
+            success: false,
+            message: 'No weight slab is configured for your shipment in the assigned rate card.',
+          });
+        }
+
+        // Get the applicable delivery-zone rate
+        const applicableZoneRate =
+          applicableSlab.zoneRates.find(
+            (item) => item.zone === deliveryZone
+          );
+
+        if (!applicableZoneRate) {
+          return res.status(400).json({
+            success: false,
+            message: `No rate is configured for delivery Zone ${deliveryZone} in your assigned rate card.`,
+          });
+        }
+
+        let rateMasterShippingCharge = 0;
+
+        if (rateMaster.slabCalculationMethod === 'CUMULATIVE') {
+          // Add rates of all slabs up to the applicable slab
+          const slabsToCharge = rateMaster.slabs.filter(
+            (slab) =>
+              Number(slab.endsAtWeightGrams) <=
+              Number(applicableSlab.endsAtWeightGrams)
+          );
+
+          for (const slab of slabsToCharge) {
+            const zoneRate = slab.zoneRates.find(
+              (item) => item.zone === deliveryZone
+            );
+
+            if (!zoneRate) {
+              return res.status(400).json({
+                success: false,
+                message: `Zone ${deliveryZone} rate is missing in one of the cumulative weight slabs.`,
+              });
+            }
+
+            rateMasterShippingCharge += Number(zoneRate.rate);
+          }
+        } else {
+          // MATCHING: charge only the applicable slab
+          rateMasterShippingCharge = Number(applicableZoneRate.rate);
+        }
+
+        if (
+          !Number.isFinite(rateMasterShippingCharge) ||
+          rateMasterShippingCharge <= 0
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: 'The assigned Rate Master has an invalid shipping rate.',
+          });
+        }
+
+        // Save the customer's assigned Rate Master price
+        await prisma.shipmentDraft.update({
+          where: {
+            id: draft.id,
+          },
+          data: {
+            shippingMode: mode,
+            selectedCourier: requestedCourier,
+            quotedShippingCharge: rateMasterShippingCharge,
+            approvedShippingCharge: rateMasterShippingCharge,
+            rateApprovalStatus: 'NOT_REQUIRED',
+            selectedRateOption: 'RATE_MASTER',
+            rateApprovedById: null,
+            rateApprovedAt: null,
+            shipNextRate: null,
+            delhiveryExpressRate: null,
+            delhiveryStandardRate: null,
+          },
+        });
+
+        console.log('ADMIN RATE MASTER APPLIED:', {
+          draftId: draft.id,
+          customerId,
+          rateMasterName: rateMaster.name,
+          deliveryZone,
+          weightGrams,
+          calculationMethod: rateMaster.slabCalculationMethod,
+          shippingCharge: rateMasterShippingCharge,
+        });
+
+        return res.json({
+          success: true,
+          message: 'Your assigned shipping rate has been applied successfully.',
+          shippingMode: mode,
+          selectedCourier: requestedCourier,
+          shippingCharge: rateMasterShippingCharge,
+          pricingBasis: 'RATE_MASTER',
+          rateMasterName: rateMaster.name,
+          deliveryZone,
+          slabCalculationMethod: rateMaster.slabCalculationMethod,
+        });
+      }
       // CALCULATE ALL COURIER RATES USING NEW PRICING
       const rateResult = calculateCourierRate({
         courier: requestedCourier,

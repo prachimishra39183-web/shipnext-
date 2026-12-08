@@ -36,6 +36,12 @@ function validateCard(data) {
     return 'Rate card name is required.';
   }
 
+  const slabMethod = data.slabCalculationMethod || 'MATCHING';
+
+  if (!['MATCHING', 'CUMULATIVE'].includes(slabMethod)) {
+    return 'Invalid slab calculation method.';
+  }
+
   if (!Array.isArray(data.slabs) || !data.slabs.length) {
     return 'At least one weight slab is required.';
   }
@@ -44,6 +50,7 @@ function validateCard(data) {
     return 'Zone-wise rates are required.';
   }
 
+  // Validate only the zone rates that Admin has entered
   for (const zone of ZONES) {
     const zoneRates = data.rates[zone];
 
@@ -59,7 +66,6 @@ function validateCard(data) {
     }
 
     for (const rate of zoneRates || []) {
-      // Blank cells mean the zone is not configured.
       if (rate === '' || rate === null || rate === undefined) {
         continue;
       }
@@ -73,10 +79,27 @@ function validateCard(data) {
     }
   }
 
+  // At least one rate must exist somewhere in the entire card
+  const hasAnyConfiguredRate = ZONES.some(zone =>
+    (data.rates[zone] || []).some(rate =>
+      rate !== '' &&
+      rate !== null &&
+      rate !== undefined &&
+      Number.isFinite(Number(rate)) &&
+      Number(rate) >= 0
+    )
+  );
+
+  if (!hasAnyConfiguredRate) {
+    return 'Enter at least one zone rate in the rate card.';
+  }
+
+  // Validate weight slab ranges
   const sorted = data.slabs
-    .map(s => ({
-      from: Number(s.from),
-      to: Number(s.to)
+    .map((slab, index) => ({
+      from: Number(slab.from),
+      to: Number(slab.to),
+      originalIndex: index
     }))
     .sort((a, b) => a.from - b.from);
 
@@ -95,29 +118,9 @@ function validateCard(data) {
     if (i > 0 && slab.from <= sorted[i - 1].to) {
       return 'Weight slabs must not overlap.';
     }
-
-    const hasConfiguredRate = ZONES.some(zone => {
-      const rate = data.rates[zone]?.[data.slabs.indexOf(
-        data.slabs.find(s =>
-          Number(s.from) === slab.from &&
-          Number(s.to) === slab.to
-        )
-      )];
-
-      return (
-        rate !== '' &&
-        rate !== null &&
-        rate !== undefined &&
-        Number.isFinite(Number(rate)) &&
-        Number(rate) >= 0
-      );
-    });
-
-    if (!hasConfiguredRate) {
-      return `Enter at least one zone rate for the ${slab.from}-${slab.to} g slab.`;
-    }
   }
 
+  // Validate additional charges
   if (data.charges !== undefined && !Array.isArray(data.charges)) {
     return 'Invalid additional charges.';
   }
@@ -143,6 +146,7 @@ function validateCard(data) {
 
   return null;
 }
+
 
 function prepareSlabs(data) {
   return data.slabs.map((slab, index) => ({
@@ -279,11 +283,12 @@ router.post(
 
       const rate = await prisma.$transaction(async tx => {
         const created = await tx.rateMaster.create({
-          data: {
-            name: req.body.name.trim(),
-            description: req.body.description || null,
-            isActive: req.body.isActive !== false,
-            slabs: {
+         data: {
+  name: req.body.name.trim(),
+  description: req.body.description || null,
+  slabCalculationMethod: req.body.slabCalculationMethod || 'MATCHING',
+  isActive: req.body.isActive !== false,
+  slabs: {
               create: prepareSlabs(req.body)
             },
             charges: {
@@ -357,10 +362,11 @@ router.put(
 
         const updated = await tx.rateMaster.update({
           where: { id: req.params.id },
-          data: {
-            name: req.body.name.trim(),
-            description: req.body.description || null,
-            isActive: req.body.isActive !== false,
+         data: {
+  name: req.body.name.trim(),
+  description: req.body.description || null,
+  slabCalculationMethod: req.body.slabCalculationMethod || 'MATCHING',
+  isActive: req.body.isActive !== false,
             slabs: {
               create: prepareSlabs(req.body)
             },
@@ -585,6 +591,52 @@ router.post(
   }
 );
 
+// GET ALL RATE MASTER CUSTOMER ASSIGNMENTS
+router.get(
+  '/assignments',
+  authenticateToken,
+  authorizeRole('ADMIN'),
+  async (req, res) => {
+    try {
+      const assignments = await prisma.customerRateAssignment.findMany({
+        include: {
+          customer: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              companyName: true,
+            },
+          },
+          rateMaster: {
+            select: {
+              id: true,
+              name: true,
+              isActive: true,
+            },
+          },
+        },
+        orderBy: {
+          assignedAt: 'desc',
+        },
+      });
+
+      return res.json({
+        success: true,
+        assignments,
+      });
+    } catch (error) {
+      console.error('Fetch Rate Master assignments error:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to fetch rate card assignments.',
+      });
+    }
+  }
+);
+
+
 // REMOVE CUSTOMER RATE CARD ASSIGNMENT
 router.delete(
   '/assignments/:customerId',
@@ -661,14 +713,14 @@ router.post(
       }
 
       const payload = {
-        name: card.name,
-        description: card.description || null,
-        isActive: true,
-        slabs: card.slabs,
-        rates: card.rates,
-        charges: card.charges || []
-      };
-
+  name: card.name,
+  description: card.description || null,
+  slabCalculationMethod: card.slabCalculationMethod || 'MATCHING',
+  isActive: true,
+  slabs: card.slabs,
+  rates: card.rates,
+  charges: card.charges || []
+};
       const validationError = validateCard(payload);
 
       if (validationError) {
@@ -731,6 +783,7 @@ router.post(
             where: { id: existing.id },
             data: {
               description: payload.description,
+              slabCalculationMethod: payload.slabCalculationMethod,
               isActive: true,
               slabs: {
                 create: prepareSlabs(payload)
@@ -746,6 +799,7 @@ router.post(
             data: {
               name: payload.name.trim(),
               description: payload.description,
+              slabCalculationMethod: payload.slabCalculationMethod,
               isActive: true,
               slabs: {
                 create: prepareSlabs(payload)

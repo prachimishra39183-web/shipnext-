@@ -35,6 +35,7 @@ const createEmptyCard = () => ({
   id: null,
   name: '',
   description: '',
+  slabCalculationMethod: 'MATCHING',
   slabs: DEFAULT_SLABS.map(s => ({ ...s, id: crypto.randomUUID() })),
   rates: Object.fromEntries(
     ZONES.map(zone => [
@@ -75,10 +76,27 @@ const [historyError, setHistoryError] = useState('');
   const [csvFileName, setCsvFileName] = useState('');
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState('success');
-
+const notify = (text, type = 'success') => {
+  setMessage(text);
+  setMessageType(type);
+};
   const [importMode, setImportMode] = useState('CREATE');
   const [loadingCustomers, setLoadingCustomers] = useState(false);
   const [importLoading, setImportLoading] = useState(false);
+const activeCards = cards.filter(card => card.isActive);
+const assignedCount = assignments.length;
+const filteredCards = cards.filter(card => {
+  const matchesSearch = (card.name || '')
+    .toLowerCase()
+    .includes(search.toLowerCase());
+
+  const matchesStatus =
+    filterStatus === 'ALL' ||
+    (filterStatus === 'ACTIVE' && card.isActive) ||
+    (filterStatus === 'INACTIVE' && !card.isActive);
+
+  return matchesSearch && matchesStatus;
+});
 
 useEffect(() => {
   loadCustomers();
@@ -112,40 +130,43 @@ useEffect(() => {
       setLoadingCustomers(false);
     }
   }
+
 async function loadRateCards() {
   try {
-    const token = sessionStorage.getItem('shipnextToken')
+    const token = sessionStorage.getItem('shipnextToken');
 
-    const response = await fetch(
-      `${API_URL}/api/admin/rate-master`,
-      {
-        headers: token
-          ? { Authorization: `Bearer ${token}` }
-          : {},
-      }
-    );
+    const headers = token
+      ? { Authorization: `Bearer ${token}` }
+      : {};
 
-    const result = await response.json();
+    // Fetch Rate Master cards and customer assignments separately
+    const [cardsResponse, assignmentsResponse] = await Promise.all([
+      fetch(`${API_URL}/api/admin/rate-master`, { headers }),
+      fetch(`${API_URL}/api/admin/rate-master/assignments`, { headers }),
+    ]);
 
-    if (!response.ok) {
-      throw new Error(result.message || 'Unable to load rate cards.');
+    const [cardsResult, assignmentsResult] = await Promise.all([
+      cardsResponse.json(),
+      assignmentsResponse.json(),
+    ]);
+
+    if (!cardsResponse.ok) {
+      throw new Error(cardsResult.message || 'Unable to load rate cards.');
     }
 
-    const list = Array.isArray(result)
-      ? result
-      : result.cards || result.data || [];
+    if (!assignmentsResponse.ok) {
+      throw new Error(
+        assignmentsResult.message || 'Unable to load customer assignments.'
+      );
+    }
+
+    const list = Array.isArray(cardsResult)
+      ? cardsResult
+      : cardsResult.rates || cardsResult.cards || cardsResult.data || [];
+
+    const assignmentList = assignmentsResult.assignments || [];
 
     setCards(list);
-
-    // Load customer assignments returned with each rate card.
-    const assignmentList = list.flatMap(card =>
-      (card.assignments || []).map(assignment => ({
-        ...assignment,
-        rateCardId: card.id,
-        rateCardName: card.name,
-      }))
-    );
-
     setAssignments(assignmentList);
 
   } catch (error) {
@@ -153,29 +174,7 @@ async function loadRateCards() {
     notify(error.message || 'Unable to load Rate Master cards.', 'error');
   }
 }
-  function notify(text, type = 'success') {
-    setMessage(text);
-    setMessageType(type);
-    window.setTimeout(() => setMessage(''), 4000);
-  }
 
-  const activeCards = cards.filter(card => card.isActive);
-  const assignedCount = assignments.length;
-
-  const filteredCards = useMemo(() => {
-    return cards.filter(card => {
-      const matchesSearch = card.name
-        .toLowerCase()
-        .includes(search.toLowerCase());
-
-      const matchesStatus =
-        filterStatus === 'ALL' ||
-        (filterStatus === 'ACTIVE' && card.isActive) ||
-        (filterStatus === 'INACTIVE' && !card.isActive);
-
-      return matchesSearch && matchesStatus;
-    });
-  }, [cards, search, filterStatus]);
 
   async function loadHistory() {
   setHistoryLoading(true);
@@ -268,27 +267,123 @@ function renderHistory() {
     }));
   }
 
+function updateForm(field, value) {
+  setForm(previous => ({
+    ...previous,
+    [field]: value,
+  }));
+}
+
+function updateRate(zone, index, value) {
+  setForm(previous => ({
+    ...previous,
+    rates: {
+      ...previous.rates,
+      [zone]: previous.rates[zone].map((rate, i) =>
+        i === index ? value : rate
+      ),
+    },
+  }));
+}
+
+function addSlab() {
+  setForm(previous => {
+    const lastSlab = previous.slabs[previous.slabs.length - 1];
+    const from = lastSlab ? Number(lastSlab.to) + 1 : 0;
+    const to = from + 499;
+
+    return {
+      ...previous,
+      slabs: [
+        ...previous.slabs,
+        {
+          id: crypto.randomUUID(),
+          label: `${from}–${to} g`,
+          from,
+          to,
+        },
+      ],
+      rates: Object.fromEntries(
+        ZONES.map(zone => [
+          zone,
+          [...(previous.rates[zone] || []), ''],
+        ])
+      ),
+    };
+  });
+}
+
+function updateSlab(index, field, value) {
+  setForm(previous => ({
+    ...previous,
+    slabs: previous.slabs.map((slab, i) => {
+      if (i !== index) return slab;
+
+      const updated = {
+        ...slab,
+        [field]: value,
+      };
+
+      updated.label = `${updated.from}–${updated.to} g`;
+
+      return updated;
+    }),
+  }));
+}
+
+function removeSlab(index) {
+  setForm(previous => {
+    if (previous.slabs.length <= 1) {
+      notify('At least one weight slab is required.', 'error');
+      return previous;
+    }
+
+    return {
+      ...previous,
+      slabs: previous.slabs.filter((_, i) => i !== index),
+      rates: Object.fromEntries(
+        ZONES.map(zone => [
+          zone,
+          (previous.rates[zone] || []).filter((_, i) => i !== index),
+        ])
+      ),
+    };
+  });
+}
+
+// Refresh database history after an action.
+function addHistory() {
+  loadHistory();
+}
+
+
   function openNewCard() {
     setForm(createEmptyCard());
     setEditing(false);
     setShowEditor(true);
   }
+function openEditCard(card) {
+  setForm({
+    ...card,
+    slabCalculationMethod: card.slabCalculationMethod || 'MATCHING',
+    slabs: card.slabs.map(s => ({ ...s })),
+    rates: Object.fromEntries(
+      ZONES.map(zone => [
+        zone,
+        (card.rates[zone] || []).map(rate =>
+  rate === '' || rate == null || Number(rate) === 0
+    ? ''
+    : String(rate)
+),
+      ])
+    ),
+    charges: card.charges.map(c => ({ ...c })),
+  });
 
-  function openEditCard(card) {
-    setForm({
-      ...card,
-      slabs: card.slabs.map(s => ({ ...s })),
-      rates: Object.fromEntries(
-        ZONES.map(zone => [
-          zone,
-          [...(card.rates[zone] || [])],
-        ])
-      ),
-      charges: card.charges.map(c => ({ ...c })),
-    });
-    setEditing(true);
-    setShowEditor(true);
-  }
+  setEditing(true);
+  setShowEditor(true);
+}
+
 
   function duplicateCard(card) {
     const copy = {
@@ -345,22 +440,19 @@ for (const zone of ZONES) {
   }
 }
 
-// Every weight slab must have at least one configured zone.
-for (let index = 0; index < form.slabs.length; index++) {
-  const hasRate = ZONES.some(zone => {
-    const rate = form.rates[zone]?.[index];
-    return rate !== '' && rate !== null && rate !== undefined;
-  });
+// At least one rate must be configured in the entire rate card.
+const hasAnyRate = ZONES.some(zone =>
+  form.rates[zone]?.some(rate =>
+    rate !== '' &&
+    rate !== null &&
+    rate !== undefined
+  )
+);
 
-  if (!hasRate) {
-    notify(
-      `Enter at least one zone rate for slab ${form.slabs[index].label}.`,
-      'error'
-    );
-    return;
-  }
+if (!hasAnyRate) {
+  notify('Enter at least one rate in the rate card.', 'error');
+  return;
 }
-
   const overlapping = [...form.slabs]
     .sort((a, b) => Number(a.from) - Number(b.from))
     .some((slab, index, list) =>
@@ -386,7 +478,11 @@ for (let index = 0; index < form.slabs.length; index++) {
       rates: Object.fromEntries(
         ZONES.map(zone => [
           zone,
-          form.rates[zone].map(rate => Number(rate)),
+          form.rates[zone].map(rate =>
+  rate === '' || rate === null || rate === undefined
+    ? ''
+    : Number(rate)
+),
         ])
       ),
       charges: form.charges.map(charge => ({
@@ -1133,25 +1229,35 @@ async function importCSV() {
                     <th>Action</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {assignments.map(item => (
-                    <tr key={item.customerId}>
-                      <td><strong>{item.customerName}</strong></td>
-                      <td>{item.email}</td>
-                      <td>{item.cardName}</td>
-                      <td>{item.assignedAt}</td>
-                      <td>
-                        <button
-                          className="rm-icon-btn danger"
-                          onClick={() => removeAssignment(item)}
-                          title="Remove assignment"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
+              
+<tbody>
+  {assignments.map(item => (
+    <tr key={item.id}>
+      <td>
+        <strong>
+          {item.customer?.companyName || item.customer?.name || 'N/A'}
+        </strong>
+      </td>
+      <td>{item.customer?.email || 'N/A'}</td>
+      <td>{item.rateMaster?.name || 'N/A'}</td>
+      <td>
+        {item.assignedAt
+          ? new Date(item.assignedAt).toLocaleString('en-IN')
+          : 'N/A'}
+      </td>
+      <td>
+        <button
+          className="rm-icon-btn danger"
+          onClick={() => removeAssignment(item)}
+          title="Remove assignment"
+        >
+          <Trash2 size={16} />
+        </button>
+      </td>
+    </tr>
+  ))}
+</tbody>
+
               </table>
             </div>
           )}
@@ -1393,7 +1499,24 @@ async function importCSV() {
                   />
                 </label>
               </div>
-
+<div className="rm-form-grid">
+  <label>
+    Slab Calculation Method *
+    <select
+      value={form.slabCalculationMethod || 'MATCHING'}
+      onChange={e =>
+        updateForm('slabCalculationMethod', e.target.value)
+      }
+    >
+      <option value="MATCHING">
+        Matching Slab — Charge only the applicable slab
+      </option>
+      <option value="CUMULATIVE">
+        Cumulative Slabs — Add all applicable slab rates
+      </option>
+    </select>
+  </label>
+</div>
               <div className="rm-section-heading">
                 <div>
                   <h3>Zone-wise Rate Matrix</h3>
@@ -1420,15 +1543,17 @@ async function importCSV() {
                           <td key={slab.id}>
                             <div className="rm-price-input">
                               <span>₹</span>
-                              <input
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                value={form.rates[zone]?.[index] ?? ''}
-                                onChange={e => updateRate(zone, index, e.target.value)}
-                                placeholder="0.00"
-                                required
-                              />
+                              
+<input
+  type="number"
+  min="0"
+  step="0.01"
+  value={form.rates[zone]?.[index] ?? ''}
+  onChange={e => updateRate(zone, index, e.target.value)}
+  placeholder="Leave blank"
+/>
+
+                              
                             </div>
                           </td>
                         ))}

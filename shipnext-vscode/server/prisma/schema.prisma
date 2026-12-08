@@ -601,7 +601,7 @@ model RateMaster {
   zone            String?
   baseWeightGrams Int?
   baseCharge      Decimal? @db.Decimal(12, 2)
-
+slabCalculationMethod String @default("MATCHING")
   isActive        Boolean  @default(true)
   effectiveFrom   DateTime @default(now())
   effectiveTo     DateTime?
