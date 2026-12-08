@@ -183,6 +183,9 @@ async function createDelhiveryShipment(shipment) {
     body: body.toString(),
   });
 }
+
+
+  
 async function generateDelhiveryLabel(awbNumber) {
   if (!awbNumber) {
     throw new Error('Delhivery AWB number is required');
@@ -190,29 +193,46 @@ async function generateDelhiveryLabel(awbNumber) {
 
   const token = process.env.DELHIVERY_API_TOKEN;
 
+  if (!token) {
+    throw new Error('Delhivery API token is missing');
+  }
+
   const url = new URL(
     'https://track.delhivery.com/api/p/packing_slip'
   );
 
-  url.searchParams.set('wbns', awbNumber);
+  url.searchParams.set('wbns', String(awbNumber).trim());
   url.searchParams.set('pdf', 'True');
 
   const response = await fetch(url, {
     method: 'GET',
     headers: {
       Authorization: `Token ${token}`,
-      Accept: 'application/pdf',
+      'Content-Type': 'application/json',
     },
   });
 
   if (!response.ok) {
+    const errorText = await response.text();
+
     throw new Error(
-      `Delhivery label failed: ${response.status} ${await response.text()}`
+      `Delhivery label failed: ${response.status} ${errorText}`
+    );
+  }
+
+  const contentType = response.headers.get('content-type') || '';
+
+  if (!contentType.toLowerCase().includes('application/pdf')) {
+    const responseText = await response.text();
+
+    throw new Error(
+      `Expected PDF but received ${contentType}: ${responseText}`
     );
   }
 
   return Buffer.from(await response.arrayBuffer());
 }
+
 // TRACK DELHIVERY SHIPMENT
 async function trackDelhiveryShipment(awbNumber) {
   if (!awbNumber || !String(awbNumber).trim()) {

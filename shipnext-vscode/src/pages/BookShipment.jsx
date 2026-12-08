@@ -45,6 +45,7 @@ const courierNames = {
   SKYKING: 'Skyking',
   SHADOWFAX: 'Shadowfax',
   EKART: 'Ekart',
+  SHIPPINGEXPRESS: 'ShippingExpress',
 };
 
 const modeNames = {
@@ -837,7 +838,11 @@ selectedCourier: rateMode.includes('AIR') ? 'SKYKING' : selectedCourier,
 ekartAccountType:
   selectedCourier === 'EKART' ? ekartAccountType : 'B2C',
 
-quotedShippingCharge: rateResult?.total ?? null,
+quotedShippingCharge:
+  rateResult?.total ??
+  (fromRateCalculator
+    ? Number(calculatorData.estimatedRate)
+    : null),
     };
   };
 
@@ -916,15 +921,18 @@ console.log('BOOKING RATE CHECK:', {
   rateResult,
   calculatorData,
 });
- if (
+const savedPrice = Number(
+  rateResult?.total ?? calculatorData.estimatedRate
+);
+
+if (
   step === 0 &&
   fromRateCalculator &&
-  (!rateResult || !Number.isFinite(Number(rateResult.total)) || Number(rateResult.total) <= 0)
+  (!Number.isFinite(savedPrice) || savedPrice <= 0)
 ) {
   alert('The selected shipping rate is missing. Please return to the rate calculator.');
   return false;
 }
-
   if (
     step === 1 &&
     !/^\d{10}$/.test(formData.pickupPhone)

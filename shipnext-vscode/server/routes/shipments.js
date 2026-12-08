@@ -2,7 +2,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const prisma = require('../prisma');
-
+const { trackSkykingShipment } = require('./skyking');
 
 const {
   checkServiceability: checkShadowfaxServiceability,
@@ -2279,14 +2279,63 @@ const codCharge = isCod
 const codNetAmount = isCod
   ? Number((codAmount - codCharge).toFixed(2))
   : null;
+
 // Generate shipment identifiers before creating wallet transactions.
 const trackingId = generateTrackingId();
 
-const docketNumber = generateDocketNumber({
-  shippingMode: draft.shippingMode,
-  recipientPaymentMode: draft.paymentMode,
-  shipmentType: draft.shipmentType,
-});
+let docketNumber = null;
+let reservedSkykingDocket = null;
+
+if (requestedCourier === 'SKYKING') {
+  // Find the next available Skyking docket.
+  const availableDocket = await tx.skykingDocket.findFirst({
+    where: {
+      status: 'AVAILABLE',
+    },
+    orderBy: {
+      docketNumber: 'asc',
+    },
+  });
+
+  if (!availableDocket) {
+    const error = new Error(
+      'No Skyking docket numbers are available. Please contact ShipNext support.'
+    );
+    error.code = 'SKYKING_DOCKETS_EXHAUSTED';
+    throw error;
+  }
+
+  // Reserve it atomically to prevent duplicate assignment.
+  const reservation = await tx.skykingDocket.updateMany({
+    where: {
+      id: availableDocket.id,
+      status: 'AVAILABLE',
+    },
+    data: {
+      status: 'ASSIGNED',
+      assignedAt: new Date(),
+    },
+  });
+
+  if (reservation.count !== 1) {
+    const error = new Error(
+      'Unable to reserve a Skyking docket. Please retry booking.'
+    );
+    error.code = 'SKYKING_DOCKET_CONFLICT';
+    throw error;
+  }
+
+  docketNumber = availableDocket.docketNumber;
+  reservedSkykingDocket = availableDocket;
+} else {
+  // Preserve existing docket generation for all other couriers.
+  docketNumber = generateDocketNumber({
+    shippingMode: draft.shippingMode,
+    recipientPaymentMode: draft.paymentMode,
+    shipmentType: draft.shipmentType,
+  });
+}
+
 
 let wallet = null;
 
@@ -2354,6 +2403,16 @@ const shipment = await tx.shipment.create({
               trackingId,
               docketNumber,
              
+courierAwb:
+  requestedCourier === 'SKYKING'
+    ? docketNumber
+    : null,
+
+awbAssignedAt:
+  requestedCourier === 'SKYKING'
+    ? new Date()
+    : null,
+
               courierPartner: selectedCourier,
               ekartAccountType: ekartAccountTypeForShipment,
                 processingDate: getProcessingDate(),
@@ -2391,6 +2450,20 @@ codRemittanceStatus: isCod ? 'REMITTANCE_PENDING' : null,
 codSettlementStatus: isCod ? 'PENDING' : null,
             },
           });
+
+if (requestedCourier === 'SKYKING') {
+  await tx.skykingDocket.update({
+    where: {
+      id: reservedSkykingDocket.id,
+    },
+    data: {
+      shipmentId: shipment.id,
+      status: 'ASSIGNED',
+      assignedAt: new Date(),
+    },
+  });
+}
+
           // Automatically generate invoice for the confirmed shipment.
           bookingStage = 'Generating invoice number';
 const invoiceNumber = await generateInvoiceNumber(tx, {
@@ -3699,7 +3772,15 @@ router.get(
       });
     } catch (error) {
       console.error('Admin customer shipment search error:', error);
-
+if (
+  error.code === 'SKYKING_DOCKETS_EXHAUSTED' ||
+  error.code === 'SKYKING_DOCKET_CONFLICT'
+) {
+  return res.status(409).json({
+    success: false,
+    message: error.message,
+  });
+}
       return res.status(500).json({
         success: false,
         message: 'Unable to search customer shipment records.',
@@ -3952,6 +4033,28 @@ if (
       'Unable to fetch the latest Ekart tracking update.';
   }
 }
+// Fetch live tracking from Skyking
+if (
+  shipment.courierPartner?.toUpperCase() === 'SKYKING' &&
+  shipment.courierAwb
+) {
+  try {
+    courierTracking = await trackSkykingShipment(
+      shipment.courierAwb
+    );
+
+    console.log(
+      'SKYKING TRACKING RESPONSE:',
+      JSON.stringify(courierTracking, null, 2)
+    );
+
+  } catch (error) {
+    console.error('Skyking tracking error:', error.message);
+
+    courierTrackingError =
+      'Unable to fetch the latest Skyking tracking update.';
+  }
+}
     return res.json({
       success: true,
       shipment,
@@ -3968,6 +4071,8 @@ if (
     });
   }
 });
+
+
 
 // VERIFY CHILD ACCOUNT BEFORE SHIPMENT BOOKING
 // VERIFY CHILD ACCOUNT BEFORE SHIPMENT BOOKING

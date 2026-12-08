@@ -255,7 +255,7 @@ const trackingEvents =
 
 {/* COURIER TRACKING TIMELINE */}
 {/* COURIER TRACKING TIMELINE */}
-{['SHADOWFAX', 'DELHIVERY', 'EKART'].includes(
+{['SHADOWFAX', 'DELHIVERY', 'EKART', 'SKYKING'].includes(
   shipment.courierPartner?.toUpperCase()
 ) && (
   <div className="sn-live-tracking">

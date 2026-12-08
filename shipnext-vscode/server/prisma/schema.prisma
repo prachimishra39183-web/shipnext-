@@ -829,3 +829,15 @@ model PasswordResetOTP {
 
   @@index([expiresAt])
 }
+
+model SkykingDocket {
+  id            String    @id @default(uuid())
+  docketNumber  String    @unique
+  status        String    @default("AVAILABLE")
+  shipmentId    String?   @unique
+  assignedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([status, docketNumber])
+}
