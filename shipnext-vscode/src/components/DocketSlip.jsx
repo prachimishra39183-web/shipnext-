@@ -102,7 +102,7 @@ const printSection = (section) => {
       @page {
         ${isDocket
           ? 'size: A4 portrait; margin: 10mm;'
-          : 'size: 4in 6in; margin: 0;'}
+          : 'size: 4in 6.8in; margin: 0;'}
       }
 
       html, body {
@@ -115,17 +115,21 @@ const printSection = (section) => {
       body > *:not(#shipnext-print-root) {
         display: none !important;
       }
+
 #shipnext-print-root {
   display: block !important;
   position: relative !important;
   visibility: visible !important;
   opacity: 1 !important;
   width: ${isDocket ? '100%' : '4in'} !important;
-  height: ${isDocket ? 'auto' : '6in'} !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
   margin: 0 !important;
   padding: 0 !important;
   overflow: visible !important;
   background: #ffffff !important;
+  box-sizing: border-box !important;
 }
 
 #shipnext-print-root > * {
@@ -135,12 +139,14 @@ const printSection = (section) => {
   visibility: visible !important;
   opacity: 1 !important;
   width: ${isDocket ? '100%' : '4in'} !important;
-  height: ${isDocket ? 'auto' : '6in'} !important;
-  min-height: ${isDocket ? '0' : '6in'} !important;
-  max-height: ${isDocket ? 'none' : '6in'} !important;
+height: ${isDocket ? 'auto' : '6.8in'} !important;
+min-height: ${isDocket ? '0' : '6.8in'} !important;
+max-height: none !important;
+overflow: visible !important;
+  max-height: ${isDocket ? 'none' : '6.8in'} !important;
   margin: 0 !important;
   box-sizing: border-box !important;
-  overflow: hidden !important;
+
   background: #ffffff !important;
   color: #111827 !important;
   -webkit-print-color-adjust: exact !important;
