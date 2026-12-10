@@ -865,3 +865,127 @@
     margin-left: 0;
   }
 }
+.sn-pincode-csv-card {
+  margin-top: 22px;
+}
+
+.sn-pincode-csv-upload {
+  margin-top: 20px;
+}
+
+.sn-pincode-csv-dropzone {
+  min-height: 150px;
+  border: 1px dashed rgba(255, 86, 55, 0.45);
+  border-radius: 14px;
+  background: rgba(255, 86, 55, 0.045);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  cursor: pointer;
+  color: #ff765d;
+  transition: 0.2s ease;
+}
+
+.sn-pincode-csv-dropzone:hover {
+  background: rgba(255, 86, 55, 0.09);
+  border-color: #ff5637;
+}
+
+.sn-pincode-csv-dropzone strong {
+  color: #f4f6fa;
+  font-size: 14px;
+}
+
+.sn-pincode-csv-dropzone span {
+  color: #8995a8;
+  font-size: 12px;
+}
+
+.sn-pincode-csv-dropzone input {
+  display: none;
+}
+
+.sn-pincode-csv-format {
+  margin-top: 18px;
+  padding: 15px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.sn-pincode-csv-format strong {
+  color: #f4f6fa;
+  font-size: 13px;
+}
+
+.sn-pincode-csv-format p {
+  color: #929eb0;
+  font-size: 12px;
+  margin: 7px 0 12px;
+}
+
+.sn-pincode-csv-format pre {
+  overflow-x: auto;
+  padding: 12px;
+  border-radius: 8px;
+  background: #080f1b;
+  color: #b8c5d8;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.sn-pincode-csv-preview {
+  margin-top: 18px;
+  padding: 15px;
+  border: 1px solid rgba(255, 86, 55, 0.2);
+  border-radius: 12px;
+  background: rgba(255, 86, 55, 0.04);
+}
+
+.sn-pincode-csv-preview strong {
+  color: #f4f6fa;
+  font-size: 13px;
+}
+
+.sn-pincode-csv-preview p {
+  color: #929eb0;
+  font-size: 12px;
+  margin: 6px 0 12px;
+}
+
+.sn-pincode-csv-preview-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.sn-pincode-csv-preview-list span {
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #dce4ef;
+  font-size: 12px;
+  font-family: monospace;
+}
+
+.sn-pincode-secondary-btn {
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background: transparent;
+  color: #c5cedb;
+  cursor: pointer;
+}
+
+.sn-pincode-secondary-btn:hover {
+  border-color: #ff5637;
+  color: #ff765d;
+}
+
+.sn-pincode-primary-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

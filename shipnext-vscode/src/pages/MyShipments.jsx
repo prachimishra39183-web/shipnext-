@@ -157,6 +157,7 @@ const handleRefundSubmit = async (event) => {
     setRefundSubmitting(false);
   }
 };
+
 const handleCancelShipment = async (event) => {
   event.preventDefault();
 
@@ -195,18 +196,25 @@ const handleCancelShipment = async (event) => {
     const data = await response.json();
 
     if (!response.ok) {
-      throw new Error(data.message || 'Unable to submit cancellation request.');
+      throw new Error(data.message || 'Unable to cancel shipment.');
     }
 
-    setCancelSuccess(data.message || 'Cancellation request submitted.');
+    // Show the actual backend success message.
+    setCancelSuccess(
+      data.message || 'Shipment cancelled successfully.'
+    );
 
+    // Update the shipment immediately.
     setShipments((previous) =>
       previous.map((shipment) =>
         shipment.id === cancelShipment.id
           ? {
               ...shipment,
-              cancellationStatus: 'PENDING',
+              ...(data.shipment || {}),
+              status: 'CANCELLED',
+              cancellationStatus: 'APPROVED',
               cancellationReason: cancelReason,
+              cancellationNote: cancelNote.trim() || null,
             }
           : shipment
       )
@@ -217,11 +225,14 @@ const handleCancelShipment = async (event) => {
     setCancelNote('');
 
   } catch (error) {
-    setCancelError(error.message || 'Unable to submit cancellation request.');
+    setCancelError(
+      error.message || 'Unable to cancel shipment.'
+    );
   } finally {
     setCancelSubmitting(false);
   }
 };
+
   const formatDate = (date) => {
     if (!date) return 'Date unavailable';
 

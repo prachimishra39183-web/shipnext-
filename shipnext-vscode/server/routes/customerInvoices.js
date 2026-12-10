@@ -29,6 +29,10 @@ router.get(
           totalTax: true,
           totalAmount: true,
           paymentStatus: true,
+          refrensInvoiceId: true,
+refrensInvoiceNumber: true,
+refrensPdfUrl: true,
+refrensStatus: true,
         },
       });
 
@@ -69,6 +73,28 @@ router.get(
           message: 'Invoice not found.',
         });
       }
+
+// If a Refrens invoice exists, download its PDF.
+if (invoice.refrensPdfUrl && invoice.refrensStatus === 'GENERATED') {
+  const refrensResponse = await fetch(invoice.refrensPdfUrl);
+
+  if (!refrensResponse.ok) {
+    throw new Error('Unable to retrieve the Refrens invoice PDF.');
+  }
+
+  const pdfBuffer = Buffer.from(
+    await refrensResponse.arrayBuffer()
+  );
+
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="${invoice.invoiceNumber}.pdf"`
+  );
+
+  return res.send(pdfBuffer);
+}
+
 
       const doc = new PDFDocument({
         size: 'A4',

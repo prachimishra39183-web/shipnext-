@@ -20,6 +20,67 @@ const SURFACE_COURIERS = [
   'EKART',
   'SKYKING',
 ];
+
+const roundMoney = (amount) =>
+  Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
+
+function calculateCustomerCharges({
+  shippingCharge,
+  paymentMode,
+  codAmount = 0,
+  courier,
+}) {
+  const shipping = Number(shippingCharge);
+  const mode = String(paymentMode || '').toUpperCase();
+  const selectedCourier = String(courier || '').toUpperCase();
+  const cod = Number(codAmount);
+
+  if (!Number.isFinite(shipping) || shipping <= 0) {
+    throw new Error('Invalid shipping charge.');
+  }
+
+  if (!['PREPAID', 'COD'].includes(mode)) {
+    throw new Error('Please select a valid payment mode.');
+  }
+
+  if (selectedCourier === 'SKYKING' && mode === 'COD') {
+    throw new Error(
+      'Skyking shipments are available only with Prepaid payment.'
+    );
+  }
+
+  if (mode === 'PREPAID') {
+    const gstAmount = roundMoney(shipping * 0.18);
+
+    return {
+      paymentMode: 'PREPAID',
+      shippingCharge: roundMoney(shipping),
+      gstRate: 18,
+      gstAmount,
+      codFee: 0,
+      codAmount: 0,
+      totalPayable: roundMoney(shipping + gstAmount),
+    };
+  }
+
+  if (!Number.isFinite(cod) || cod <= 0) {
+    throw new Error('Please enter a valid COD amount.');
+  }
+
+  const codFee =
+    cod <= 2000 ? 35 : roundMoney(cod * 0.015);
+
+  return {
+    paymentMode: 'COD',
+    shippingCharge: roundMoney(shipping),
+    gstRate: 0,
+    gstAmount: 0,
+    codFee: roundMoney(codFee),
+    codAmount: roundMoney(cod),
+    totalPayable: roundMoney(shipping + codFee),
+  };
+}
+
 function ShippingRateCalculator() {
   const [paymentMode, setPaymentMode] = useState('PREPAID');
   const [codAmount, setCodAmount] = useState('');
@@ -265,32 +326,37 @@ function ShippingRateCalculator() {
         throw new Error('Please enter valid package dimensions.');
       }
 
-      setCalculatingRate(true);
+     setCalculatingRate(true);
 
-      // Build eligible courier + mode combinations.
-      const quoteRequests = [];
+// Build eligible courier + mode combinations.
+const quoteRequests = [];
 
-      availableModes.forEach((mode) => {
-        let eligibleCouriers = [];
+availableModes.forEach((mode) => {
+  let eligibleCouriers = [];
 
-        if (mode.includes('AIR')) {
-          // Air shipments: Skyking only.
-          eligibleCouriers = ['SKYKING'];
-        } else {
-          // Surface shipments: serviceable partners only.
-          // Ekart is deliberately excluded from rate calculation.
-          eligibleCouriers = serviceableSurfaceCouriers;
-        }
+  if (mode.includes('AIR')) {
+    // Skyking supports Prepaid only.
+    eligibleCouriers =
+      paymentMode === 'PREPAID' ? ['SKYKING'] : [];
+  } else {
+    // Surface shipments: serviceable partners only.
+    // Exclude Skyking for COD.
+    eligibleCouriers = serviceableSurfaceCouriers.filter(
+      (courier) =>
+        !(courier === 'SKYKING' && paymentMode === 'COD')
+    );
+  }
 
-        eligibleCouriers.forEach((courier) => {
-          quoteRequests.push({ mode, courier });
-        });
-      });
+  eligibleCouriers.forEach((courier) => {
+    quoteRequests.push({ mode, courier });
+  });
+});
 
-      if (quoteRequests.length === 0) {
-        throw new Error('No serviceable courier options are available.');
-      }
+if (quoteRequests.length === 0) {
+  throw new Error('No serviceable courier options are available for this payment mode.');
+}
 
+     
       // Request all normal courier quotes together.
       const responses = await Promise.allSettled(
         quoteRequests.map(async ({ mode, courier }) => {
@@ -318,7 +384,7 @@ function ShippingRateCalculator() {
           );
 
           const data = await response.json();
-
+           console.log('COURIER QUOTE RESPONSE:', data);
           if (!response.ok || !data.success) {
             throw new Error(data.message || 'Quote unavailable');
           }
@@ -357,11 +423,9 @@ function ShippingRateCalculator() {
         );
       }
 
-      if (failedQuotes.length > 0) {
-        setRateError(
-          `Some courier rates could not be calculated: ${failedQuotes.join(' | ')}`
-        );
-      }
+      if (failedQuotes.length > 0 && successfulQuotes.length === 0) {
+  setRateError('Unable to calculate courier rates. Please try again.');
+}
     } catch (error) {
       setRateError(
         error.message || 'Unable to calculate shipping charges.'
@@ -531,53 +595,6 @@ function ShippingRateCalculator() {
                 </div>
               </div>
 
-              {/* PACKAGE DIMENSIONS */}
-              <div className="sn-calc-pin-grid">
-                <div className="sn-calc-field">
-                  <label htmlFor="calc-length">Length (cm)</label>
-                  <input
-                    id="calc-length"
-                    type="number"
-                    min="1"
-                    value={packageLength}
-                    onChange={(e) => {
-                      setPackageLength(e.target.value);
-                      setRateResults([]);
-                    }}
-                    required
-                  />
-                </div>
-
-                <div className="sn-calc-field">
-                  <label htmlFor="calc-width">Width (cm)</label>
-                  <input
-                    id="calc-width"
-                    type="number"
-                    min="1"
-                    value={packageWidth}
-                    onChange={(e) => {
-                      setPackageWidth(e.target.value);
-                      setRateResults([]);
-                    }}
-                    required
-                  />
-                </div>
-
-                <div className="sn-calc-field">
-                  <label htmlFor="calc-height">Height (cm)</label>
-                  <input
-                    id="calc-height"
-                    type="number"
-                    min="1"
-                    value={packageHeight}
-                    onChange={(e) => {
-                      setPackageHeight(e.target.value);
-                      setRateResults([]);
-                    }}
-                    required
-                  />
-                </div>
-              </div>
 
               {/* PAYMENT METHOD */}
               <div className="sn-calc-payment">
@@ -628,38 +645,34 @@ function ShippingRateCalculator() {
                       }}
                     />
 
-                    {Number(codAmount) > 0 && (
-                      <div className="sn-cod-mini-notice">
-                        <span>
-                          COD Charge:{' '}
-                          <strong>
-                            ₹
-                            {(
-                              Number(codAmount) <= 1500
-                                ? 30
-                                : Number((Number(codAmount) * 0.015).toFixed(2))
-                            ).toFixed(2)}
-                          </strong>
-                        </span>
+                   {Number(codAmount) > 0 && (
+  <div className="sn-cod-mini-notice">
+    <span>
+      COD Charge:{' '}
+      <strong>
+        {formatMoney(
+          Number(codAmount) <= 2000
+            ? 35
+            : roundMoney(Number(codAmount) * 0.015)
+        )}
+      </strong>
+    </span>
 
-                        <span>
-                          You receive:{' '}
-                          <strong>
-                            ₹
-                            {(
-                              Number(codAmount) -
-                              (Number(codAmount) <= 1500
-                                ? 30
-                                : Number(
-                                    (Number(codAmount) * 0.015).toFixed(2)
-                                  ))
-                            ).toFixed(2)}
-                          </strong>
-                        </span>
+    <span>
+      You receive:{' '}
+      <strong>
+        {formatMoney(
+          Number(codAmount) -
+            (Number(codAmount) <= 2000
+              ? 35
+              : roundMoney(Number(codAmount) * 0.015))
+        )}
+      </strong>
+    </span>
 
-                        <small>₹30 up to ₹1,500 | 1.5% above ₹1,500</small>
-                      </div>
-                    )}
+    <small>₹35 up to ₹2,000 | 1.5% above ₹2,000</small>
+  </div>
+)}
                   </>
                 )}
               </div>
@@ -690,8 +703,7 @@ function ShippingRateCalculator() {
 
         {/* RIGHT CARD: SHIPNEXT RATE COMPARISON */}
         <div className="sn-rate-comparison-column">
-          {(rateResults.length > 0 ||
-            (hasCheckedServiceability && ekartAvailable)) && (
+          {rateResults.length > 0 && (
             <div className="sn-rate-results-section">
 
               <div className="sn-rate-results-heading">
@@ -742,10 +754,19 @@ function ShippingRateCalculator() {
                       </div>
                     </div>
 
-                    <div className="sn-rate-option-price">
-                      <strong>{formatMoney(rate.total)}</strong>
-                      <span>Estimated charge</span>
-                    </div>
+                   <div className="sn-rate-option-price">
+  <strong>
+    {formatMoney(rate.totalPayable ?? rate.total)}
+  </strong>
+
+  <span>
+    {paymentMode === 'PREPAID'
+      ? `GST (18%): ${formatMoney(rate.gstAmount)}`
+      : `COD Charge: ${formatMoney(rate.codFee)}`}
+  </span>
+
+  <span>Total Payable</span>
+</div>
 
                     <div className="sn-rate-option-action">
                       <Link
@@ -772,7 +793,7 @@ function ShippingRateCalculator() {
                 ))}
 
                 {/* EKART — NO ESTIMATED PRICE */}
-                {hasCheckedServiceability && ekartAvailable && (
+                {hasCheckedServiceability && ekartAvailable && rateResults.length > 0 && (
                   <div className="sn-rate-option">
                     <div className="sn-rate-option-left">
                       <div className="sn-rate-courier-icon">E</div>

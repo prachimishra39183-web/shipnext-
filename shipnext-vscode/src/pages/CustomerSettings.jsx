@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import {
   ArrowLeft, Building2, MapPin, Landmark, FileText,
   Printer, Code, Receipt, Users, ChevronRight,
-  Settings, Save, Upload, LoaderCircle
+  Settings, Save, Upload, LoaderCircle,Plug
 } from 'lucide-react';
 import API_URL from '../config/api';
 import './CustomerSettings.css';
@@ -16,6 +16,12 @@ const settingsItems = [
   { id: 'invoices', title: 'Invoice Templates', description: 'Configure your invoice format and branding.', icon: FileText },
   { id: 'labels', title: 'Shipping Label Configuration', description: 'Customize shipping labels and printing preferences.', icon: Printer },
   { id: 'api', title: 'API & Integrations', description: 'Manage API access and integrations.', icon: Code },
+  {
+  id: 'channels',
+  title: 'Channels',
+  description: 'Connect Shopify, Wix and WooCommerce stores to ShipNext.',
+  icon: Plug,
+},
   { id: 'tax', title: 'Tax Configuration', description: 'Manage GST and tax preferences.', icon: Receipt },
   { id: 'users', title: 'Users', description: 'Manage team members and their permissions.', icon: Users },
 ];
@@ -57,6 +63,9 @@ const [apiSaving, setApiSaving] = useState(false);
 const [apiKeyName, setApiKeyName] = useState('');
 const [newApiKey, setNewApiKey] = useState('');
 const [apiMessage, setApiMessage] = useState('');
+const [shopifyStoreName, setShopifyStoreName] = useState('');
+const [shopifyConnecting, setShopifyConnecting] = useState(false);
+const [shopifyMessage, setShopifyMessage] = useState('');
 const [taxSettings, setTaxSettings] = useState({
   defaultGstRate: 18,
   taxInclusive: false,
@@ -799,6 +808,49 @@ const deletePickup = async (id) => {
     setError(err.message);
   }
 };
+const connectShopify = async (e) => {
+  e.preventDefault();
+
+  const storeName = shopifyStoreName
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/\.myshopify\.com\/?$/, '');
+
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9-]*$/.test(storeName)) {
+    setShopifyMessage('Please enter a valid Shopify store name.');
+    return;
+  }
+
+  setShopifyConnecting(true);
+  setShopifyMessage('');
+
+  try {
+    const token = sessionStorage.getItem('shipnextToken');
+
+    const response = await fetch(`${API_URL}/api/shopify/connect`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        shop: `${storeName}.myshopify.com`,
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok || !data.authUrl) {
+      throw new Error(data.message || 'Unable to connect Shopify.');
+    }
+
+    window.location.assign(data.authUrl);
+  } catch (error) {
+    setShopifyMessage(error.message);
+    setShopifyConnecting(false);
+  }
+};
   return (
     <div className="customer-settings">
       <header className="customer-settings-topbar">
@@ -1478,6 +1530,91 @@ const deletePickup = async (id) => {
     </div>
   </div>
   
+) : activeSection === 'channels' ? (
+  <div className="channels-settings-wrapper">
+
+    <div className="channels-intro">
+      <h3>Connect Your Sales Channels</h3>
+      <p>
+        Connect your online stores to ShipNext and ship your orders
+        using our delivery network.
+      </p>
+    </div>
+
+    <div className="channels-grid">
+
+      <div className="channel-card">
+      <div className="channel-logo shopify-logo">
+  <img
+    src="https://storage.googleapis.com/fs.goswift.in/OMS/assets/shopify.png"
+    alt="Shopify"
+  />
+</div>
+
+        <h3>Shopify</h3>
+        <p>Connect your Shopify store and import orders automatically.</p>
+
+        <form onSubmit={connectShopify}>
+          <label>Shopify Store Name</label>
+
+          <div className="shopify-store-input">
+            <input
+              type="text"
+              value={shopifyStoreName}
+              onChange={(e) => setShopifyStoreName(e.target.value)}
+              placeholder="your-store-name"
+              required
+            />
+            <span>.myshopify.com</span>
+          </div>
+
+          <small>
+            Enter your Shopify admin store name without https://.
+          </small>
+
+          <p className="channel-account-info">
+            Connecting for account: <strong>{form.email || 'Your ShipNext account'}</strong>
+          </p>
+
+          {shopifyMessage && (
+            <div className="company-form-message error">
+              {shopifyMessage}
+            </div>
+          )}
+
+          <button type="submit" disabled={shopifyConnecting}>
+            {shopifyConnecting ? 'Connecting...' : 'Connect Shopify'}
+          </button>
+        </form>
+      </div>
+
+      <div className="channel-card channel-coming-soon">
+        <div className="channel-logo">
+          <img
+            src="https://storage.googleapis.com/fs.goswift.in/OMS/assets/wix.png"
+            alt="Wix"
+          />
+        </div>
+        <h3>Wix</h3>
+        <p>Connect your Wix store to synchronize orders.</p>
+        <span className="channel-coming-label">Coming Soon</span>
+      </div>
+
+      <div className="channel-card channel-coming-soon">
+        <div className="channel-logo">
+          <img
+            src="https://storage.googleapis.com/fs.goswift.in/OMS/assets/woocommerce.png"
+            alt="WooCommerce"
+          />
+        </div>
+        <h3>WooCommerce</h3>
+        <p>Connect your WooCommerce store to ShipNext.</p>
+        <span className="channel-coming-label">Coming Soon</span>
+      </div>
+
+    </div>
+  </div>
+
 
 ) : activeSection === 'tax' ? (
   <div className="tax-settings-wrapper">

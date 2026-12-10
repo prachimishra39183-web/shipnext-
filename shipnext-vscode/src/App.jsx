@@ -1,4 +1,4 @@
-
+import CustomerLayout from './components/CustomerLayout.jsx';
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 
@@ -44,6 +44,7 @@ const AdminCustomers = lazy(() => import('./pages/AdminCustomers.jsx'));
 const AdminShipments = lazy(() => import('./pages/AdminShipments.jsx'));
 const AdminBookings = lazy(() => import('./pages/AdminBookings.jsx'));
 const AdminWallet = lazy(() => import('./pages/AdminWallet.jsx'));
+const AdminBilling = lazy(() => import('./pages/AdminBilling.jsx'));
 const AdminRazorpaySettlements = lazy(() => import('./pages/AdminRazorpaySettlements.jsx'));
 const AdminEnquiries = lazy(() => import('./pages/AdminEnquiries.jsx'));
 const AdminSupport = lazy(() => import('./pages/AdminSupport.jsx'));
@@ -91,41 +92,44 @@ function App() {
               <Route path="/products/:slug" element={<ProductPage />} />
               <Route path="/platform/:slug" element={<PlatformPage />} />
 
-              {/* CUSTOMER PROTECTED PAGES */}
-              <Route element={<ProtectedRoute allowedRole="CUSTOMER" />}>
+             {/* CUSTOMER PROTECTED PAGES */}
+<Route element={<ProtectedRoute allowedRole="CUSTOMER" />}>
 
-                {/* Profile accessible before completion */}
-                <Route path="/profile" element={<MyProfile />} />
+  <Route element={<CustomerLayout />}>
 
-                {/* Other customer pages require completed profile */}
-                <Route element={<CustomerProfileGuard />}>
+    {/* Profile accessible before completion */}
+    <Route path="/profile" element={<MyProfile />} />
 
-                  <Route path="/dashboard" element={<CustomerDashboard />} />
-                  <Route path="/book-shipment" element={<BookShipment />} />
-                  <Route path="/bulk-booking" element={<BulkBooking />} />
-                  <Route path="/shipping-charges" element={<ShippingCharges />} />
-                  <Route path="/shipping-charges/:draftId" element={<ShippingCharges />} />
-                  <Route path="/wallet" element={<Wallet />} />
-                  <Route path="/settlement" element={<Settlement />} />
-                  <Route path="/shipments" element={<MyShipments />} />
-                  <Route path="/support" element={<Support />} />
-                  <Route path="/billing" element={<CustomerInvoices />} />
-                  <Route path="/refunds" element={<CustomerRefunds />} />
-                  <Route path="/child-accounts" element={<CustomerChildAccounts />} />
-                  <Route path="/ndr-management" element={<NdrManagement />} />
-                  <Route path="/rto-management" element={<RtoManagement />} />
-                  <Route path="/cod-remittance" element={<CustomerCodRemittance />} />
-                  <Route path="/analytics" element={<CustomerAnalytics />} />
-                  <Route path="/settings" element={<CustomerSettings />} />
-                  <Route path="/invoices" element={<CustomerInvoices />} />
-                  <Route
-  path="/shipment-management"
-  element={<Shipments />}
-/>
-                </Route>
-              </Route>
+    {/* Other customer pages require completed profile */}
+    <Route element={<CustomerProfileGuard />}>
 
-              {/* ADMIN PROTECTED PAGES */}
+      <Route path="/dashboard" element={<CustomerDashboard />} />
+      <Route path="/book-shipment" element={<BookShipment />} />
+      <Route path="/bulk-booking" element={<BulkBooking />} />
+      <Route path="/shipping-charges" element={<ShippingCharges />} />
+      <Route path="/shipping-charges/:draftId" element={<ShippingCharges />} />
+      <Route path="/wallet" element={<Wallet />} />
+      <Route path="/settlement" element={<Settlement />} />
+      <Route path="/shipments" element={<MyShipments />} />
+      <Route path="/support" element={<Support />} />
+      <Route path="/billing" element={<CustomerInvoices />} />
+      <Route path="/refunds" element={<CustomerRefunds />} />
+      <Route path="/child-accounts" element={<CustomerChildAccounts />} />
+      <Route path="/ndr-management" element={<NdrManagement />} />
+      <Route path="/rto-management" element={<RtoManagement />} />
+      <Route path="/cod-remittance" element={<CustomerCodRemittance />} />
+      <Route path="/analytics" element={<CustomerAnalytics />} />
+      <Route path="/settings" element={<CustomerSettings />} />
+      <Route path="/invoices" element={<CustomerInvoices />} />
+      <Route path="/shipment-management" element={<Shipments />} />
+
+    </Route>
+  </Route>
+</Route>
+
+
+
+{/* ADMIN PROTECTED PAGES */}
               <Route element={<ProtectedRoute allowedRole="ADMIN" />}>
 
                 <Route element={<AdminLayout />}>
@@ -156,6 +160,10 @@ function App() {
   path="/admin/razorpay-settlements"
   element={<AdminRazorpaySettlements />}
 />
+                     <Route
+  path="/admin/billing"
+  element={<AdminBilling />}
+/>
                   <Route path="/admin/enquiries" element={<AdminEnquiries />} />
                   <Route path="/admin/support" element={<AdminSupport />} />
                   <Route path="/admin/serviceability" element={<AdminServiceability />} />
@@ -166,7 +174,7 @@ function App() {
                     element={<AdminPincodeBlockage />}
                   />
 
-                </Route>
+              
 
                 <Route
                   path="/admin/cod-remittance"
@@ -178,8 +186,10 @@ function App() {
                   element={<AdminPincodeRates />}
                 />
                 <Route path="/admin/refunds" element={<AdminRefunds />} />
-
+ </Route>
               </Route>
+
+          
 
             </Routes>
           </Suspense>

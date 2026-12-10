@@ -26,6 +26,10 @@ const {
 } = require('../utils/shippingZone');
 
 const {
+  calculateCustomerCharges,
+} = require('../utils/customerPricing');
+
+const {
   checkServiceability: checkShadowfaxServiceability,
 } = require('../integrations/shadowfax');
 const {
@@ -897,6 +901,51 @@ router.post('/quote', async (req, res) => {
         message: 'Minimum shipment weight is 500 grams.',
       });
     }
+    const paymentMode = String(
+  req.body.paymentMode || 'PREPAID'
+).toUpperCase();
+
+const codAmount = Number(req.body.codAmount || 0);
+const shipmentValue = Number(req.body.shipmentValue);
+
+if (!['PREPAID', 'COD'].includes(paymentMode)) {
+  return res.status(400).json({
+    success: false,
+    message: 'Please select a valid payment mode.',
+  });
+}
+
+if (
+  !Number.isFinite(shipmentValue) ||
+  shipmentValue <= 0
+) {
+  return res.status(400).json({
+    success: false,
+    message: 'Please enter a valid shipment value.',
+  });
+}
+
+if (
+  paymentMode === 'COD' &&
+  (
+    !Number.isFinite(codAmount) ||
+    codAmount <= 0 ||
+    codAmount > shipmentValue
+  )
+) {
+  return res.status(400).json({
+    success: false,
+    message: 'Enter a valid COD amount.',
+  });
+}
+
+if (courier === 'SKYKING' && paymentMode === 'COD') {
+  return res.status(400).json({
+    success: false,
+    message: 'Skyking shipments are available only with Prepaid payment.',
+  });
+}
+
 // =====================================================
 // EKART: LIVE V3 SHIPPING QUOTE
 // =====================================================
@@ -1324,21 +1373,30 @@ try {
       message: 'Unable to calculate a valid shipping charge.',
     });
   }
+const customerCharges = calculateCustomerCharges({
+  shippingCharge,
+  paymentMode,
+  codAmount,
+  courier,
+});
 
-  return res.json({
-    success: true,
-    courier,
-    mode,
-    weight: parcelWeight,
-    total: shippingCharge,
-    base: shippingCharge,
-    additionalSlabs: 0,
-    additionalCharge: 0,
-    pricingBasis: 'NEW_PRICING',
-    pickupZone,
-    deliveryZone,
-    message: 'Shipping charge calculated successfully.',
-  });
+return res.json({
+  success: true,
+  courier,
+  mode,
+  weight: parcelWeight,
+
+  base: customerCharges.shippingCharge,
+  total: customerCharges.totalPayable,
+  ...customerCharges,
+
+  additionalSlabs: 0,
+  additionalCharge: 0,
+  pricingBasis: 'NEW_PRICING',
+  pickupZone,
+  deliveryZone,
+  message: 'Shipping charge calculated successfully.',
+});
 
 } catch (error) {
   console.error('New courier pricing error:', error);
@@ -1359,6 +1417,444 @@ try {
     });
   }
 });
+
+// =====================================================
+// CUSTOMER-SPECIFIC SHIPPING QUOTE — NO DRAFT REQUIRED
+// =====================================================
+
+router.post(
+  '/customer-quote',
+  authenticateToken,
+  authorizeRole('CUSTOMER'),
+  async (req, res) => {
+    try {
+      const customerId = req.user.userId;
+
+      const pickupPincode = String(
+        req.body.pickupPincode || ''
+      ).trim();
+
+      const deliveryPincode = String(
+        req.body.deliveryPincode || ''
+      ).trim();
+
+      const mode = req.body.mode;
+
+      const courier = String(
+  req.body.courier || ''
+).toUpperCase();
+
+const paymentMode = String(
+  req.body.paymentMode || ''
+).toUpperCase();
+
+const codAmount = Number(req.body.codAmount || 0);
+
+const weightKg = Number(req.body.weight);
+
+      // Validate PIN codes
+      if (
+        !validPincode(pickupPincode) ||
+        !validPincode(deliveryPincode)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Enter valid six-digit PIN codes.',
+        });
+      }
+
+      // Validate mode
+      if (!VALID_MODES.includes(mode)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid shipping mode.',
+        });
+      }
+
+      // This endpoint handles the existing Delhivery
+      // and Skyking quote flow.
+      if (!COURIERS.includes(courier)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Select Delhivery or Skyking.',
+        });
+      }
+// Validate payment mode.
+if (!['PREPAID', 'COD'].includes(paymentMode)) {
+  return res.status(400).json({
+    success: false,
+    message: 'Please select a valid payment mode.',
+  });
+}
+
+// Skyking supports prepaid only.
+if (courier === 'SKYKING' && paymentMode === 'COD') {
+  return res.status(400).json({
+    success: false,
+    message: 'Skyking shipments are available only with Prepaid payment.',
+  });
+}
+
+// Validate COD amount.
+if (
+  paymentMode === 'COD' &&
+  (!Number.isFinite(codAmount) || codAmount <= 0)
+) {
+  return res.status(400).json({
+    success: false,
+    message: 'Please enter a valid COD amount.',
+  });
+}
+      // Validate weight
+      if (
+        !Number.isFinite(weightKg) ||
+        weightKg < 0.5
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Minimum shipment weight is 500 grams.',
+        });
+      }
+
+      const isAirMode = mode === 'AIR';
+
+      // Skyking is the only Air courier.
+      if (isAirMode && courier !== 'SKYKING') {
+        return res.status(400).json({
+          success: false,
+          message: 'Air shipments are available only through Skyking.',
+        });
+      }
+
+      // Check global and courier-specific PIN blockages.
+      const blockedRecords = await getBlockedPincodes([
+        pickupPincode,
+        deliveryPincode,
+      ]);
+
+      const courierBlocked = getCourierBlockages(
+        blockedRecords,
+        [pickupPincode, deliveryPincode],
+        courier
+      );
+
+      if (courierBlocked.length > 0) {
+        return res.status(400).json({
+          success: false,
+          blocked: true,
+          message: `Service is blocked for ${courier} on this route.`,
+          blockedPincodes: courierBlocked,
+        });
+      }
+
+      // Verify courier PIN coverage.
+      const locationRecords =
+        await prisma.courierPincodeServiceability.findMany({
+          where: {
+            courier,
+            pincode: {
+              in: [pickupPincode, deliveryPincode],
+            },
+          },
+        });
+
+      const pickup = locationRecords.find(
+        item => item.pincode === pickupPincode
+      );
+
+      const delivery = locationRecords.find(
+        item => item.pincode === deliveryPincode
+      );
+
+      if (
+        !isCourierPinUsable(pickup, courier) ||
+        !isCourierPinUsable(delivery, courier)
+      ) {
+        return res.status(404).json({
+          success: false,
+          message: `${courier} does not serve both PIN codes.`,
+        });
+      }
+
+      // Skyking Air requires First Mile pickup
+      // and Last Mile delivery.
+      if (
+        isAirMode &&
+        (
+          pickup?.firstMile !== true ||
+          delivery?.lastMile !== true
+        )
+      ) {
+        return res.status(404).json({
+          success: false,
+          message: 'Skyking Air requires First Mile pickup and Last Mile delivery.',
+        });
+      }
+
+      // Verify Delhivery PIN codes using its live API.
+      if (courier === 'DELHIVERY') {
+        const [pickupStatus, deliveryStatus] =
+          await Promise.all([
+            getDelhiveryPinStatus(pickupPincode),
+            getDelhiveryPinStatus(deliveryPincode),
+          ]);
+
+        if (
+          !pickupStatus.available ||
+          !deliveryStatus.available ||
+          !pickupStatus.pickup
+        ) {
+          return res.status(404).json({
+            success: false,
+            message: 'Delhivery does not support this pickup and delivery route.',
+          });
+        }
+      }
+
+      // Resolve existing A-E shipping zones.
+      const {
+        pickupZone,
+        deliveryZone,
+      } = await getPickupAndDeliveryZones(
+        pickupPincode,
+        deliveryPincode
+      );
+
+      if (!pickupZone || !deliveryZone) {
+        return res.status(404).json({
+          success: false,
+          message: 'Unable to determine the shipping zones.',
+        });
+      }
+
+      // Find this customer's assigned Rate Master.
+      const customerRateAssignment =
+        await prisma.customerRateAssignment.findUnique({
+          where: { customerId },
+          include: {
+            rateMaster: {
+              include: {
+                slabs: {
+                  include: {
+                    zoneRates: true,
+                  },
+                  orderBy: {
+                    startsAfterWeightGrams: 'asc',
+                  },
+                },
+                charges: true,
+              },
+            },
+          },
+        });
+
+      // =================================================
+      // APPLY ASSIGNED CUSTOMER RATE MASTER
+      // =================================================
+
+      if (customerRateAssignment) {
+        const rateMaster =
+          customerRateAssignment.rateMaster;
+
+        const now = new Date();
+
+        if (
+          !rateMaster ||
+          !rateMaster.isActive ||
+          new Date(rateMaster.effectiveFrom) > now ||
+          (
+            rateMaster.effectiveTo &&
+            new Date(rateMaster.effectiveTo) < now
+          )
+        ) {
+          return res.status(409).json({
+            success: false,
+            message: 'Your assigned Rate Master is inactive or expired. Please contact ShipNext Admin.',
+          });
+        }
+
+        const weightGrams = weightKg * 1000;
+
+        // Find the applicable weight slab.
+        const applicableSlab =
+          rateMaster.slabs.find(
+            slab =>
+              weightGrams >
+                Number(slab.startsAfterWeightGrams) &&
+              weightGrams <=
+                Number(slab.endsAtWeightGrams)
+          );
+
+        if (!applicableSlab) {
+          return res.status(400).json({
+            success: false,
+            message: 'No matching weight slab exists in your assigned Rate Master.',
+          });
+        }
+
+        // Find the rate for the actual delivery zone.
+        const applicableZoneRate =
+          applicableSlab.zoneRates.find(
+            item => item.zone === deliveryZone
+          );
+
+        if (!applicableZoneRate) {
+          return res.status(400).json({
+            success: false,
+            message: `No rate is configured for delivery Zone ${deliveryZone}.`,
+          });
+        }
+
+        let shippingCharge = 0;
+
+        // Cumulative slab calculation.
+        if (
+          rateMaster.slabCalculationMethod === 'CUMULATIVE'
+        ) {
+          const slabsToCharge =
+            rateMaster.slabs.filter(
+              slab =>
+                Number(slab.endsAtWeightGrams) <=
+                Number(applicableSlab.endsAtWeightGrams)
+            );
+
+          for (const slab of slabsToCharge) {
+            const zoneRate = slab.zoneRates.find(
+              item => item.zone === deliveryZone
+            );
+
+            if (!zoneRate) {
+              return res.status(400).json({
+                success: false,
+                message: `Zone ${deliveryZone} rate is missing in a cumulative weight slab.`,
+              });
+            }
+
+            shippingCharge += Number(zoneRate.rate);
+          }
+        } else {
+          // Matching slab calculation.
+          shippingCharge = Number(
+            applicableZoneRate.rate
+          );
+        }
+
+        if (
+          !Number.isFinite(shippingCharge) ||
+          shippingCharge <= 0
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: 'The assigned Rate Master has an invalid shipping rate.',
+          });
+        }
+
+        const customerCharges = calculateCustomerCharges({
+  shippingCharge,
+paymentMode,
+codAmount,
+  courier,
+});
+
+return res.json({
+  success: true,
+  courier,
+  mode,
+  weight: weightKg,
+
+  total: customerCharges.totalPayable,
+  base: customerCharges.shippingCharge,
+
+  ...customerCharges,
+
+  additionalSlabs: 0,
+  additionalCharge: 0,
+  pricingBasis: 'RATE_MASTER',
+  rateMasterName: rateMaster.name,
+  deliveryZone,
+  slabCalculationMethod:
+    rateMaster.slabCalculationMethod,
+  message: 'Your assigned shipping rate was calculated successfully.',
+});
+      }
+
+      // =================================================
+      // NO ASSIGNED RATE MASTER — EXISTING COURIER RATE
+      // =================================================
+
+      const rateResult = calculateCourierRate({
+        courier,
+        weight: weightKg,
+        pickupZone,
+        deliveryZone,
+        shipmentType:
+          req.body.shipmentType || 'NON_DOCUMENT',
+        mode,
+        length: Number(req.body.length || 0),
+        breadth: Number(
+          req.body.width || req.body.breadth || 0
+        ),
+        height: Number(req.body.height || 0),
+      });
+
+      const shippingCharge =
+        typeof rateResult === 'number'
+          ? rateResult
+          : Number(
+              rateResult?.total ??
+              rateResult?.shippingCharge
+            );
+
+      if (
+        !Number.isFinite(shippingCharge) ||
+        shippingCharge <= 0
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: `No applicable ${courier} rate is available.`,
+        });
+      }
+const customerCharges = calculateCustomerCharges({
+  shippingCharge,
+paymentMode,
+codAmount,
+  courier,
+});
+
+return res.json({
+  success: true,
+  courier,
+  mode,
+weight: weightKg,
+
+  total: customerCharges.totalPayable,
+  base: customerCharges.shippingCharge,
+  ...customerCharges,
+
+  additionalSlabs: 0,
+  additionalCharge: 0,
+  pricingBasis: 'NEW_PRICING',
+  pickupZone,
+  deliveryZone,
+  message: 'Shipping charge calculated successfully.',
+});
+
+    } catch (error) {
+      console.error(
+        'Customer shipping quote error:',
+        error
+      );
+
+      return res.status(500).json({
+        success: false,
+        message:
+          error.message ||
+          'Unable to calculate shipping charges.',
+      });
+    }
+  }
+);
+
 // EKART: Verify complete PIN-to-PIN route
 router.post(
   '/ekart/verify-route',

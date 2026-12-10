@@ -35,6 +35,7 @@ const getCourierLabel = (value) => {
 };
 
 export default function AdminPincodeBlockage() {
+
   const [pincode, setPincode] = useState('');
   const [reason, setReason] = useState('');
   const [courierPartner, setCourierPartner] = useState('ALL');
@@ -47,7 +48,9 @@ export default function AdminPincodeBlockage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [bulkSaving, setBulkSaving] = useState(false);
-
+const [csvFile, setCsvFile] = useState(null);
+const [csvPincodes, setCsvPincodes] = useState([]);
+const [csvSaving, setCsvSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -163,7 +166,135 @@ export default function AdminPincodeBlockage() {
       setSaving(false);
     }
   };
+const handleCsvUpload = (e) => {
+  const file = e.target.files?.[0];
 
+  setError('');
+  setMessage('');
+  setCsvFile(null);
+  setCsvPincodes([]);
+
+  if (!file) return;
+
+  if (!file.name.toLowerCase().endsWith('.csv')) {
+    setError('Please upload a valid CSV file.');
+    e.target.value = '';
+    return;
+  }
+
+  if (file.size > 5 * 1024 * 1024) {
+    setError('CSV file must be smaller than 5 MB.');
+    e.target.value = '';
+    return;
+  }
+
+  const reader = new FileReader();
+
+  reader.onload = () => {
+    try {
+      const lines = String(reader.result || '')
+        .split(/\r?\n/)
+        .filter((line) => line.trim());
+
+      if (lines.length < 2) {
+        throw new Error('CSV must contain a header and at least one PIN.');
+      }
+
+      const headers = lines[0]
+        .split(',')
+        .map((value) => value.trim().toLowerCase());
+
+      const pinIndex = headers.indexOf('pincode');
+      const reasonIndex = headers.indexOf('reason');
+
+      if (pinIndex === -1) {
+        throw new Error('CSV must contain a pincode column.');
+      }
+
+      const records = lines.slice(1).map((line, index) => {
+        const columns = line.split(',');
+
+        return {
+          pincode: (columns[pinIndex] || '').trim().replace(/^"|"$/g, ''),
+          reason: reasonIndex >= 0
+            ? (columns[reasonIndex] || '').trim().replace(/^"|"$/g, '')
+            : '',
+          row: index + 2,
+        };
+      });
+
+      const invalid = records.filter(
+        (item) => !/^\d{6}$/.test(item.pincode)
+      );
+
+      if (invalid.length) {
+        throw new Error(
+          `Invalid PIN codes in CSV rows: ${invalid.map((item) => item.row).join(', ')}`
+        );
+      }
+
+      const uniqueRecords = [
+        ...new Map(records.map((item) => [item.pincode, item])).values(),
+      ];
+
+      setCsvFile(file);
+      setCsvPincodes(uniqueRecords);
+    } catch (err) {
+      setError(err.message);
+      e.target.value = '';
+    }
+  };
+
+  reader.onerror = () => {
+    setError('Unable to read CSV file.');
+  };
+
+  reader.readAsText(file);
+};
+const handleCsvBlock = async () => {
+  if (!csvPincodes.length) return;
+
+  setCsvSaving(true);
+  setError('');
+  setMessage('');
+
+  try {
+    const response = await fetch(
+      `${API_URL}/api/admin/pincode-blockage/bulk-block`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          pincodes: csvPincodes.map((item) => item.pincode),
+          courierPartner: bulkCourier,
+          reason: bulkReason.trim(),
+        }),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || 'CSV PIN blocking failed.');
+    }
+
+    setMessage(
+      `${data.newlyBlocked} PIN codes newly blocked. ${data.alreadyBlocked} already blocked.`
+    );
+
+    setCsvFile(null);
+    setCsvPincodes([]);
+
+    await fetchBlockedPincodes();
+  } catch (err) {
+    setError(err.message);
+  } finally {
+    setCsvSaving(false);
+  }
+};
   const handleBulkBlock = async (e) => {
     e.preventDefault();
 
@@ -511,7 +642,86 @@ export default function AdminPincodeBlockage() {
           </div>
         </form>
       </section>
+              <section className="sn-pincode-card sn-pincode-csv-card">
+  <div className="sn-pincode-card-heading">
+    <div className="sn-pincode-section-icon">
+      <Upload size={21} />
+    </div>
 
+    <div>
+      <h2>Bulk Upload via CSV</h2>
+      <p>
+        Upload a CSV file containing multiple PIN codes to block them in one go.
+      </p>
+    </div>
+  </div>
+
+  <div className="sn-pincode-csv-upload">
+    <label htmlFor="pincode-csv-file" className="sn-pincode-csv-dropzone">
+      <Upload size={28} />
+      <strong>
+        {csvFile ? csvFile.name : 'Choose a CSV file'}
+      </strong>
+      <span>CSV format only · Maximum file size 5 MB</span>
+      <input
+        id="pincode-csv-file"
+        type="file"
+        accept=".csv,text/csv"
+        onChange={handleCsvUpload}
+      />
+    </label>
+  </div>
+
+  <div className="sn-pincode-csv-format">
+    <strong>Required CSV format</strong>
+    <p>Your file must contain a <code>pincode</code> column.</p>
+    <pre>{`pincode,reason
+110001,Service temporarily unavailable
+400001,Operational restriction
+560001,Remote delivery location`}</pre>
+  </div>
+
+  {csvPincodes.length > 0 && (
+    <div className="sn-pincode-csv-preview">
+      <div>
+        <strong>{csvPincodes.length} valid PIN codes found</strong>
+        <p>These PIN codes will use the courier and reason selected in the Bulk PIN Code Blocking section above.</p>
+      </div>
+
+      <div className="sn-pincode-csv-preview-list">
+        {csvPincodes.slice(0, 8).map((item, index) => (
+          <span key={`${item.pincode}-${index}`}>
+            {item.pincode}
+          </span>
+        ))}
+        {csvPincodes.length > 8 && (
+          <span>+{csvPincodes.length - 8} more</span>
+        )}
+      </div>
+
+      <button
+        type="button"
+        className="sn-pincode-secondary-btn"
+        onClick={() => {
+          setCsvFile(null);
+          setCsvPincodes([]);
+        }}
+      >
+        Remove CSV
+      </button>
+    </div>
+  )}
+
+  <button
+    type="button"
+    className="sn-pincode-primary-btn"
+    onClick={handleCsvBlock}
+    disabled={!csvPincodes.length || csvSaving}
+  >
+    <Upload size={17} />
+    {csvSaving ? 'Uploading PIN Codes...' : 'Block PIN Codes from CSV'}
+  </button>
+</section>
       {/* BLOCKED PIN DIRECTORY */}
       <section className="sn-pincode-card sn-pincode-directory">
 

@@ -1,50 +1,70 @@
 
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700;800&display=swap');
 
+/* =========================================
+   ADMIN SETTINGS — FULL WIDTH LAYOUT
+========================================= */
+
+/* PAGE */
 .sn-admin-settings-page {
+  width: 100%;
+  max-width: none !important;
+  min-width: 0;
   min-height: 100vh;
   padding: 30px 38px 55px;
+  margin: 0;
+  box-sizing: border-box;
   background: #f4f6fb;
   color: #172b4d;
   font-family: 'Inter', sans-serif;
 }
 
 /* HEADER */
-
 .sn-settings-header {
   position: relative;
+  width: 100%;
+  max-width: none !important;
+  min-width: 0;
+  min-height: 185px;
+  padding: 32px 38px;
+  margin: 0 0 28px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 185px;
-  padding: 32px 38px;
+  gap: 20px;
   overflow: hidden;
+  box-sizing: border-box;
+
   border-radius: 20px;
-  background: linear-gradient(115deg, #1746a2 0%, #2463c7 55%, #397fe0 100%);
+  background: linear-gradient(
+    115deg,
+    #1746a2 0%,
+    #2463c7 55%,
+    #397fe0 100%
+  );
   box-shadow: 0 12px 30px rgba(28, 78, 160, 0.16);
 }
-
-.sn-settings-header::before,
-.sn-settings-header::after {
-  content: '';
-  position: absolute;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 50%;
-  pointer-events: none;
+/* SETTINGS CONTENT */
+.sn-admin-settings-page > section,
+.sn-admin-settings-page > .sn-settings-content,
+.sn-admin-settings-page .sn-settings-section {
+  width: 100%;
+  max-width: none !important;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
-.sn-settings-header::before {
-  width: 290px;
-  height: 290px;
-  right: 100px;
-  top: -175px;
-}
+/* RESPONSIVE */
+@media (max-width: 768px) {
+  .sn-admin-settings-page {
+    padding: 18px 14px 30px;
+  }
 
-.sn-settings-header::after {
-  width: 220px;
-  height: 220px;
-  right: -55px;
-  bottom: -145px;
+  .sn-settings-header {
+    padding: 24px 20px;
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
 
 .sn-settings-back {

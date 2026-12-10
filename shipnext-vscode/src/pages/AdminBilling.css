@@ -1,0 +1,406 @@
+
+/* =========================================
+   SHIPNEXT - PREMIUM ADMIN BILLING
+   BLUE & WHITE CORPORATE THEME
+========================================= */
+
+.admin-billing-page {
+  min-height: 100vh;
+  padding: 30px;
+  background: #f3f6fb;
+  color: #172b4d;
+  font-family: inherit;
+}
+
+/* =========================================
+   BLUE HEADER
+========================================= */
+
+.admin-billing-header {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 38px 25px;
+  margin-bottom: 28px;
+  border-radius: 16px;
+  background: linear-gradient(120deg, #102f59, #174d83, #2369a6);
+  box-shadow: 0 8px 24px rgba(20, 58, 100, 0.18);
+  color: #ffffff;
+}
+
+.admin-billing-eyebrow {
+  color: #b9d9ff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+}
+
+.admin-billing-header h1 {
+  margin: 10px 0 8px;
+  color: #ffffff;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+}
+
+.admin-billing-header p {
+  margin: 0;
+  color: #d7e8fa;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.admin-billing-refresh {
+  position: absolute;
+  right: 22px;
+  top: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 10px 17px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.admin-billing-refresh:hover {
+  background: #ffffff;
+  color: #174d83;
+}
+
+.admin-billing-refresh:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* =========================================
+   STATISTICS CARDS
+========================================= */
+
+.admin-billing-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 25px;
+}
+
+.billing-stat-card {
+  position: relative;
+  min-width: 0;
+  padding: 23px;
+  border: 1px solid #e5ebf3;
+  border-radius: 13px;
+  background: #ffffff;
+  box-shadow: 0 3px 14px rgba(26, 54, 93, 0.055);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.billing-stat-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 22px rgba(26, 54, 93, 0.09);
+}
+
+.billing-stat-card span {
+  display: block;
+  margin-bottom: 13px;
+  color: #718096;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.billing-stat-card strong {
+  display: block;
+  color: #183b65;
+  font-size: 25px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.billing-stat-card > svg {
+  position: absolute;
+  top: 21px;
+  right: 21px;
+  width: 23px;
+  height: 23px;
+  color: #2872b8;
+  opacity: 0.9;
+}
+
+/* =========================================
+   SEARCH & FILTER TOOLBAR
+========================================= */
+
+.admin-billing-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 18px;
+  padding: 17px;
+  border: 1px solid #e5ebf3;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 3px 12px rgba(26, 54, 93, 0.04);
+}
+
+.billing-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  max-width: 620px;
+  height: 43px;
+  padding: 0 13px;
+  border: 1px solid #dce5f0;
+  border-radius: 8px;
+  background: #f8fafd;
+  color: #7890a9;
+  transition: 0.2s ease;
+}
+
+.billing-search:focus-within {
+  border-color: #397eb9;
+  box-shadow: 0 0 0 3px rgba(57, 126, 185, 0.1);
+  background: #ffffff;
+}
+
+.billing-search input {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #203c5c;
+  font-size: 12px;
+}
+
+.billing-search input::placeholder {
+  color: #9aa9ba;
+}
+
+.admin-billing-toolbar select {
+  min-width: 190px;
+  height: 43px;
+  padding: 0 13px;
+  border: 1px solid #dce5f0;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #294968;
+  font-size: 12px;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+}
+
+.admin-billing-toolbar select:focus {
+  border-color: #397eb9;
+}
+
+/* =========================================
+   INVOICE TABLE
+========================================= */
+
+.admin-billing-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #e3eaf3;
+  border-radius: 13px;
+  background: #ffffff;
+  box-shadow: 0 4px 16px rgba(26, 54, 93, 0.055);
+}
+
+.admin-billing-table {
+  width: 100%;
+  min-width: 1050px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.admin-billing-table thead {
+  background: #eaf2fb;
+}
+
+.admin-billing-table th {
+  padding: 16px;
+  color: #31577d;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border-bottom: 1px solid #dce7f3;
+}
+
+.admin-billing-table td {
+  padding: 16px;
+  border-bottom: 1px solid #edf1f6;
+  color: #52677f;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.admin-billing-table tbody tr {
+  transition: background 0.18s ease;
+}
+
+.admin-billing-table tbody tr:hover {
+  background: #f5f9fe;
+}
+
+.admin-billing-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.admin-billing-table td strong {
+  display: block;
+  color: #1d4168;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.admin-billing-table td small {
+  display: block;
+  margin-top: 5px;
+  color: #8798aa;
+  font-size: 10px;
+}
+
+.admin-billing-table a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #236eb1;
+  text-decoration: none;
+  font-weight: 750;
+  transition: color 0.2s ease;
+}
+
+.admin-billing-table a:hover {
+  color: #104778;
+  text-decoration: underline;
+}
+
+/* =========================================
+   STATUS BADGES
+========================================= */
+
+.billing-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  border-radius: 20px;
+  background: #edf1f6;
+  color: #61748a;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.billing-status.paid,
+.billing-status.generated {
+  background: #e7f7ee;
+  color: #16834c;
+}
+
+.billing-status.pending,
+.billing-status.not_synced {
+  background: #fff5df;
+  color: #a66b0c;
+}
+
+.billing-status.failed {
+  background: #ffeded;
+  color: #c43d3d;
+}
+
+.billing-status.cancelled {
+  background: #edf0f4;
+  color: #68778a;
+}
+
+/* =========================================
+   ERROR MESSAGE
+========================================= */
+
+.billing-error {
+  padding: 14px 17px;
+  margin-bottom: 17px;
+  border: 1px solid #f2caca;
+  border-radius: 9px;
+  background: #fff1f1;
+  color: #b83232;
+  font-size: 13px;
+}
+
+/* =========================================
+   RESPONSIVE DESIGN
+========================================= */
+
+@media (max-width: 1100px) {
+  .admin-billing-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 650px) {
+  .admin-billing-page {
+    padding: 16px;
+  }
+
+  .admin-billing-header {
+    padding: 65px 18px 27px;
+  }
+
+  .admin-billing-header h1 {
+    font-size: 24px;
+  }
+
+  .admin-billing-refresh {
+    top: 12px;
+    right: 12px;
+    padding: 8px 12px;
+  }
+
+  .admin-billing-stats {
+    gap: 11px;
+  }
+
+  .billing-stat-card {
+    padding: 16px;
+  }
+
+  .billing-stat-card strong {
+    font-size: 18px;
+  }
+
+  .billing-stat-card > svg {
+    top: 14px;
+    right: 14px;
+    width: 19px;
+    height: 19px;
+  }
+
+  .admin-billing-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+    padding: 13px;
+  }
+
+  .billing-search {
+    max-width: none;
+  }
+
+  .admin-billing-toolbar select {
+    width: 100%;
+  }
+}

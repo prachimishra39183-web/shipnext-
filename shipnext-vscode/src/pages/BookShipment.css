@@ -119,75 +119,72 @@
   width: 100%;
 }
 
+/* =========================================
+   COMPACT TWO COLUMN BOOKING LAYOUT
+========================================= */
+
 .sn-booking-two-column {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   align-content: start;
-  column-gap: 20px;
-  row-gap: 20px;
-  
-  margin: 10;
+  column-gap: 14px;
+  row-gap: 12px;
+  margin: 0;
   padding: 0;
 }
+
 .sn-booking-two-column .sn-booking-section {
-  margin-bottom: 10px !important;
+  margin-bottom: 0 !important;
 }
 
-/* SECTION CARDS */
+/* COMPACT SECTION CARDS */
 
 .sn-booking-section {
   min-width: 0;
-  padding: 15px;
+  padding: 11px 13px;
   background: var(--sn-white);
   border: 1px solid var(--sn-border);
-  border-radius: var(--sn-radius);
-  box-shadow: 0 3px 12px rgba(30, 64, 175, 0.045);
+  border-radius: 10px;
+  box-shadow: 0 2px 7px rgba(30, 64, 175, 0.035);
 }
+
+/* COMPACT SECTION HEADINGS */
 
 .sn-booking-section-title {
   display: flex;
   align-items: center;
-  gap: 11px;
-  margin-bottom: 13px;
-  padding-bottom: 10px;
+  gap: 9px;
+  margin-bottom: 9px;
+  padding-bottom: 8px;
   border-bottom: 1px solid #e8edf5;
 }
 
 .sn-booking-section-title > span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 31px;
-  height: 31px;
-  border-radius: 9px;
-  color: white;
-  font-size: 12px;
-  font-weight: 800;
-  background: linear-gradient(135deg, var(--sn-blue), var(--sn-purple));
+  width: 27px;
+  height: 27px;
+  border-radius: 7px;
+  font-size: 10px;
 }
 
 .sn-booking-section-title h2 {
   margin: 0;
-  color: var(--sn-text);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 800;
 }
 
 .sn-booking-section-title p {
-  margin: 3px 0 0;
-  color: var(--sn-muted);
-  font-size: 11px;
-  line-height: 1.4;
+  margin: 2px 0 0;
+  font-size: 10px;
+  line-height: 1.35;
 }
 
-/* FORM GRID */
+/* COMPACT FORM GRID */
 
 .sn-wizard-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 11px 13px;
+  gap: 8px 10px;
   min-width: 0;
 }
 
@@ -196,19 +193,21 @@
   min-width: 0;
 }
 
-/* INPUT FIELDS */
+/* =========================================
+   COMPACT INPUT FIELDS
+========================================= */
 
 .sn-wizard-field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
 }
 
 .sn-wizard-field label,
 .sn-booking-section > .sn-wizard-field > label {
   color: #334155;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
 }
 
@@ -220,59 +219,30 @@
 .sn-booking-section textarea {
   width: 100%;
   min-width: 0;
-  min-height: 37px;
-  padding: 8px 10px;
+  min-height: 33px;
+  padding: 6px 9px;
   color: var(--sn-text);
   background: #fbfdff;
   border: 1px solid #d5dfed;
-  border-radius: 8px;
+  border-radius: 7px;
   outline: none;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11px;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 
 .sn-wizard-field textarea,
 .sn-booking-section textarea {
-  min-height: 65px;
+  min-height: 55px;
   resize: vertical;
-  line-height: 1.5;
-}
-
-.sn-wizard-field input:focus,
-.sn-wizard-field select:focus,
-.sn-wizard-field textarea:focus,
-.sn-booking-section select:focus,
-.sn-booking-section input:focus,
-.sn-booking-section textarea:focus {
-  border-color: var(--sn-blue);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.09);
-  background: white;
-}
-
-.sn-wizard-field input::placeholder,
-.sn-wizard-field textarea::placeholder {
-  color: #94a3b8;
-  font-size: 11px;
-}
-
-.sn-wizard-field input:disabled,
-.sn-booking-section input:disabled {
-  color: #64748b;
-  background: #f1f5f9;
-  cursor: not-allowed;
+  line-height: 1.4;
 }
 
 .sn-wizard-field small,
 .sn-booking-section small {
   color: var(--sn-muted);
-  font-size: 10px;
-  line-height: 1.5;
-}
-
-.sn-field-error {
-  color: var(--sn-danger);
-  font-size: 11px;
+  font-size: 9px;
+  line-height: 1.4;
 }
 
 /* CHECKBOXES */
@@ -712,20 +682,22 @@
   transform: none;
   box-shadow: none;
 }
-
 .sn-wizard-actions {
   display: flex;
-  justify-content: flex-end;
+  justify-content: center;
+  align-items: center;
   width: 100%;
-  margin-top: 14px;
+  margin: 12px 0 20px;
 }
 
 .sn-wizard-actions .sn-wizard-next {
-  min-width: 210px;
-  min-height: 42px;
-  font-size: 13px;
+  width: 100%;
+  max-width: 280px;
+  min-width: 0;
+  min-height: 40px;
+  margin: 0 auto;
+  font-size: 12px;
 }
-
 /* ERROR MESSAGES */
 
 .sn-wizard-error {
@@ -880,4 +852,112 @@
 .sn-cod-mini-notice small {
   font-size: 10px;
   color: #888;
+}
+.sn-cod-unavailable {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 16px;
+  margin-top: 10px;
+  border: 1px solid rgba(255, 75, 44, 0.3);
+  border-radius: 10px;
+  background: rgba(255, 75, 44, 0.07);
+  color: #ff8b76;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.sn-cod-unavailable strong {
+  color: #ff654d;
+}
+
+/* =========================================
+   PICKUP ADDRESS — COMPACT SUMMARY
+========================================= */
+
+.sn-pickup-selected-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: #f7f9ff;
+  border: 1px solid #dce5f2;
+  border-radius: 8px;
+}
+
+.sn-pickup-selected-summary > div {
+  min-width: 0;
+}
+
+.sn-pickup-selected-summary strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--sn-text);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.sn-pickup-selected-summary p {
+  margin: 2px 0;
+  color: #64748b;
+  font-size: 10px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.sn-pickup-selected-summary button {
+  flex-shrink: 0;
+  padding: 7px 10px;
+  color: var(--sn-blue-dark);
+  background: white;
+  border: 1px solid #cbd8ef;
+  border-radius: 7px;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.sn-pickup-selected-summary button:hover {
+  color: white;
+  background: var(--sn-blue);
+  border-color: var(--sn-blue);
+}
+
+/* PICKUP FORM SPACING */
+
+.sn-booking-section .sn-wizard-grid + .sn-wizard-field {
+  margin-top: 9px;
+}
+
+.sn-booking-section > button[type="button"] {
+  margin-top: 9px;
+  padding: 7px 13px;
+  color: white;
+  background: var(--sn-blue);
+  border: 0;
+  border-radius: 7px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (max-width: 450px) {
+  .sn-pickup-selected-summary {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+.sn-wizard-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+}
+
+.sn-wizard-actions .sn-wizard-next {
+  margin-left: auto;
+  margin-right: auto;
 }

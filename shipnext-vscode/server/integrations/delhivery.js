@@ -185,16 +185,16 @@ async function createDelhiveryShipment(shipment) {
 }
 
 
-  
+ 
 async function generateDelhiveryLabel(awbNumber) {
-  if (!awbNumber) {
-    throw new Error('Delhivery AWB number is required');
+  if (!awbNumber || !String(awbNumber).trim()) {
+    throw new Error('Delhivery AWB number is required.');
   }
 
   const token = process.env.DELHIVERY_API_TOKEN;
 
   if (!token) {
-    throw new Error('Delhivery API token is missing');
+    throw new Error('Delhivery API token is missing.');
   }
 
   const url = new URL(
@@ -204,12 +204,14 @@ async function generateDelhiveryLabel(awbNumber) {
   url.searchParams.set('wbns', String(awbNumber).trim());
   url.searchParams.set('pdf', 'True');
 
+  // Request the label from Delhivery
   const response = await fetch(url, {
     method: 'GET',
     headers: {
       Authorization: `Token ${token}`,
-      'Content-Type': 'application/json',
+      Accept: 'application/pdf, application/json',
     },
+    signal: AbortSignal.timeout(60000),
   });
 
   if (!response.ok) {
@@ -220,18 +222,81 @@ async function generateDelhiveryLabel(awbNumber) {
     );
   }
 
-  const contentType = response.headers.get('content-type') || '';
+  const contentType = (
+    response.headers.get('content-type') || ''
+  ).toLowerCase();
 
-  if (!contentType.toLowerCase().includes('application/pdf')) {
+  let pdfBuffer;
+
+  // CASE 1: Delhivery directly returns the PDF
+  if (contentType.includes('application/pdf')) {
+    pdfBuffer = Buffer.from(await response.arrayBuffer());
+  }
+
+  // CASE 2: Delhivery returns JSON with a PDF download link
+  else if (contentType.includes('application/json')) {
+    const data = await response.json();
+
+    const pdfUrl =
+      data?.packages?.[0]?.pdf_download_link;
+
+    if (!pdfUrl) {
+      throw new Error(
+        `Delhivery did not provide a PDF download link: ${JSON.stringify(data)}`
+      );
+    }
+
+    let downloadUrl;
+
+    try {
+      downloadUrl = new URL(pdfUrl);
+    } catch {
+      throw new Error('Delhivery returned an invalid PDF download URL.');
+    }
+
+    if (downloadUrl.protocol !== 'https:') {
+      throw new Error('Invalid Delhivery PDF download URL.');
+    }
+
+    // Download the actual PDF.
+    // Do not forward the API token to the download host.
+    const pdfResponse = await fetch(downloadUrl, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/pdf',
+      },
+      signal: AbortSignal.timeout(60000),
+    });
+
+    if (!pdfResponse.ok) {
+      const errorText = await pdfResponse.text();
+
+      throw new Error(
+        `Delhivery PDF download failed: ${pdfResponse.status} ${errorText}`
+      );
+    }
+
+    pdfBuffer = Buffer.from(await pdfResponse.arrayBuffer());
+  } else {
     const responseText = await response.text();
 
     throw new Error(
-      `Expected PDF but received ${contentType}: ${responseText}`
+      `Unexpected Delhivery label response (${contentType}): ${responseText}`
     );
   }
 
-  return Buffer.from(await response.arrayBuffer());
+  // Verify that the downloaded file is actually a PDF.
+  if (
+    !pdfBuffer ||
+    pdfBuffer.length < 5 ||
+    pdfBuffer.subarray(0, 5).toString() !== '%PDF-'
+  ) {
+    throw new Error('Downloaded Delhivery label is not a valid PDF.');
+  }
+
+  return pdfBuffer;
 }
+
 
 // TRACK DELHIVERY SHIPMENT
 async function trackDelhiveryShipment(awbNumber) {

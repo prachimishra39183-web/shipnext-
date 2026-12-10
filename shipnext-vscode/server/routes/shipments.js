@@ -2,6 +2,8 @@
 const express = require('express');
 const crypto = require('crypto');
 const prisma = require('../prisma');
+const { decryptValue } = require('../services/kycEncryption');
+const { createRefrensInvoice } = require('../services/refrensService');
 const { trackSkykingShipment } = require('./skyking');
 
 const {
@@ -59,6 +61,11 @@ const {
   getPincodeZone,
   getPickupAndDeliveryZones,
 } = require('../utils/shippingZone');
+
+const {
+  calculateCustomerCharges,
+} = require('../utils/customerPricing');
+
 const {
   getProcessingDate,
   generateDocketNumber,
@@ -181,6 +188,410 @@ if (!prefix) {
   return `${prefix}-${yearCode}-${String(sequence.lastNumber).padStart(6, '0')}`;
 }
 
+// CUSTOMER-SPECIFIC SHIPPING QUOTE — NO DRAFT REQUIRED
+router.post(
+  '/customer-quote',
+  authenticateToken,
+  authorizeRole('CUSTOMER'),
+  async (req, res) => {
+    try {
+      const customerId = req.user.userId;
+
+      const pickupPincode = String(
+        req.body.pickupPincode || ''
+      ).trim();
+
+      const deliveryPincode = String(
+        req.body.deliveryPincode || ''
+      ).trim();
+
+      const { mode } = req.body;
+      const courier = String(
+        req.body.courier || ''
+      ).toUpperCase();
+
+   
+
+      const weightKg = Number(req.body.weight);
+
+      if (
+        !validPincode(pickupPincode) ||
+        !validPincode(deliveryPincode)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Enter valid six-digit PIN codes.',
+        });
+      }
+
+      if (!VALID_MODES.includes(mode)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid shipping mode.',
+        });
+      }
+
+      if (!COURIERS.includes(courier)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Select a valid courier partner.',
+        });
+      }
+
+      if (!Number.isFinite(weightKg) || weightKg < 0.5) {
+        return res.status(400).json({
+          success: false,
+          message: 'Minimum shipment weight is 500 grams.',
+        });
+      }
+
+const paymentMode = String(
+  req.body.paymentMode || 'PREPAID'
+).toUpperCase();
+
+const codAmount = Number(req.body.codAmount || 0);
+const shipmentValue = Number(req.body.shipmentValue);
+
+if (!['PREPAID', 'COD'].includes(paymentMode)) {
+  return res.status(400).json({
+    success: false,
+    message: 'Please select a valid payment mode.',
+  });
+}
+
+if (
+  paymentMode === 'COD' &&
+  (
+    !Number.isFinite(codAmount) ||
+    codAmount <= 0 ||
+    codAmount > shipmentValue
+  )
+) {
+  return res.status(400).json({
+    success: false,
+    message: 'Enter a valid COD amount.',
+  });
+}
+
+if (courier === 'SKYKING' && paymentMode === 'COD') {
+  return res.status(400).json({
+    success: false,
+    message: 'Skyking shipments are available only with Prepaid payment.',
+  });
+}
+
+
+      const isAirMode = mode === 'AIR';
+
+      if (isAirMode && courier !== 'SKYKING') {
+        return res.status(400).json({
+          success: false,
+          message: 'Air shipments are available only through Skyking.',
+        });
+      }
+
+      if (
+        (courier === 'DELHIVERY' || courier === 'SHADOWFAX') &&
+        isAirMode
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: `${courier} Air service is not enabled.`,
+        });
+      }
+
+      // Check global and courier-specific PIN blockages.
+      const blockedRecords = await getBlockedPincodes([
+        pickupPincode,
+        deliveryPincode,
+      ]);
+
+      const courierBlocked = getCourierBlockages(
+        blockedRecords,
+        [pickupPincode, deliveryPincode],
+        courier
+      );
+
+      if (courierBlocked.length > 0) {
+        return res.status(400).json({
+          success: false,
+          blocked: true,
+          message: `Service is blocked for ${courier} on this route.`,
+          blockedPincodes: courierBlocked,
+        });
+      }
+
+      // Shadowfax requires its live Surface serviceability check.
+      if (courier === 'SHADOWFAX') {
+        const serviceable = await checkShadowfaxMode(
+          pickupPincode,
+          deliveryPincode,
+          mode
+        );
+
+        if (!serviceable) {
+          return res.status(404).json({
+            success: false,
+            message: 'Shadowfax is unavailable for this route.',
+          });
+        }
+      }
+
+      // Verify courier PIN coverage.
+      const locationRecords =
+        await prisma.courierPincodeServiceability.findMany({
+          where: {
+            courier: courier,
+            pincode: {
+              in: [pickupPincode, deliveryPincode],
+            },
+          },
+        });
+
+      const pickup = locationRecords.find(
+        item => item.pincode === pickupPincode
+      );
+
+      const delivery = locationRecords.find(
+        item => item.pincode === deliveryPincode
+      );
+
+      if (
+        courier !== 'SHADOWFAX' &&
+        (
+          !isCourierPinUsable(pickup, courier) ||
+          !isCourierPinUsable(delivery, courier)
+        )
+      ) {
+        return res.status(404).json({
+          success: false,
+          message: `${courier} does not serve both PIN codes.`,
+        });
+      }
+
+      if (
+        isAirMode &&
+        (
+          pickup?.firstMile !== true ||
+          delivery?.lastMile !== true
+        )
+      ) {
+        return res.status(404).json({
+          success: false,
+          message: 'Skyking Air requires First Mile pickup and Last Mile delivery.',
+        });
+      }
+
+      // Verify Delhivery PIN codes using its live API.
+      if (courier === 'DELHIVERY') {
+        const [pickupStatus, deliveryStatus] = await Promise.all([
+          getDelhiveryPinStatus(pickupPincode),
+          getDelhiveryPinStatus(deliveryPincode),
+        ]);
+
+        if (
+          !pickupStatus.available ||
+          !deliveryStatus.available ||
+          !pickupStatus.pickup
+        ) {
+          return res.status(404).json({
+            success: false,
+            message: 'Delhivery does not support this pickup and delivery route.',
+          });
+        }
+      }
+
+      // Resolve the existing ShipNext A-E pricing zones.
+      const { pickupZone, deliveryZone } =
+        await getPickupAndDeliveryZones(
+          pickupPincode,
+          deliveryPincode
+        );
+
+      if (!pickupZone || !deliveryZone) {
+        return res.status(404).json({
+          success: false,
+          message: 'Unable to determine the shipping zones.',
+        });
+      }
+
+      // Find this customer's assigned Rate Master.
+      const customerRateAssignment =
+        await prisma.customerRateAssignment.findUnique({
+          where: { customerId },
+          include: {
+            rateMaster: {
+              include: {
+                slabs: {
+                  include: {
+                    zoneRates: true,
+                  },
+                  orderBy: {
+                    startsAfterWeightGrams: 'asc',
+                  },
+                },
+                charges: true,
+              },
+            },
+          },
+        });
+
+      // Apply assigned Rate Master when one exists.
+      if (customerRateAssignment) {
+        const rateMaster = customerRateAssignment.rateMaster;
+        const now = new Date();
+
+        if (
+          !rateMaster ||
+          !rateMaster.isActive ||
+          new Date(rateMaster.effectiveFrom) > now ||
+          (
+            rateMaster.effectiveTo &&
+            new Date(rateMaster.effectiveTo) < now
+          )
+        ) {
+          return res.status(409).json({
+            success: false,
+            message: 'Your assigned Rate Master is inactive or expired. Please contact ShipNext Admin.',
+          });
+        }
+
+        const weightGrams = weightKg * 1000;
+
+        const applicableSlab = rateMaster.slabs.find(
+          slab =>
+            weightGrams > Number(slab.startsAfterWeightGrams) &&
+            weightGrams <= Number(slab.endsAtWeightGrams)
+        );
+
+        if (!applicableSlab) {
+          return res.status(400).json({
+            success: false,
+            message: 'No matching weight slab exists in your assigned Rate Master.',
+          });
+        }
+
+        const applicableZoneRate =
+          applicableSlab.zoneRates.find(
+            item => item.zone === deliveryZone
+          );
+
+        if (!applicableZoneRate) {
+          return res.status(400).json({
+            success: false,
+            message: `No rate is configured for delivery Zone ${deliveryZone}.`,
+          });
+        }
+
+        let shippingCharge = 0;
+
+        if (rateMaster.slabCalculationMethod === 'CUMULATIVE') {
+          const slabsToCharge = rateMaster.slabs.filter(
+            slab =>
+              Number(slab.endsAtWeightGrams) <=
+              Number(applicableSlab.endsAtWeightGrams)
+          );
+
+          for (const slab of slabsToCharge) {
+            const zoneRate = slab.zoneRates.find(
+              item => item.zone === deliveryZone
+            );
+
+            if (!zoneRate) {
+              return res.status(400).json({
+                success: false,
+                message: `Zone ${deliveryZone} rate is missing in a cumulative weight slab.`,
+              });
+            }
+
+            shippingCharge += Number(zoneRate.rate);
+          }
+        } else {
+          shippingCharge = Number(applicableZoneRate.rate);
+        }
+
+        if (
+          !Number.isFinite(shippingCharge) ||
+          shippingCharge <= 0
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: 'The assigned Rate Master has an invalid shipping rate.',
+          });
+        }
+
+        return res.json({
+          success: true,
+          courier,
+          mode,
+          weight: weightKg,
+          total: shippingCharge,
+          base: shippingCharge,
+          additionalSlabs: 0,
+          additionalCharge: 0,
+          pricingBasis: 'RATE_MASTER',
+          rateMasterName: rateMaster.name,
+          deliveryZone,
+          slabCalculationMethod: rateMaster.slabCalculationMethod,
+          message: 'Your assigned shipping rate was calculated successfully.',
+        });
+      }
+
+      // No assigned Rate Master: use existing courier pricing.
+      const rateResult = calculateCourierRate({
+        courier,
+        weight: weightKg,
+        pickupZone,
+        deliveryZone,
+        shipmentType: req.body.shipmentType || 'NON_DOCUMENT',
+        mode,
+        length: Number(req.body.length),
+        breadth: Number(req.body.width || req.body.breadth),
+        height: Number(req.body.height),
+      });
+
+      const shippingCharge =
+        typeof rateResult === 'number'
+          ? rateResult
+          : rateResult?.total ?? rateResult?.shippingCharge;
+
+      if (
+        !Number.isFinite(Number(shippingCharge)) ||
+        Number(shippingCharge) <= 0
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: `No applicable ${courier} rate is available.`,
+        });
+      }
+
+      return res.json({
+        success: true,
+        courier,
+        mode,
+        weight: weightKg,
+        total: Number(shippingCharge),
+        base: Number(shippingCharge),
+        additionalSlabs: 0,
+        additionalCharge: 0,
+        pricingBasis: 'NEW_PRICING',
+        pickupZone,
+        deliveryZone,
+        message: 'Shipping charge calculated successfully.',
+      });
+
+    } catch (error) {
+      console.error('Customer shipping quote error:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: error.message || 'Unable to calculate shipping charges.',
+      });
+    }
+  }
+);
+
+
 // SAVE SELECTED MODE AND CALCULATE INTERNAL SHIPNEXT RATE
 
 router.post(
@@ -190,8 +601,10 @@ router.post(
   async (req, res) => {
     try {
       const { mode, courier } = req.body;
-      const requestedCourier = String(courier || '').toUpperCase();
-      const customerId = req.user.userId;
+const requestedCourier = String(courier || '').toUpperCase();
+const customerId = req.user.userId;
+
+
 
       if (!VALID_MODES.includes(mode)) {
         return res.status(400).json({
@@ -229,7 +642,37 @@ router.post(
           message: 'Shipment draft not found.',
         });
       }
+const paymentMode = String(
+  draft.paymentMode || ''
+).toUpperCase();
 
+
+if (!['PREPAID', 'COD'].includes(paymentMode)) {
+  return res.status(400).json({
+    success: false,
+    message: 'Please select a valid payment mode.',
+  });
+}
+
+if (
+  requestedCourier === 'SKYKING' &&
+  paymentMode === 'COD'
+) {
+  return res.status(400).json({
+    success: false,
+    message: 'Skyking shipments are available only with Prepaid payment.',
+  });
+}
+if (
+  paymentMode === 'COD' &&
+  (!Number.isFinite(Number(draft.codAmount)) ||
+    Number(draft.codAmount) <= 0)
+) {
+  return res.status(400).json({
+    success: false,
+    message: 'Please enter a valid COD amount.',
+  });
+}
       const pickupPincode = draft.pickupPincode;
       const deliveryPincode = draft.deliveryPincode;
 
@@ -490,7 +933,12 @@ router.post(
             message: 'The assigned Rate Master has an invalid shipping rate.',
           });
         }
-
+         const customerCharges = calculateCustomerCharges({
+  shippingCharge: rateMasterShippingCharge,
+  paymentMode,
+  codAmount: draft.codAmount,
+  courier: requestedCourier,
+});
         // Save the customer's assigned Rate Master price
         await prisma.shipmentDraft.update({
           where: {
@@ -522,16 +970,23 @@ router.post(
         });
 
         return res.json({
-          success: true,
-          message: 'Your assigned shipping rate has been applied successfully.',
-          shippingMode: mode,
-          selectedCourier: requestedCourier,
-          shippingCharge: rateMasterShippingCharge,
-          pricingBasis: 'RATE_MASTER',
-          rateMasterName: rateMaster.name,
-          deliveryZone,
-          slabCalculationMethod: rateMaster.slabCalculationMethod,
-        });
+  success: true,
+  message: 'Your assigned shipping rate has been applied successfully.',
+  shippingMode: mode,
+  selectedCourier: requestedCourier,
+
+  shippingCharge: rateMasterShippingCharge,
+
+  total: customerCharges.totalPayable,
+  totalPayable: customerCharges.totalPayable,
+
+  ...customerCharges,
+
+  pricingBasis: 'RATE_MASTER',
+  rateMasterName: rateMaster.name,
+  deliveryZone,
+  slabCalculationMethod: rateMaster.slabCalculationMethod,
+});
       }
       // CALCULATE ALL COURIER RATES USING NEW PRICING
       const rateResult = calculateCourierRate({
@@ -593,14 +1048,21 @@ router.post(
         },
       });
 
-      return res.json({
-        success: true,
-        message: 'Shipping charge calculated successfully.',
-        shippingMode: mode,
-        selectedCourier: requestedCourier,
-        shippingCharge: Number(shippingCharge),
-        pricingBasis,
-      });
+    return res.json({
+  success: true,
+  message: 'Shipping charge calculated successfully.',
+  shippingMode: mode,
+  selectedCourier: requestedCourier,
+
+  shippingCharge: Number(shippingCharge),
+
+  total: customerCharges.totalPayable,
+  totalPayable: customerCharges.totalPayable,
+
+  ...customerCharges,
+
+  pricingBasis,
+});
     } catch (error) {
       console.error('Prepare shipment rates error:', error);
 
@@ -711,12 +1173,7 @@ router.post(
       }
      const normalizedPaymentMode = paymentMode || 'PREPAID';
 
-if (!['PREPAID', 'COD'].includes(normalizedPaymentMode)) {
-  return res.status(400).json({
-    success: false,
-    message: 'Please select a valid payment mode.',
-  });
-}
+
 
 let normalizedCodAmount = null;
 
@@ -2087,6 +2544,7 @@ if (!allowedCouriers.includes(requestedCourier)) {
   city: true,
   state: true,
   pincode: true,
+  gstNumberEncrypted: true,
 },
 });
 
@@ -2318,38 +2776,169 @@ if (!deliveryZone) {
   throw error;
 }
 
-// Recalculate the selected courier's price on the backend.
-const rateResult = calculateCourierRate({
-  courier: requestedCourier,
-  weight: weightKg,
-  deliveryZone,
-  pickupZone,
-  shipmentType: draft.shipmentType || 'NON_DOCUMENT',
-  mode,
-  length: Number(draft.length),
-  breadth: Number(draft.width),
-  height: Number(draft.height),
-});
 
-const shippingCharge =
-  typeof rateResult === 'number'
-    ? rateResult
-    : rateResult?.total ?? rateResult?.shippingCharge;
+// =====================================================
+// FINAL SHIPPING PRICE — RATE MASTER OR STANDARD RATE
+// =====================================================
+
+const customerRateAssignment =
+  await tx.customerRateAssignment.findUnique({
+    where: {
+      customerId,
+    },
+    include: {
+      rateMaster: {
+        include: {
+          slabs: {
+            include: {
+              zoneRates: true,
+            },
+            orderBy: {
+              startsAfterWeightGrams: 'asc',
+            },
+          },
+          charges: true,
+        },
+      },
+    },
+  });
+
+let shippingCharge = 0;
+let pricingBasis = 'NEW_PRICING';
+
+if (customerRateAssignment) {
+  const rateMaster = customerRateAssignment.rateMaster;
+  const now = new Date();
+
+  if (
+    !rateMaster ||
+    !rateMaster.isActive ||
+    new Date(rateMaster.effectiveFrom) > now ||
+    (
+      rateMaster.effectiveTo &&
+      new Date(rateMaster.effectiveTo) < now
+    )
+  ) {
+    const error = new Error(
+      'Your assigned Rate Master is inactive or expired. Please contact ShipNext Admin.'
+    );
+    error.code = 'INVALID_SHIPPING_CHARGE';
+    throw error;
+  }
+
+  const weightGrams = Number(draft.weightGrams);
+
+  const applicableSlab = rateMaster.slabs.find(
+    slab =>
+      weightGrams > Number(slab.startsAfterWeightGrams) &&
+      weightGrams <= Number(slab.endsAtWeightGrams)
+  );
+
+  if (!applicableSlab) {
+    const error = new Error(
+      'No matching weight slab exists in your assigned Rate Master.'
+    );
+    error.code = 'INVALID_SHIPPING_CHARGE';
+    throw error;
+  }
+
+  const applicableZoneRate =
+    applicableSlab.zoneRates.find(
+      item => item.zone === deliveryZone
+    );
+
+  if (!applicableZoneRate) {
+    const error = new Error(
+      `No rate is configured for delivery Zone ${deliveryZone}.`
+    );
+    error.code = 'INVALID_SHIPPING_CHARGE';
+    throw error;
+  }
+
+  if (
+    rateMaster.slabCalculationMethod === 'CUMULATIVE'
+  ) {
+    const slabsToCharge = rateMaster.slabs.filter(
+      slab =>
+        Number(slab.endsAtWeightGrams) <=
+        Number(applicableSlab.endsAtWeightGrams)
+    );
+
+    for (const slab of slabsToCharge) {
+      const zoneRate = slab.zoneRates.find(
+        item => item.zone === deliveryZone
+      );
+
+      if (!zoneRate) {
+        const error = new Error(
+          `Zone ${deliveryZone} rate is missing in a cumulative weight slab.`
+        );
+        error.code = 'INVALID_SHIPPING_CHARGE';
+        throw error;
+      }
+
+      shippingCharge += Number(zoneRate.rate);
+    }
+  } else {
+    shippingCharge = Number(applicableZoneRate.rate);
+  }
+
+  pricingBasis = 'RATE_MASTER';
+
+  console.log('FINAL CUSTOMER RATE MASTER PRICE:', {
+    customerId,
+    rateMasterName: rateMaster.name,
+    deliveryZone,
+    weightGrams,
+    shippingCharge,
+  });
+
+} else {
+  // No assigned Rate Master: retain existing courier pricing.
+  const rateResult = calculateCourierRate({
+    courier: requestedCourier,
+    weight: weightKg,
+    deliveryZone,
+    pickupZone,
+    shipmentType: draft.shipmentType || 'NON_DOCUMENT',
+    mode,
+    length: Number(draft.length),
+    breadth: Number(draft.width),
+    height: Number(draft.height),
+  });
+
+  shippingCharge =
+    typeof rateResult === 'number'
+      ? rateResult
+      : Number(
+          rateResult?.total ??
+          rateResult?.shippingCharge
+        );
+}
 
 if (
-  !Number.isFinite(Number(shippingCharge)) ||
-  Number(shippingCharge) <= 0
+  !Number.isFinite(shippingCharge) ||
+  shippingCharge <= 0
 ) {
   const error = new Error(
-    `No applicable ${requestedCourier} rate found for this shipment.`
+    'Unable to calculate a valid shipping charge.'
   );
   error.code = 'INVALID_SHIPPING_CHARGE';
   throw error;
 }
 
 const charge = {
-  total: Number(shippingCharge),
+  total: shippingCharge,
 };
+
+console.log('FINAL BOOKING PRICE:', {
+  courier: requestedCourier,
+  weightKg,
+  pickupZone,
+  deliveryZone,
+  pricingBasis,
+  shippingCharge: charge.total,
+});
 
 console.log('FINAL BOOKING PRICE:', {
   courier: requestedCourier,
@@ -2364,8 +2953,7 @@ const taxSettings = await tx.customerTaxSettings.findUnique({
   where: { userId: customerId },
 });
 
-const gstRate = Number(taxSettings?.defaultGstRate ?? 18);
-const taxInclusive = taxSettings?.taxInclusive ?? false;
+
 
 // Determine billing state.
 const billingState =
@@ -2395,29 +2983,7 @@ if (!Number.isFinite(grossCharge) || grossCharge <= 0) {
   error.code = 'INVALID_SHIPPING_CHARGE';
   throw error;
 }
-const taxableAmount = taxInclusive
-  ? Number((grossCharge / (1 + gstRate / 100)).toFixed(2))
-  : grossCharge;
 
-const totalTax = Number(
-  (taxableAmount * gstRate / 100).toFixed(2)
-);
-
-const cgstAmount = isIntraState
-  ? Number((totalTax / 2).toFixed(2))
-  : 0;
-
-const sgstAmount = isIntraState
-  ? Number((totalTax - cgstAmount).toFixed(2))
-  : 0;
-
-const igstAmount = isIntraState ? 0 : totalTax;
-
-const amount = taxInclusive
-  ? grossCharge
-  : Number((taxableAmount + totalTax).toFixed(2));
-
-         
 const isCod = draft.paymentMode === 'COD';
 const codAmount = isCod ? Number(draft.codAmount || 0) : null;
 
@@ -2428,13 +2994,38 @@ if (isCod && (!Number.isFinite(codAmount) || codAmount <= 0)) {
 }
 
 const codCharge = isCod
-  ? (codAmount <= 1500 ? 30 : Number((codAmount * 0.015).toFixed(2)))
-  : null;
+  ? (codAmount <= 2000 ? 35 : Number((codAmount * 0.015).toFixed(2)))
+  : 0;
 
 const codNetAmount = isCod
   ? Number((codAmount - codCharge).toFixed(2))
   : null;
 
+// Prepaid: shipping + 18% GST.
+// COD: shipping + COD service fee, without GST.
+const taxableAmount = Number(grossCharge.toFixed(2));
+
+const gstRate = isCod ? 0 : 18;
+
+const totalTax = isCod
+  ? 0
+  : Number((taxableAmount * gstRate / 100).toFixed(2));
+
+const cgstAmount = isCod
+  ? 0
+  : (isIntraState ? Number((totalTax / 2).toFixed(2)) : 0);
+
+const sgstAmount = isCod
+  ? 0
+  : (isIntraState ? Number((totalTax - cgstAmount).toFixed(2)) : 0);
+
+const igstAmount = isCod
+  ? 0
+  : (isIntraState ? 0 : totalTax);
+
+const amount = Number(
+  (taxableAmount + codCharge + totalTax).toFixed(2)
+);
 // Generate shipment identifiers before creating wallet transactions.
 const trackingId = generateTrackingId();
 
@@ -2627,6 +3218,7 @@ const invoiceNumber = await generateInvoiceNumber(tx, {
   paymentMode: draft.paymentMode,
 });
 bookingStage = 'Creating invoice';
+
 const invoice = await tx.shipmentInvoice.create({
   data: {
     invoiceNumber,
@@ -2639,17 +3231,17 @@ const invoice = await tx.shipmentInvoice.create({
     billingAddress: customer.address || null,
     billingState: billingState,
     billingPincode: customer.pincode || null,
-
+   
     shippingCharge: taxableAmount,
-    codCharge: 0,
-    taxableAmount,
+codCharge: isCod ? codCharge : 0,
+taxableAmount,
 
-    gstRate,
-    cgstAmount,
-    sgstAmount,
-    igstAmount,
-    totalTax,
-    totalAmount: amount,
+gstRate,
+cgstAmount,
+sgstAmount,
+igstAmount,
+totalTax,
+totalAmount: amount,
 
     paymentStatus: isCod ? 'PENDING' : 'PAID',
   },
@@ -2684,6 +3276,17 @@ return {
           isolationLevel: 'Serializable',
         }
       );
+
+     // Prepare customer GST for Refrens (without interrupting booking).
+let customerGst = null;
+
+try {
+  customerGst = decryptValue(customer.gstNumberEncrypted) || null;
+} catch (error) {
+  console.error('GST decryption failed for Refrens sync:', error.message);
+}
+
+
      // Create the live Shadowfax order only after the database transaction commits.
 if (requestedCourier === 'SHADOWFAX') {
   const draft = await prisma.shipmentDraft.findUnique({
@@ -3213,6 +3816,83 @@ try {
     });
   }
 }
+
+
+// ==========================================
+// AUTOMATIC REFRENS INVOICE SYNC
+// Runs after ShipNext database transaction commits
+// ==========================================
+try {
+  const refrensPayload = {
+    invoiceTitle: `ShipNext Shipping Invoice - ${result.shipment.docketNumber}`,
+    invoiceNumber: result.invoice.invoiceNumber,
+    invoiceDate: result.invoice.invoiceDate.toISOString(),
+    invoiceType: 'INVOICE',
+    currency: 'INR',
+
+    billedTo: {
+      name: result.invoice.billingName || customer.name,
+      street: result.invoice.billingAddress || undefined,
+      pincode: result.invoice.billingPincode || undefined,
+      gstState: process.env.REFRENS_GST_STATE_CODE || '24',
+      country: 'IN',
+      email: customer.email || undefined,
+      ...(customerGst ? { gstin: customerGst } : {}),
+    },
+items: [
+  {
+    name: `Shipping Charges - ${result.shipment.docketNumber}`,
+    rate: Number(result.invoice.shippingCharge),
+    quantity: 1,
+    gstRate: Number(result.invoice.gstRate),
+  },
+
+  ...(Number(result.invoice.codCharge) > 0
+    ? [
+        {
+          name: `COD Service Fee - ${result.shipment.docketNumber}`,
+          rate: Number(result.invoice.codCharge),
+          quantity: 1,
+          gstRate: 0,
+        },
+      ]
+    : []),
+],
+  };
+
+  const refrensResult = await createRefrensInvoice({
+    invoiceId: result.invoice.id,
+    payload: refrensPayload,
+  });
+
+  await prisma.shipmentInvoice.update({
+    where: { id: result.invoice.id },
+    data: {
+      refrensInvoiceId: refrensResult.refrensInvoiceId,
+      refrensInvoiceNumber: refrensResult.refrensInvoiceNumber,
+      refrensPdfUrl: refrensResult.refrensPdfUrl,
+      refrensStatus: 'GENERATED',
+    },
+  });
+
+  console.log(
+    'Refrens invoice created:',
+    refrensResult.refrensInvoiceNumber
+  );
+} catch (refrensError) {
+  console.error(
+    'Refrens invoice sync failed:',
+    refrensError.message
+  );
+
+  await prisma.shipmentInvoice.update({
+    where: { id: result.invoice.id },
+    data: { refrensStatus: 'FAILED' },
+  }).catch((dbError) => {
+    console.error('Could not update Refrens sync status:', dbError.message);
+  });
+}
+
 // SHIPPINGXPRESS LIVE BOOKING WILL GO HERE
 return res.status(201).json({
   success: true,
@@ -4376,4 +5056,187 @@ router.get(
     }
   }
 );
+
+
+
+router.post(
+  '/:id/cancel',
+  authenticateToken,
+  authorizeRole('CUSTOMER'),
+  async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { reason, note } = req.body;
+      const customerId = req.user.userId;
+
+      if (!reason || !String(reason).trim()) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please provide a cancellation reason.',
+        });
+      }
+
+      const result = await prisma.$transaction(async (tx) => {
+        const shipment = await tx.shipment.findFirst({
+          where: {
+            id,
+            customerId,
+          },
+        });
+
+        if (!shipment) {
+          throw new Error('SHIPMENT_NOT_FOUND');
+        }
+
+     
+
+        // Do not cancel shipments already dispatched or delivered.
+        const blockedStatuses = [
+          'PICKED_UP',
+          'IN_TRANSIT',
+          'OUT_FOR_DELIVERY',
+          'DELIVERED',
+          'RTO',
+        ];
+
+        if (
+  shipment.status !== 'CANCELLED' &&
+  blockedStatuses.includes(shipment.status)
+) {
+  throw new Error('SHIPMENT_NOT_CANCELLABLE');
+}
+
+        const refundReference = `REFUND-SHIPMENT-${shipment.trackingId}`;
+
+        let refundAmount = 0;
+
+        const isCOD =
+          String(shipment.recipientPaymentMode || '').toUpperCase() === 'COD';
+
+        if (!isCOD) {
+          const originalDebit = await tx.walletTransaction.findUnique({
+            where: {
+              reference: `SHIPMENT-${shipment.trackingId}`,
+            },
+          });
+
+          if (!originalDebit || originalDebit.type !== 'DEBIT') {
+            throw new Error('ORIGINAL_PAYMENT_NOT_FOUND');
+          }
+
+          const existingRefund = await tx.walletTransaction.findUnique({
+            where: {
+              reference: refundReference,
+            },
+          });
+
+          if (!existingRefund) {
+            const wallet = await tx.wallet.findUnique({
+              where: {
+                userId: customerId,
+              },
+            });
+
+            if (!wallet) {
+              throw new Error('WALLET_NOT_FOUND');
+            }
+
+            refundAmount = Number(originalDebit.amount);
+
+            const balanceBefore = Number(wallet.balance);
+            const balanceAfter = balanceBefore + refundAmount;
+
+            await tx.wallet.update({
+              where: {
+                id: wallet.id,
+              },
+              data: {
+                balance: {
+                  increment: originalDebit.amount,
+                },
+              },
+            });
+
+            await tx.walletTransaction.create({
+              data: {
+                userId: customerId,
+                walletId: wallet.id,
+                type: 'CREDIT',
+                amount: originalDebit.amount,
+                description: `Automatic cancellation refund - ${shipment.trackingId}`,
+                reference: refundReference,
+                balanceBefore,
+                balanceAfter,
+                reason: String(reason).trim(),
+              },
+            });
+          } else {
+            refundAmount = Number(existingRefund.amount);
+          }
+        }
+
+        const updatedShipment =
+  shipment.status === 'CANCELLED'
+    ? shipment
+    : await tx.shipment.update({
+        where: {
+          id: shipment.id,
+        },
+        data: {
+          status: 'CANCELLED',
+          cancellationStatus: 'APPROVED',
+          cancellationReason: String(reason).trim(),
+          cancellationNote: note ? String(note).trim() : null,
+          cancelledAt: new Date(),
+        },
+      });
+        return {
+          shipment: updatedShipment,
+          refundAmount,
+          isCOD,
+        };
+      });
+
+      return res.json({
+        success: true,
+        message: result.isCOD
+          ? 'Shipment cancelled successfully. No wallet refund was applicable.'
+          : `Shipment cancelled successfully. ₹${result.refundAmount.toFixed(2)} has been refunded to your wallet.`,
+        shipment: result.shipment,
+        refundAmount: result.refundAmount,
+      });
+    } catch (error) {
+      const errors = {
+        SHIPMENT_NOT_FOUND: [404, 'Shipment not found.'],
+        ALREADY_CANCELLED: [400, 'This shipment is already cancelled.'],
+        SHIPMENT_NOT_CANCELLABLE: [
+          400,
+          'This shipment cannot be cancelled because it has already entered the courier delivery process.',
+        ],
+        ORIGINAL_PAYMENT_NOT_FOUND: [
+          400,
+          'Original wallet payment was not found. Please contact support.',
+        ],
+        WALLET_NOT_FOUND: [404, 'Wallet not found.'],
+      };
+
+      const mapped = errors[error.message];
+
+      if (mapped) {
+        return res.status(mapped[0]).json({
+          success: false,
+          message: mapped[1],
+        });
+      }
+
+      console.error('CUSTOMER SHIPMENT CANCELLATION ERROR:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to cancel shipment. Please try again.',
+      });
+    }
+  }
+);
+
 module.exports = router;

@@ -29,6 +29,7 @@ model WalletRechargeRequest {
   @@index([status])
 }
 
+
 model User {
   id                      String                   @id @default(uuid())
   name                    String
@@ -65,6 +66,7 @@ model User {
   refundRequests          RefundRequest[]
   shipments               Shipment[]
   shipmentDrafts          ShipmentDraft[]
+  shopifyStores           ShopifyStore[]
   invoices                ShipmentInvoice[]
   shippingLabelSettings   ShippingLabelSettings?
   staffProfile            StaffProfile?
@@ -75,6 +77,7 @@ model User {
   adminWalletTransactions WalletTransaction[]      @relation("WalletTransactionAdmin")
   transactions            WalletTransaction[]
 rateAssignments CustomerRateAssignment[]
+
 }
 
 model Wallet {
@@ -559,6 +562,11 @@ model ShipmentInvoice {
   totalAmount    Decimal  @default(0) @db.Decimal(12, 2)
   paymentStatus  String   @default("PENDING")
   pdfUrl         String?
+    // Refrens integration
+  refrensInvoiceId     String?
+  refrensInvoiceNumber String?
+  refrensPdfUrl        String?
+  refrensStatus        String   @default("NOT_SYNCED")
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   customer       User     @relation(fields: [customerId], references: [id], onDelete: Cascade)
@@ -613,6 +621,7 @@ slabCalculationMethod String @default("MATCHING")
   charges         RateMasterCharge[]
   assignments     CustomerRateAssignment[]
   history         RateMasterHistory[]
+  codRules        RateMasterCodRule[]
 
   @@index([customerId, courierPartner, shippingMode, zone])
   @@index([isActive])
@@ -686,7 +695,19 @@ model RateMasterHistory {
   @@index([createdAt])
 }
 
+model RateMasterCodRule {
+  id           String   @id @default(uuid())
+  rateMasterId String
+  minOrderValue Decimal @db.Decimal(12, 2)
+  maxOrderValue Decimal? @db.Decimal(12, 2)
+  type         String   // FIXED or PERCENTAGE
+  value        Decimal  @db.Decimal(12, 2)
+  enabled      Boolean  @default(true)
 
+  rateMaster   RateMaster @relation(fields: [rateMasterId], references: [id], onDelete: Cascade)
+
+  @@index([rateMasterId])
+}
 model StaffProfile {
   id             String             @id @default(uuid())
   userId         String             @unique
@@ -905,4 +926,60 @@ model SkykingDocket {
   updatedAt     DateTime  @updatedAt
 
   @@index([status, docketNumber])
+}
+
+model ShopifyStore {
+  id                    String   @id @default(uuid())
+  customerId            String
+  shopDomain            String   @unique
+  accessTokenEncrypted String
+  scopes                String?
+  status                String   @default("CONNECTED")
+  installedAt           DateTime @default(now())
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  customer User           @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  orders   ShopifyOrder[]
+  webhookEvents ShopifyWebhookEvent[]
+
+  @@index([customerId])
+  @@index([status])
+}
+
+model ShopifyOrder {
+  id                 String   @id @default(uuid())
+  storeId            String
+  shopifyOrderId     String
+  orderNumber        String?
+  customerName       String?
+  customerEmail      String?
+  totalPrice         Decimal? @db.Decimal(12, 2)
+  currency           String?
+  financialStatus    String?
+  fulfillmentStatus  String?
+  shipmentBookingStatus String @default("NOT_BOOKED")
+  shipmentId         String?
+  orderData          Json
+  shopifyCreatedAt   DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  store ShopifyStore @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, shopifyOrderId])
+  @@index([storeId, createdAt])
+  @@index([shipmentBookingStatus])
+}
+
+model ShopifyWebhookEvent {
+  id          String   @id @default(uuid())
+  storeId     String
+  eventId     String   @unique
+  topic       String
+  processedAt DateTime @default(now())
+
+  store ShopifyStore @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, processedAt])
 }

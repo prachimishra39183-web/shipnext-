@@ -4,26 +4,32 @@
 /* =========================================
    MAIN PAGE
 ========================================= */
+/* CUSTOMER SETTINGS — FULL AVAILABLE WIDTH */
 
 .customer-settings {
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0;
   min-height: 100vh;
-  padding: 25px;
+  margin: 0 !important;
+  padding: 30px 35px;
   box-sizing: border-box;
-  background: linear-gradient(135deg, #f4f7ff, #f8f7ff 55%, #eef4ff);
-  color: #20385f;
-  font-family: 'Inter', sans-serif;
 }
 
-/* TOPBAR */
-
-.customer-settings-topbar {
-  max-width: 1450px;
-  margin: 0 auto 25px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.customer-settings-topbar,
+.settings-page-heading,
+.settings-layout {
+  width: 100%;
+  max-width: none !important;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
+@media (max-width: 768px) {
+  .customer-settings {
+    padding: 18px 14px;
+  }
+}
 .settings-back {
   display: inline-flex;
   align-items: center;
@@ -1927,4 +1933,213 @@
   font-weight: 800;
   letter-spacing: 1.5px;
   color: #64748b;
+}
+
+
+/* SHIPNEXT CHANNELS - COMPACT DESIGN */
+
+.channels-settings-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.channels-intro h3 {
+  color: #172b4d;
+  font-size: 19px;
+  font-weight: 700;
+  margin: 0 0 5px;
+}
+
+.channels-intro p {
+  color: #8290a5;
+  font-size: 12px;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.channels-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+
+.channel-card {
+  min-width: 0;
+  min-height: 245px;
+  padding: 19px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(15, 35, 65, 0.035);
+  transition: all 0.2s ease;
+}
+
+.channel-card:hover {
+  transform: translateY(-3px);
+  background: #ffffff;
+  border-color: #9ccfc9;
+  box-shadow: 0 7px 18px rgba(15, 65, 75, 0.08);
+}
+
+.channel-logo {
+  width: 144px;
+  height: 64px;
+  padding: 9px;
+  margin-bottom: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #edf5f5;
+  border: 1px solid #e0eeee;
+  border-radius: 12px;
+}
+
+.channel-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.shopify-logo {
+  background: #edf6e9;
+  border-color: #dfebd8;
+}
+
+.channel-card h3 {
+  margin: 0 0 6px;
+  color: #20334d;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.channel-card p {
+  margin: 0 0 13px;
+  color: #8290a5;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.channel-card form {
+  width: 100%;
+  margin-top: auto;
+}
+
+.channel-card form label {
+  display: block;
+  margin-bottom: 6px;
+  color: #41536b;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.shopify-store-input {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #d9e2eb;
+  border-radius: 7px;
+  background: #fff;
+}
+
+.shopify-store-input:focus-within {
+  border-color: #259b91;
+  box-shadow: 0 0 0 2px rgba(37, 155, 145, 0.09);
+}
+
+.shopify-store-input input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  padding: 9px 8px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #20334d;
+  font-size: 11px;
+}
+
+.shopify-store-input span {
+  padding: 9px 6px;
+  border-left: 1px solid #e3e9ef;
+  background: #f1f5f8;
+  color: #758398;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.channel-card form small {
+  display: block;
+  margin-top: 6px;
+  color: #98a3b2;
+  font-size: 10px;
+}
+
+.channel-account-info {
+  margin: 10px 0 !important;
+  color: #758398 !important;
+  font-size: 10px !important;
+  overflow-wrap: anywhere;
+}
+
+.channel-account-info strong {
+  color: #344b63;
+}
+
+.channel-card form button {
+  width: 100%;
+  padding: 9px 12px;
+  margin-top: 7px;
+  border: 0;
+  border-radius: 7px;
+  background: #176b68;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.channel-card form button:hover:not(:disabled) {
+  background: #125653;
+}
+
+.channel-card form button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.channel-coming-soon {
+  background: #f5f7fa;
+}
+
+.channel-coming-label {
+  display: inline-flex;
+  margin-top: auto;
+  padding: 6px 10px;
+  border: 1px solid #dce5e9;
+  border-radius: 6px;
+  background: #eaf0f2;
+  color: #647b83;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+@media (max-width: 900px) {
+  .channels-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .channels-grid {
+    grid-template-columns: 1fr;
+  }
 }

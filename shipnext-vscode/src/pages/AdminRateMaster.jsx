@@ -44,7 +44,27 @@ const createEmptyCard = () => ({
     ])
   ),
   charges: EMPTY_CHARGES.map(c => ({ ...c })),
-  isActive: true,
+
+codRules: [
+  {
+    id: crypto.randomUUID(),
+    minOrderValue: 0,
+    maxOrderValue: 1500,
+    type: 'FIXED',
+    value: 30,
+    enabled: true,
+  },
+  {
+    id: crypto.randomUUID(),
+    minOrderValue: 1501,
+    maxOrderValue: null,
+    type: 'PERCENTAGE',
+    value: 1.5,
+    enabled: true,
+  },
+],
+
+isActive: true,
 });
 
 const money = value =>
@@ -65,6 +85,7 @@ export default function AdminRateMaster() {
   const [historyLoading, setHistoryLoading] = useState(false);
 const [historyError, setHistoryError] = useState('');
   const [form, setForm] = useState(createEmptyCard());
+  const [selectedZone, setSelectedZone] = useState('A');
   const [editing, setEditing] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
   const [search, setSearch] = useState('');
@@ -258,6 +279,39 @@ function renderHistory() {
     </section>
   );
 }
+
+function updateCodRule(index, field, value) {
+  setForm(previous => ({
+    ...previous,
+    codRules: (previous.codRules || []).map((rule, i) =>
+      i === index ? { ...rule, [field]: value } : rule
+    ),
+  }));
+}
+
+function addCodRule() {
+  setForm(previous => ({
+    ...previous,
+    codRules: [
+      ...(previous.codRules || []),
+      {
+        id: crypto.randomUUID(),
+        minOrderValue: '',
+        maxOrderValue: '',
+        type: 'FIXED',
+        value: 0,
+        enabled: true,
+      },
+    ],
+  }));
+}
+
+function removeCodRule(index) {
+  setForm(previous => ({
+    ...previous,
+    codRules: (previous.codRules || []).filter((_, i) => i !== index),
+  }));
+}
   function updateCharge(index, field, value) {
     setForm(previous => ({
       ...previous,
@@ -363,27 +417,39 @@ function addHistory() {
     setShowEditor(true);
   }
 function openEditCard(card) {
+  setSelectedZone('A');
+
   setForm({
     ...card,
     slabCalculationMethod: card.slabCalculationMethod || 'MATCHING',
+
     slabs: card.slabs.map(s => ({ ...s })),
+
     rates: Object.fromEntries(
       ZONES.map(zone => [
         zone,
         (card.rates[zone] || []).map(rate =>
-  rate === '' || rate == null || Number(rate) === 0
-    ? ''
-    : String(rate)
-),
+          rate === '' || rate == null || Number(rate) === 0
+            ? ''
+            : String(rate)
+        ),
       ])
     ),
+
     charges: card.charges.map(c => ({ ...c })),
+
+    codRules: (card.codRules || []).map(rule => ({
+      ...rule,
+      id: rule.id || crypto.randomUUID(),
+      minOrderValue: String(rule.minOrderValue ?? 0),
+      maxOrderValue: rule.maxOrderValue == null ? '' : String(rule.maxOrderValue),
+      value: String(rule.value ?? 0),
+    })),
   });
 
   setEditing(true);
   setShowEditor(true);
 }
-
 
   function duplicateCard(card) {
     const copy = {
@@ -399,8 +465,15 @@ function openEditCard(card) {
         ZONES.map(zone => [zone, [...card.rates[zone]]])
       ),
       charges: card.charges.map(c => ({ ...c })),
+      codRules: (card.codRules || []).map(rule => ({
+  ...rule,
+  id: crypto.randomUUID(),
+  minOrderValue: String(rule.minOrderValue ?? 0),
+  maxOrderValue: rule.maxOrderValue == null ? '' : String(rule.maxOrderValue),
+  value: String(rule.value ?? 0),
+})),
     };
-
+      setSelectedZone('A');
     setForm(copy);
     setEditing(false);
     setShowEditor(true);
@@ -1525,43 +1598,60 @@ async function importCSV() {
                 <span className="rm-mini-tag">INR</span>
               </div>
 
-              <div className="rm-rate-matrix-wrap">
-                <table className="rm-rate-matrix">
-                  <thead>
-                    <tr>
-                      <th>Zone</th>
-                      {form.slabs.map(slab => (
-                        <th key={slab.id}>{slab.label}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {ZONES.map(zone => (
-                      <tr key={zone}>
-                        <td><span className="rm-zone-chip">{zone}</span></td>
-                        {form.slabs.map((slab, index) => (
-                          <td key={slab.id}>
-                            <div className="rm-price-input">
-                              <span>₹</span>
-                              
-<input
-  type="number"
-  min="0"
-  step="0.01"
-  value={form.rates[zone]?.[index] ?? ''}
-  onChange={e => updateRate(zone, index, e.target.value)}
-  placeholder="Leave blank"
-/>
+             {/* ZONE SELECTOR */}
+<div className="rm-zone-section">
+  <div className="rm-section-heading">
+    <div>
+      <h3>Zone-wise Shipping Rates</h3>
+      <p>Select a zone to manage its weight-based prices.</p>
+    </div>
+  </div>
 
-                              
-                            </div>
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+  <div className="rm-zone-tabs">
+    {ZONES.map(zone => (
+      <button
+        type="button"
+        key={zone}
+        className={`rm-zone-tab ${selectedZone === zone ? 'active' : ''}`}
+        onClick={() => setSelectedZone(zone)}
+      >
+        Zone {zone}
+      </button>
+    ))}
+  </div>
+
+  <div className="rm-slab-price-list">
+    {form.slabs.map((slab, index) => (
+      <div className="rm-slab-price-row" key={slab.id}>
+        <div className="rm-slab-price-info">
+          <strong>{slab.label}</strong>
+          <small>{slab.from}g – {slab.to}g</small>
+        </div>
+
+        <label className="rm-zone-price-field">
+          Rate for Zone {selectedZone}
+          <div className="rm-price-input">
+            <span>₹</span>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={form.rates[selectedZone]?.[index] ?? ''}
+              onChange={e =>
+                updateRate(selectedZone, index, e.target.value)
+              }
+              placeholder="Enter rate"
+            />
+          </div>
+        </label>
+      </div>
+    ))}
+
+    {form.slabs.length === 0 && (
+      <p className="rm-empty-state">Add weight slabs to enter zone rates.</p>
+    )}
+  </div>
+</div>
 
               <div className="rm-section-heading">
                 <div>
@@ -1611,8 +1701,121 @@ async function importCSV() {
                   </div>
                 ))}
               </div>
+                 {/* CUSTOM COD PRICING */}
+<div className="rm-cod-section">
+  <div className="rm-section-heading">
+    <div>
+      <h3>Custom COD Pricing</h3>
+      <p>Configure COD charges based on shipment order value.</p>
+    </div>
 
+    <button
+      type="button"
+      className="rm-add-cod-btn"
+      onClick={addCodRule}
+    >
+      <Plus size={15} />
+      Add COD Rule
+    </button>
+  </div>
+
+  <div className="rm-cod-rules-list">
+    {(form.codRules || []).map((rule, index) => (
+      <div className="rm-cod-rule-card" key={rule.id}>
+        <div className="rm-cod-rule-header">
+          <label className="rm-charge-toggle">
+            <input
+              type="checkbox"
+              checked={rule.enabled}
+              onChange={e =>
+                updateCodRule(index, 'enabled', e.target.checked)
+              }
+            />
+            <strong>COD Rule {index + 1}</strong>
+          </label>
+
+          <button
+            type="button"
+            className="rm-cod-delete-btn"
+            onClick={() => removeCodRule(index)}
+            title="Delete COD rule"
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
+
+        <div className="rm-cod-rule-fields">
+          <label>
+            Minimum Order Value (₹)
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={rule.minOrderValue}
+              onChange={e =>
+                updateCodRule(index, 'minOrderValue', e.target.value)
+              }
+              disabled={!rule.enabled}
+              placeholder="0"
+            />
+          </label>
+
+          <label>
+            Maximum Order Value (₹)
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={rule.maxOrderValue}
+              onChange={e =>
+                updateCodRule(index, 'maxOrderValue', e.target.value)
+              }
+              disabled={!rule.enabled}
+              placeholder="No upper limit"
+            />
+          </label>
+
+          <label>
+            Charge Type
+            <select
+              value={rule.type}
+              onChange={e =>
+                updateCodRule(index, 'type', e.target.value)
+              }
+              disabled={!rule.enabled}
+            >
+              <option value="FIXED">Fixed Amount (₹)</option>
+              <option value="PERCENTAGE">Percentage (%)</option>
+            </select>
+          </label>
+
+          <label>
+            COD Charge
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={rule.value}
+              onChange={e =>
+                updateCodRule(index, 'value', e.target.value)
+              }
+              disabled={!rule.enabled}
+              placeholder="Enter charge"
+            />
+          </label>
+        </div>
+      </div>
+    ))}
+
+    {(!form.codRules || form.codRules.length === 0) && (
+      <p className="rm-empty-state">
+        No COD pricing rules added. Click Add COD Rule to configure one.
+      </p>
+    )}
+  </div>
+</div>
               <div className="rm-section-heading">
+
                 <div>
                   <h3>Additional Charges</h3>
                   <p>Configure optional fixed or percentage-based charges.</p>

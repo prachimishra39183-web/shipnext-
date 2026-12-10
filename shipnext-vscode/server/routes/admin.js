@@ -3,6 +3,7 @@ const express = require('express');
 const prisma = require('../prisma');
 const { Prisma } = require('@prisma/client');
 const crypto = require('crypto');
+const { decryptValue } = require('../services/kycEncryption');
 const {
   authenticateToken,
   authorizeRole
@@ -15,12 +16,49 @@ const {
 
 } = require('../utils/shippingPricing');
 
+
 const {
   getPincodeZone,
   getPickupAndDeliveryZones,
 } = require('../utils/shippingZone');
 
+const {
+  getRefrensAccessToken,
+  getRefrensInvoices,
+  createRefrensInvoice,
+} = require('../services/refrensService');
+
 const router = express.Router();
+
+// ==========================================
+// REFRENS INVOICE CONNECTION TEST
+// ==========================================
+router.get(
+  '/refrens/invoices-test',
+  authenticateToken,
+  authorizeRole('ADMIN'),
+  async (req, res) => {
+    try {
+      const result = await getRefrensInvoices();
+
+      return res.json({
+        success: true,
+        connected: true,
+        message: 'Refrens invoice API is accessible.',
+        totalInvoices: result.total,
+        latestInvoice: result.invoices[0] || null,
+      });
+    } catch (error) {
+      console.error('Refrens invoice test failed:', error.message);
+
+      return res.status(502).json({
+        success: false,
+        connected: false,
+        message: error.message,
+      });
+    }
+  }
+);
 
 
 // GET ALL REGISTERED CUSTOMERS
@@ -646,7 +684,8 @@ router.patch(
   }
 );
 
-// UPDATE SHIPMENT STATUS AND CREATE CUSTOMER NOTIFICATION
+// UPDATE SHIPMENT STATUS, CREATE NOTIFICATION
+// AND AUTOMATICALLY REFUND WALLET ON CANCELLATION
 router.patch(
   '/shipments/:id/status',
   authenticateToken,
@@ -654,6 +693,7 @@ router.patch(
   async (req, res) => {
     try {
       const { status } = req.body;
+      const { id } = req.params;
 
       const validStatuses = [
         'PENDING',
@@ -673,27 +713,6 @@ router.patch(
         });
       }
 
-      const shipment = await prisma.shipment.findUnique({
-        where: { id: req.params.id },
-      });
-
-      if (!shipment) {
-        return res.status(404).json({
-          success: false,
-          message: 'Shipment not found.',
-        });
-      }
-
-      // Avoid duplicate notifications when status has not changed.
-      if (shipment.status === status) {
-        return res.json({
-          success: true,
-          message: 'Shipment already has this status.',
-          shipment,
-          notificationCreated: false,
-        });
-      }
-
       const notificationDetails = {
         PENDING: {
           title: 'Shipment Pending',
@@ -707,27 +726,27 @@ router.patch(
         },
         PICKED_UP: {
           title: 'Parcel Picked Up',
-          message: 'Your parcel has been picked up and is on its way to the next facility.',
+          message: 'Your parcel has been picked up.',
           type: 'PICKUP',
         },
         IN_TRANSIT: {
           title: 'Shipment In Transit',
-          message: 'Your shipment is moving through our delivery network.',
+          message: 'Your parcel is moving through our delivery network.',
           type: 'TRANSIT',
         },
         OUT_FOR_DELIVERY: {
           title: 'Out for Delivery',
-          message: 'Your parcel is out for delivery. Please keep your phone available.',
+          message: 'Your parcel is out for delivery.',
           type: 'DELIVERY',
         },
         DELIVERED: {
           title: 'Shipment Delivered',
-          message: 'Your parcel has been marked as delivered successfully.',
+          message: 'Your parcel has been delivered successfully.',
           type: 'DELIVERED',
         },
         CANCELLED: {
           title: 'Shipment Cancelled',
-          message: 'Your shipment has been cancelled. Please contact ShipNext support if you need assistance.',
+          message: 'Your shipment has been cancelled.',
           type: 'SHIPMENT',
         },
         RTO: {
@@ -737,37 +756,189 @@ router.patch(
         },
       };
 
-      const details = notificationDetails[status];
+      const result = await prisma.$transaction(
+        async (tx) => {
+          const shipment = await tx.shipment.findUnique({
+            where: { id },
+          });
 
-      const [updatedShipment, notification] = await prisma.$transaction([
-        prisma.shipment.update({
-          where: { id: shipment.id },
-          data: { status },
-        }),
+          if (!shipment) {
+            throw new Error('SHIPMENT_NOT_FOUND');
+          }
 
-        prisma.notification.create({
-          data: {
-            userId: shipment.customerId,
-            title: details.title,
-            message: details.message,
-            type: details.type,
-            trackingId: shipment.trackingId,
-          },
-        }),
-      ]);
+          let refundIssued = false;
+          let refundAmount = '0.00';
+
+          // AUTOMATIC WALLET REFUND ON CANCELLATION
+          if (status === 'CANCELLED') {
+            const refundReference =
+              `REFUND-SHIPMENT-${shipment.trackingId}`;
+
+            // Find the original wallet booking debit.
+            const originalDebit =
+              await tx.walletTransaction.findUnique({
+                where: {
+                  reference: `SHIPMENT-${shipment.trackingId}`,
+                },
+              });
+
+            // COD shipments have no original wallet debit.
+            // Therefore, they are automatically excluded.
+            if (originalDebit) {
+              // Check whether this shipment was already refunded.
+              const existingRefund =
+                await tx.walletTransaction.findUnique({
+                  where: {
+                    reference: refundReference,
+                  },
+                });
+
+              if (!existingRefund) {
+                if (originalDebit.type !== 'DEBIT') {
+                  throw new Error('INVALID_ORIGINAL_DEBIT');
+                }
+
+                const wallet = await tx.wallet.findUnique({
+                  where: {
+                    userId: shipment.customerId,
+                  },
+                });
+
+                if (!wallet) {
+                  throw new Error('CUSTOMER_WALLET_NOT_FOUND');
+                }
+
+                const amount = originalDebit.amount;
+
+                if (Number(amount) <= 0) {
+                  throw new Error('INVALID_REFUND_AMOUNT');
+                }
+
+                const balanceBefore = wallet.balance;
+                const balanceAfter = balanceBefore.plus(amount);
+
+                // Update wallet balance.
+                await tx.wallet.update({
+                  where: {
+                    id: wallet.id,
+                  },
+                  data: {
+                    balance: balanceAfter,
+                  },
+                });
+
+                // Create one unique refund transaction.
+                await tx.walletTransaction.create({
+                  data: {
+                    userId: shipment.customerId,
+                    walletId: wallet.id,
+                    type: 'CREDIT',
+                    amount,
+                    description:
+                      `Automatic wallet refund for cancelled shipment - ${shipment.trackingId}`,
+                    reference: refundReference,
+                    balanceBefore,
+                    balanceAfter,
+                    reason: 'Shipment cancellation refund',
+                    performedByAdminId: req.user.userId,
+                  },
+                });
+
+                refundIssued = true;
+                refundAmount = amount.toString();
+              }
+            }
+          }
+
+          // UPDATE SHIPMENT STATUS.
+          const statusChanged = shipment.status !== status;
+
+          const updatedShipment = statusChanged
+            ? await tx.shipment.update({
+                where: { id },
+                data: {
+                  status,
+                  ...(status === 'CANCELLED'
+                    ? { cancelledAt: new Date() }
+                    : {}),
+                },
+              })
+            : shipment;
+
+          // CREATE NOTIFICATION ONLY WHEN STATUS CHANGES.
+          let notificationCreated = false;
+
+          if (statusChanged) {
+            const details = notificationDetails[status];
+
+            await tx.notification.create({
+              data: {
+                userId: shipment.customerId,
+                title: details.title,
+                message: details.message,
+                type: details.type,
+                trackingId: shipment.trackingId,
+              },
+            });
+
+            notificationCreated = true;
+          }
+
+          return {
+            shipment: updatedShipment,
+            refundIssued,
+            refundAmount,
+            notificationCreated,
+          };
+        },
+        {
+          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        }
+      );
 
       return res.json({
         success: true,
-        message: 'Shipment status updated and customer notification created.',
-        shipment: updatedShipment,
-        notificationCreated: true,
+        message: result.refundIssued
+          ? `Shipment cancelled. ₹${result.refundAmount} refunded to customer wallet.`
+          : status === 'CANCELLED'
+            ? 'Shipment cancelled. No new wallet refund was required.'
+            : 'Shipment status updated successfully.',
+        shipment: result.shipment,
+        refundIssued: result.refundIssued,
+        refundAmount: result.refundAmount,
+        notificationCreated: result.notificationCreated,
       });
+
     } catch (error) {
-      console.error('Update shipment status error:', error);
+      if (error.message === 'SHIPMENT_NOT_FOUND') {
+        return res.status(404).json({
+          success: false,
+          message: 'Shipment not found.',
+        });
+      }
+
+      if (error.message === 'CUSTOMER_WALLET_NOT_FOUND') {
+        return res.status(400).json({
+          success: false,
+          message: 'Customer wallet not found. Refund was not processed.',
+        });
+      }
+
+      if (
+        error.message === 'INVALID_ORIGINAL_DEBIT' ||
+        error.message === 'INVALID_REFUND_AMOUNT'
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Original shipment payment is invalid. Refund was not processed.',
+        });
+      }
+
+      console.error('Update shipment status and refund error:', error);
 
       return res.status(500).json({
         success: false,
-        message: 'Unable to update shipment status.',
+        message: 'Unable to update shipment status or process refund.',
       });
     }
   }
@@ -1560,6 +1731,267 @@ router.patch(
   }
 );
 
+// ==========================================
+// REFRENS API CONNECTION TEST — ADMIN ONLY
+// ==========================================
+router.get(
+  '/refrens/test',
+  authenticateToken,
+  authorizeRole('ADMIN'),
+  async (req, res) => {
+    try {
+      const result = await getRefrensAccessToken();
+
+      return res.json({
+        success: true,
+        connected: true,
+        message: 'Refrens API connection successful.',
+        appName: result.appName
+      });
+    } catch (error) {
+      console.error('Refrens connection test failed:', error.message);
+
+      return res.status(502).json({
+        success: false,
+        connected: false,
+        message: 'Unable to connect to Refrens. Please check API credentials and account API access.'
+      });
+    }
+  }
+);
+
+
+// ==========================================
+// REFRENS INVOICE PREVIEW — NO INVOICE CREATED
+// ==========================================
+router.get(
+  '/refrens/preview/:invoiceId',
+  authenticateToken,
+  authorizeRole('ADMIN'),
+  async (req, res) => {
+    try {
+      const invoice = await prisma.shipmentInvoice.findUnique({
+        where: { id: req.params.invoiceId },
+        include: {
+          customer: {
+            select: {
+              name: true,
+              email: true,
+              companyName: true,
+              gstNumberEncrypted: true,
+            },
+          },
+          shipment: {
+            select: {
+              docketNumber: true,
+            },
+          },
+        },
+      });
+
+      if (!invoice) {
+        return res.status(404).json({
+          success: false,
+          message: 'ShipNext invoice not found.',
+        });
+      }
+
+      let customerGst = null;
+
+      try {
+        customerGst = decryptValue(
+          invoice.customer.gstNumberEncrypted
+        ) || null;
+      } catch (error) {
+        console.error('Preview GST decryption failed:', error.message);
+      }
+
+      return res.json({
+        success: true,
+        preview: {
+          invoiceNumber: invoice.invoiceNumber,
+          docketNumber: invoice.docketNumber,
+          customer: {
+            name: invoice.billingName || invoice.customer.companyName || invoice.customer.name,
+            email: invoice.customer.email,
+            gstin: customerGst,
+            address: invoice.billingAddress,
+            state: invoice.billingState,
+            pincode: invoice.billingPincode,
+          },
+          amounts: {
+            taxableAmount: Number(invoice.taxableAmount),
+            gstRate: Number(invoice.gstRate),
+            cgst: Number(invoice.cgstAmount),
+            sgst: Number(invoice.sgstAmount),
+            igst: Number(invoice.igstAmount),
+            totalTax: Number(invoice.totalTax),
+            totalAmount: Number(invoice.totalAmount),
+          },
+          refrensStatus: invoice.refrensStatus,
+        },
+      });
+    } catch (error) {
+      console.error('Refrens preview failed:', error.message);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to generate invoice preview.',
+      });
+    }
+  }
+);
+
+
+router.post(
+  '/refrens/create-test/:invoiceId',
+  authenticateToken,
+  authorizeRole('ADMIN'),
+  async (req, res) => {
+    try {
+      const invoice = await prisma.shipmentInvoice.findUnique({
+        where: { id: req.params.invoiceId },
+        include: {
+          customer: {
+            select: {
+              name: true,
+              email: true,
+              companyName: true,
+            },
+          },
+          shipment: {
+            select: {
+              docketNumber: true,
+            },
+          },
+        },
+      });
+
+      if (!invoice) {
+        return res.status(404).json({
+          success: false,
+          message: 'ShipNext invoice not found.',
+        });
+      }
+
+      if (invoice.refrensInvoiceId) {
+        return res.status(409).json({
+          success: false,
+          message: 'This invoice is already synced with Refrens.',
+          refrensInvoiceId: invoice.refrensInvoiceId,
+        });
+      }
+
+      const payload = {
+        invoiceTitle: `ShipNext Shipping Invoice - ${invoice.docketNumber}`,
+        invoiceNumber: invoice.invoiceNumber,
+        invoiceDate: invoice.invoiceDate.toISOString(),
+        invoiceType: 'INVOICE',
+        currency: 'INR',
+
+        billedTo: {
+          name:
+            invoice.billingName ||
+            invoice.customer.companyName ||
+            invoice.customer.name,
+          street: invoice.billingAddress || undefined,
+          pincode: invoice.billingPincode || undefined,
+          gstState: process.env.REFRENS_GST_STATE_CODE || '24',
+          country: 'IN',
+          email: invoice.customer.email || undefined,
+        },
+
+        items: [
+  {
+    name: `Shipping Charges - ${invoice.docketNumber}`,
+    rate: Number(invoice.shippingCharge),
+    quantity: 1,
+    gstRate: Number(invoice.gstRate),
+  },
+
+  ...(Number(invoice.codCharge) > 0
+    ? [
+        {
+          name: `COD Service Fee - ${invoice.docketNumber}`,
+          rate: Number(invoice.codCharge),
+          quantity: 1,
+          gstRate: 0,
+        },
+      ]
+    : []),
+],
+      };
+
+      const result = await createRefrensInvoice({
+        invoiceId: invoice.id,
+        payload,
+      });
+
+      await prisma.shipmentInvoice.update({
+        where: { id: invoice.id },
+        data: {
+          refrensInvoiceId: result.refrensInvoiceId,
+          refrensInvoiceNumber: result.refrensInvoiceNumber,
+          refrensPdfUrl: result.refrensPdfUrl,
+          refrensStatus: 'GENERATED',
+        },
+      });
+
+      return res.json({
+        success: true,
+        message: 'Test invoice created successfully in Refrens.',
+        refrens: result,
+      });
+    } catch (error) {
+      console.error('Refrens test invoice creation failed:', error);
+
+      return res.status(502).json({
+        success: false,
+        message: error.message,
+      });
+    }
+  }
+);
+
+// ==========================================
+// ADMIN BILLING - FETCH ALL INVOICES
+// ==========================================
+router.get(
+  '/billing',
+  authenticateToken,
+  authorizeRole('ADMIN'),
+  async (req, res) => {
+    try {
+      const invoices = await prisma.shipmentInvoice.findMany({
+        orderBy: {
+          invoiceDate: 'desc',
+        },
+        include: {
+          customer: {
+            select: {
+              name: true,
+              email: true,
+              companyName: true,
+            },
+          },
+        },
+      });
+
+      return res.json({
+        success: true,
+        total: invoices.length,
+        invoices,
+      });
+    } catch (error) {
+      console.error('Admin billing fetch failed:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to fetch billing records.',
+      });
+    }
+  }
+);
 
 
 module.exports = router;

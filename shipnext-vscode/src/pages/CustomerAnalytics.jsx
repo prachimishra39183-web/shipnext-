@@ -24,6 +24,8 @@ import {
   TileLayer,
   Marker,
   Popup,
+  GeoJSON,
+  useMap,
 } from 'react-leaflet';
 
 import 'leaflet/dist/leaflet.css';
@@ -154,7 +156,66 @@ const countCategory = (shipments, category) =>
 
 const INDIA_CENTER = [22.9734, 78.6569];
 
+const INDIA_STATES = [
+  'Andhra Pradesh',
+  'Arunachal Pradesh',
+  'Assam',
+  'Bihar',
+  'Chhattisgarh',
+  'Goa',
+  'Gujarat',
+  'Haryana',
+  'Himachal Pradesh',
+  'Jharkhand',
+  'Karnataka',
+  'Kerala',
+  'Madhya Pradesh',
+  'Maharashtra',
+  'Manipur',
+  'Meghalaya',
+  'Mizoram',
+  'Nagaland',
+  'Odisha',
+  'Punjab',
+  'Rajasthan',
+  'Sikkim',
+  'Tamil Nadu',
+  'Telangana',
+  'Tripura',
+  'Uttar Pradesh',
+  'Uttarakhand',
+  'West Bengal',
+  'Delhi',
+  'Jammu and Kashmir',
+  'Ladakh',
+  'Puducherry',
+  'Chandigarh',
+  'Andaman and Nicobar Islands',
+  'Lakshadweep',
+  'Dadra and Nagar Haveli and Daman and Diu',
+];
 
+const normalizeLocation = (value = '') =>
+  String(value)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/&/g, 'and')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+const getDeliveryState = (shipment) => {
+  const address = normalizeLocation(shipment.deliveryAddress);
+
+  return INDIA_STATES.find((state) => {
+    const normalizedState = normalizeLocation(state);
+
+    return (
+      ` ${address} `.includes(` ${normalizedState} `) ||
+      address === normalizedState
+    );
+  }) || null;
+};
 const normalize = (value) =>
   String(value || '').toUpperCase().replace(/[\s-]+/g, '_');
 
@@ -294,7 +355,6 @@ function ShipmentMap({ shipments }) {
     }))
     .filter((item) => item.position);
 
-  
 return (
   <div className="ca-map-wrapper">
     {markers.length === 0 ? (
@@ -319,16 +379,18 @@ return (
         />
 
         {markers.map((marker) => (
-          <Marker
-            key={marker.id}
-            position={marker.position}
-          >
-            <Popup>
-              <strong>{marker.trackingId}</strong>
-              <br />
-              {marker.status}
-            </Popup>
-          </Marker>
+         <Marker
+  key={marker.shipment.id || marker.shipment.trackingId}
+  position={marker.position}
+>
+  <Popup>
+    <strong>
+      {marker.shipment.trackingId || marker.shipment.awbNumber || 'Shipment'}
+    </strong>
+    <br />
+    {marker.shipment.status || 'Status unavailable'}
+  </Popup>
+</Marker>
         ))}
       </MapContainer>
     )}
@@ -336,7 +398,157 @@ return (
 );
 
 }
+function RtoStateLayer({
+  geoJson,
+  stateData,
+  selectedState,
+  onSelectState,
+}) {
+  const map = useMap();
 
+  useEffect(() => {
+    if (!geoJson) return;
+
+    const stateLookup = new Map(
+      stateData.map((item) => [
+        normalizeLocation(item.state),
+        item,
+      ])
+    );
+
+    const getStateName = (feature) =>
+      feature.properties?.NAME_1 ||
+      feature.properties?.ST_NM ||
+      feature.properties?.name ||
+      feature.properties?.NAME ||
+      '';
+
+    const getColor = (percentage) => {
+      if (percentage >= 50) return '#991b1b';
+      if (percentage >= 30) return '#dc2626';
+      if (percentage >= 15) return '#f97316';
+      if (percentage > 0) return '#fbbf24';
+      return '#334155';
+    };
+
+    const layer = L.geoJSON(geoJson, {
+      style: (feature) => {
+        const stateName = getStateName(feature);
+        const item = stateLookup.get(
+          normalizeLocation(stateName)
+        );
+
+        const isSelected =
+          normalizeLocation(stateName) ===
+          normalizeLocation(selectedState);
+
+        return {
+          fillColor: getColor(item?.rtoPercentage || 0),
+          color: isSelected ? '#ffffff' : '#64748b',
+          weight: isSelected ? 2.5 : 1,
+          fillOpacity: item ? 0.85 : 0.25,
+        };
+      },
+
+      onEachFeature: (feature, featureLayer) => {
+        const stateName = getStateName(feature);
+
+        const item = stateLookup.get(
+          normalizeLocation(stateName)
+        );
+
+        featureLayer.bindTooltip(
+          `${stateName} | Shipments: ${item?.totalShipments || 0} | RTO: ${item?.rtoShipments || 0} | RTO Rate: ${(item?.rtoPercentage || 0).toFixed(1)}%`
+        );
+
+        featureLayer.on({
+          click: () => {
+            onSelectState(stateName);
+          },
+        });
+      },
+    });
+
+    layer.addTo(map);
+
+    return () => {
+      map.removeLayer(layer);
+    };
+  }, [map, geoJson, stateData, selectedState, onSelectState]);
+
+  return null;
+}
+
+function RtoIndiaMap({
+  stateData,
+  selectedState,
+  onSelectState,
+}) {
+  const [geoJson, setGeoJson] = useState(null);
+  const [mapError, setMapError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    fetch(
+      'https://raw.githubusercontent.com/geohacker/india/master/state/india_state.geojson'
+    )
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error('Unable to load India map');
+        }
+        return response.json();
+      })
+      .then((data) => {
+        if (active) setGeoJson(data);
+      })
+      .catch(() => {
+        if (active) setMapError(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return (
+    <div className="ca-rto-map">
+      {mapError ? (
+        <p>Unable to load the India map. Please check your internet connection.</p>
+      ) : !geoJson ? (
+        <p>Loading India map...</p>
+      ) : (
+        <MapContainer
+          center={[22.9734, 78.6569]}
+          zoom={4}
+          scrollWheelZoom={false}
+          style={{
+            height: '480px',
+            width: '100%',
+            background: '#0f172a',
+            borderRadius: '12px',
+          }}
+        >
+          <RtoStateLayer
+            geoJson={geoJson}
+            stateData={stateData}
+            selectedState={selectedState}
+            onSelectState={onSelectState}
+          />
+        </MapContainer>
+      )}
+
+      <div className="ca-rto-map-legend">
+        <span>RTO Rate</span>
+        <span><i style={{ background: '#fbbf24' }} /> Below 15%</span>
+        <span><i style={{ background: '#f97316' }} /> 15–29%</span>
+        <span><i style={{ background: '#dc2626' }} /> 30–49%</span>
+        <span><i style={{ background: '#991b1b' }} /> 50%+</span>
+        <span><i style={{ background: '#334155' }} /> No matched data</span>
+      </div>
+    </div>
+  );
+}
 export default function CustomerAnalytics() {
   const [activeTab, setActiveTab] = useState('Overview');
   const [shipments, setShipments] = useState([]);
@@ -344,7 +556,8 @@ export default function CustomerAnalytics() {
   const [error, setError] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
-
+const [selectedRtoCity, setSelectedRtoCity] = useState('');
+const [selectedRtoState, setSelectedRtoState] = useState('');
   useEffect(() => {
     const fetchShipments = async () => {
       try {
@@ -403,6 +616,77 @@ export default function CustomerAnalytics() {
   }, [shipments, startDate, endDate]);
 
   
+  const rtoCityData = Object.values(
+  filtered.reduce((acc, shipment) => {
+    const city =
+      shipment.deliveryCity?.trim() ||
+      shipment.deliveryAddress?.trim() ||
+      'Location Not Available';
+
+    if (!acc[city]) {
+      acc[city] = {
+        city,
+        totalShipments: 0,
+        rtoShipments: 0,
+      };
+    }
+
+    acc[city].totalShipments += 1;
+
+    const hasRto =
+      getRtoRecords(shipment).length > 0 ||
+      getStatus(shipment).includes('RTO');
+
+    if (hasRto) {
+      acc[city].rtoShipments += 1;
+    }
+
+    return acc;
+  }, {})
+)
+
+  .map((item) => ({
+    ...item,
+    rtoPercentage:
+      item.totalShipments > 0
+        ? (item.rtoShipments / item.totalShipments) * 100
+        : 0,
+  }))
+  .sort((a, b) => b.rtoPercentage - a.rtoPercentage);
+
+  const rtoStateData = Object.values(
+  filtered.reduce((acc, shipment) => {
+    const state = getDeliveryState(shipment);
+
+    if (!state) return acc;
+
+    if (!acc[state]) {
+      acc[state] = {
+        state,
+        totalShipments: 0,
+        rtoShipments: 0,
+      };
+    }
+
+    acc[state].totalShipments += 1;
+
+    const hasRto =
+      getRtoRecords(shipment).length > 0 ||
+      getStatus(shipment).includes('RTO');
+
+    if (hasRto) {
+      acc[state].rtoShipments += 1;
+    }
+
+    return acc;
+  }, {})
+).map((item) => ({
+  ...item,
+  rtoPercentage:
+    item.totalShipments > 0
+      ? (item.rtoShipments / item.totalShipments) * 100
+      : 0,
+}));
 const stats = useMemo(() => {
   const total = shipments.length;
 
@@ -446,6 +730,40 @@ const stats = useMemo(() => {
     (record) => normalize(record.status) === 'DELIVERED_TO_SELLER'
   ).length;
 
+
+  const rtoStateData = Object.values(
+  filtered.reduce((acc, shipment) => {
+    const state = getDeliveryState(shipment);
+
+    if (!state) return acc;
+
+    if (!acc[state]) {
+      acc[state] = {
+        state,
+        totalShipments: 0,
+        rtoShipments: 0,
+      };
+    }
+
+    acc[state].totalShipments += 1;
+
+    const hasRto =
+      getRtoRecords(shipment).length > 0 ||
+      getStatus(shipment).includes('RTO');
+
+    if (hasRto) {
+      acc[state].rtoShipments += 1;
+    }
+
+    return acc;
+  }, {})
+).map((item) => ({
+  ...item,
+  rtoPercentage:
+    item.totalShipments > 0
+      ? (item.rtoShipments / item.totalShipments) * 100
+      : 0,
+}));
   return {
     total,
     pending,
@@ -719,6 +1037,163 @@ const statusRows = [
           <Section title="Shipment Location Map">
             <ShipmentMap shipments={filtered} />
           </Section>
+
+{/* INDIA RTO HEATMAP */}
+
+<Section title="India RTO Performance Heatmap">
+  <RtoIndiaMap
+    stateData={rtoStateData}
+    selectedState={selectedRtoState}
+    onSelectState={setSelectedRtoState}
+  />
+</Section>
+
+{/* RTO PERFORMANCE BY CITY */}
+
+<Section title="RTO Performance by Delivery City">
+  <div className="ca-table-wrap ca-rto-section">
+    <table className="ca-rto-table">
+      <thead>
+        <tr>
+          <th>Delivery Location</th>
+          <th>Total Shipments</th>
+          <th>RTO Shipments</th>
+          <th>RTO %</th>
+        </tr>
+      </thead>
+
+      <tbody>
+        {rtoCityData.length > 0 ? (
+          rtoCityData.map((item) => (
+            <tr
+              key={item.city}
+              className={
+                selectedRtoCity === item.city
+                  ? 'ca-rto-selected'
+                  : ''
+              }
+            >
+              <td>
+                <button
+                  type="button"
+                  className="ca-rto-city-btn"
+                  onClick={() => setSelectedRtoCity(item.city)}
+                >
+                  {item.city}
+                </button>
+              </td>
+              <td>{item.totalShipments}</td>
+              <td>{item.rtoShipments}</td>
+              <td>{item.rtoPercentage.toFixed(2)}%</td>
+            </tr>
+          ))
+        ) : (
+          <tr>
+            <td colSpan="4">
+              No delivery location data available.
+            </td>
+          </tr>
+        )}
+      </tbody>
+    </table>
+  </div>
+</Section>
+
+{/* SELECTED CITY RTO SHIPMENT DETAILS */}
+
+{selectedRtoCity && (
+  <Section
+    title={`RTO Shipment Details — ${selectedRtoCity}`}
+    action={
+      <button
+        type="button"
+        className="ca-rto-clear"
+        onClick={() => setSelectedRtoCity('')}
+      >
+        Clear Selection
+      </button>
+    }
+  >
+    <div className="ca-table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Tracking ID</th>
+            <th>Shipment Status</th>
+            <th>RTO Record Status</th>
+            <th>RTO Records</th>
+            <th>Booking Date</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          {filtered
+            .filter((shipment) => {
+              const city =
+                shipment.deliveryCity?.trim() ||
+                shipment.deliveryAddress?.trim() ||
+                'Location Not Available';
+
+              return (
+                city === selectedRtoCity &&
+                (
+                  getRtoRecords(shipment).length > 0 ||
+                  getStatus(shipment).includes('RTO')
+                )
+              );
+            })
+            .map((shipment) => {
+              const records = getRtoRecords(shipment);
+
+              return (
+                <tr key={shipment.id}>
+                  <td>
+                    {shipment.trackingId ||
+                      shipment.courierAwb ||
+                      '—'}
+                  </td>
+                  <td>
+                    {getStatus(shipment).replace(/_/g, ' ')}
+                  </td>
+                  <td>
+                    {records.length
+                      ? records.map((record) =>
+                          normalize(record.status).replace(/_/g, ' ')
+                        ).join(', ')
+                      : 'No RTO record'}
+                  </td>
+                  <td>{records.length}</td>
+                  <td>{formatDate(getDate(shipment))}</td>
+                </tr>
+              );
+            })}
+
+          {!filtered.some((shipment) => {
+            const city =
+              shipment.deliveryCity?.trim() ||
+              shipment.deliveryAddress?.trim() ||
+              'Location Not Available';
+
+            return (
+              city === selectedRtoCity &&
+              (
+                getRtoRecords(shipment).length > 0 ||
+                getStatus(shipment).includes('RTO')
+              )
+            );
+          }) && (
+            <tr>
+              <td colSpan="5">
+                No RTO shipments found for this location.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  </Section>
+)}
+
         </>
       )}
 
@@ -1011,84 +1486,212 @@ const statusRows = [
         </>
       )}
 
-      {activeTab === 'RTO' && (
-        <>
-          <div className="ca-metric-grid">
-            <MetricCard label="RTO %" value={stats.rtoPercent} color="red" />
-            <MetricCard label="RTO Delivered" value={stats.rtoDelivered} color="orange" />
-            <MetricCard label="RTO In Transit" value={stats.rtoInTransit} color="purple" />
+    
+{activeTab === 'RTO' && (
+  <>
+    <div className="ca-metric-grid">
+      <MetricCard label="RTO %" value={stats.rtoPercent} color="red" />
+      <MetricCard label="RTO Delivered" value={stats.rtoDelivered} color="orange" />
+      <MetricCard label="RTO In Transit" value={stats.rtoInTransit} color="purple" />
+    </div>
+
+    <Section title="RTO Shipment Distribution">
+      <div className="ca-chart">
+        <ResponsiveContainer width="100%" height={300}>
+          <LineChart data={[
+            { name: 'Initiated', value: filtered.flatMap(getRtoRecords).filter(r => normalize(r.status) === 'INITIATED').length },
+            { name: 'In Transit', value: filtered.flatMap(getRtoRecords).filter(r => normalize(r.status) === 'IN_TRANSIT').length },
+            { name: 'Out for Delivery', value: filtered.flatMap(getRtoRecords).filter(r => normalize(r.status) === 'OUT_FOR_DELIVERY').length },
+            { name: 'Delivered to Seller', value: filtered.flatMap(getRtoRecords).filter(r => normalize(r.status) === 'DELIVERED_TO_SELLER').length },
+            { name: 'Cancelled', value: filtered.flatMap(getRtoRecords).filter(r => normalize(r.status) === 'CANCELLED').length },
+          ]}>
+            <CartesianGrid strokeDasharray="3 3" />
+            <XAxis dataKey="name" />
+            <YAxis allowDecimals={false} />
+            <Tooltip />
+            <Line type="monotone" dataKey="value" stroke="#ef4444" strokeWidth={3} />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+    </Section>
+
+  <Section title="RTO Performance by Delivery City">
+  <div className="ca-table-wrap ca-rto-section">
+    <table className="ca-rto-table">
+      <thead>
+        <tr>
+          <th>Delivery Location</th>
+          <th>Total Shipments</th>
+          <th>RTO Shipments</th>
+          <th>RTO %</th>
+        </tr>
+      </thead>
+
+      <tbody>
+        {rtoCityData.length > 0 ? (
+          rtoCityData.map((item) => (
+            <tr
+              key={item.city}
+              className={
+                selectedRtoCity === item.city ? 'ca-rto-selected' : ''
+              }
+            >
+              <td>
+                <button
+                  type="button"
+                  className="ca-rto-city-btn"
+                  onClick={() => setSelectedRtoCity(item.city)}
+                >
+                  {item.city}
+                </button>
+              </td>
+              <td>{item.totalShipments}</td>
+              <td>{item.rtoShipments}</td>
+              <td>{item.rtoPercentage.toFixed(2)}%</td>
+            </tr>
+          ))
+        ) : (
+          <tr>
+            <td colSpan="4">No delivery location data available.</td>
+          </tr>
+        )}
+      </tbody>
+    </table>
+  </div>
+</Section>
+
+{selectedRtoCity && (
+  <Section
+    title={`RTO Shipment Details — ${selectedRtoCity}`}
+    action={
+      <button
+        type="button"
+        className="ca-rto-clear"
+        onClick={() => setSelectedRtoCity('')}
+      >
+        Clear Selection
+      </button>
+    }
+  >
+    <div className="ca-table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Tracking ID</th>
+            <th>Shipment Status</th>
+            <th>RTO Record Status</th>
+            <th>RTO Records</th>
+            <th>Booking Date</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          {filtered
+            .filter((shipment) => {
+              const city =
+                shipment.deliveryCity?.trim() ||
+                shipment.deliveryAddress?.trim() ||
+                'Location Not Available';
+
+              return (
+                city === selectedRtoCity &&
+                (
+                  getRtoRecords(shipment).length > 0 ||
+                  getStatus(shipment).includes('RTO')
+                )
+              );
+            })
+            .map((shipment) => {
+              const records = getRtoRecords(shipment);
+
+              return (
+                <tr key={shipment.id}>
+                  <td>
+                    {shipment.trackingId || shipment.courierAwb || '—'}
+                  </td>
+                  <td>{getStatus(shipment).replace(/_/g, ' ')}</td>
+                  <td>
+                    {records.length
+                      ? records.map((record) =>
+                          normalize(record.status).replace(/_/g, ' ')
+                        ).join(', ')
+                      : 'No RTO record'}
+                  </td>
+                  <td>{records.length}</td>
+                  <td>{formatDate(getDate(shipment))}</td>
+                </tr>
+              );
+            })}
+
+          {!filtered.some((shipment) => {
+            const city =
+              shipment.deliveryCity?.trim() ||
+              shipment.deliveryAddress?.trim() ||
+              'Location Not Available';
+
+            return (
+              city === selectedRtoCity &&
+              (
+                getRtoRecords(shipment).length > 0 ||
+                getStatus(shipment).includes('RTO')
+              )
+            );
+          }) && (
+            <tr>
+              <td colSpan="5">
+                No RTO shipments found for this location.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+
+    </div>
+  </Section>
+  
+)}
+<Section title="India RTO Heatmap">
+  <RtoIndiaMap
+    stateData={rtoStateData}
+    selectedState={selectedRtoState}
+    onSelectState={setSelectedRtoState}
+  />
+
+  {selectedRtoState && (
+    <div className="ca-rto-state-details">
+      <h3>{selectedRtoState}</h3>
+
+      {(() => {
+        const item = rtoStateData.find(
+          (state) =>
+            normalizeLocation(state.state) ===
+            normalizeLocation(selectedRtoState)
+        );
+
+        return item ? (
+          <div>
+            <p>Total Shipments: {item.totalShipments}</p>
+            <p>RTO Shipments: {item.rtoShipments}</p>
+            <p>RTO Percentage: {item.rtoPercentage.toFixed(2)}%</p>
           </div>
+        ) : (
+          <p>No shipment data matched this state.</p>
+        );
+      })()}
 
-          <Section title="RTO Shipment Distribution">
-            <div className="ca-chart">
-              <ResponsiveContainer width="100%" height={300}>
-                
-<LineChart data={[
-  { name: 'Initiated', value: shipments.flatMap(getRtoRecords).filter(r => normalize(r.status) === 'INITIATED').length },
-  { name: 'In Transit', value: shipments.flatMap(getRtoRecords).filter(r => normalize(r.status) === 'IN_TRANSIT').length },
-  { name: 'Out for Delivery', value: shipments.flatMap(getRtoRecords).filter(r => normalize(r.status) === 'OUT_FOR_DELIVERY').length },
-  { name: 'Delivered to Seller', value: shipments.flatMap(getRtoRecords).filter(r => normalize(r.status) === 'DELIVERED_TO_SELLER').length },
-  { name: 'Cancelled', value: shipments.flatMap(getRtoRecords).filter(r => normalize(r.status) === 'CANCELLED').length },
-]}>
-  <CartesianGrid strokeDasharray="3 3" />
-  <XAxis dataKey="name" />
-  <YAxis allowDecimals={false} />
-  <Tooltip />
-  <Line type="monotone" dataKey="value" stroke="#ef4444" strokeWidth={3} />
-</LineChart>
+      <button
+        type="button"
+        onClick={() => setSelectedRtoState('')}
+      >
+        Clear State Selection
+      </button>
+    </div>
+  )}
+</Section>
 
-              </ResponsiveContainer>
-            </div>
-          </Section>
+  </>
+)}
 
-          <Section title="RTO by Pickup City">
-            <div className="ca-table-wrap">
-              <table>
-                <thead><tr><th>Pickup City</th><th>Total</th><th>RTO</th><th>RTO %</th></tr></thead>
-                
-<tbody>
-  {(() => {
-    const cityGroups = {};
-
-    filtered.forEach((shipment) => {
-      const city = getPickupCity(shipment) || 'Unknown';
-
-      if (!cityGroups[city]) {
-        cityGroups[city] = {
-          shipments: 0,
-          rtoShipments: 0,
-          rtoRecords: 0,
-        };
-      }
-
-      cityGroups[city].shipments += 1;
-
-      const records = getRtoRecords(shipment);
-
-      if (records.length > 0) {
-        cityGroups[city].rtoShipments += 1;
-        cityGroups[city].rtoRecords += records.length;
-      }
-    });
-
-    return Object.entries(cityGroups).map(([city, data]) => (
-      <tr key={city}>
-        <td>{city}</td>
-        <td>{data.shipments}</td>
-        <td>{data.rtoShipments}</td>
-        <td>{data.rtoRecords}</td>
-        <td>{percentage(data.rtoShipments, data.shipments)}</td>
-      </tr>
-    ));
-  })()}
-</tbody>
-
-   </table>
-            </div>
-            <p className="ca-info">State-wise and city-wise RTO reporting requires reliable state and destination-location fields.</p>
-          </Section>
-        </>
-      )}
 
       <footer className="ca-footer">
         Analytics are calculated from shipment records available to your ShipNext account.

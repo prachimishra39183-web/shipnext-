@@ -28,7 +28,10 @@ const cardInclude = {
       zoneRates: true
     }
   },
-  charges: true
+  charges: true,
+  codRules: {
+    orderBy: { minOrderValue: 'asc' }
+  }
 };
 
 function validateCard(data) {
@@ -136,7 +139,49 @@ function validateCard(data) {
       return 'One or more additional charges are invalid.';
     }
   }
+  // Validate COD pricing rules
+  if (data.codRules !== undefined && !Array.isArray(data.codRules)) {
+    return 'Invalid COD pricing rules.';
+  }
 
+  const codRules = data.codRules || [];
+
+  for (const rule of codRules) {
+    if (
+      !['FIXED', 'PERCENTAGE'].includes(rule.type) ||
+      !Number.isFinite(Number(rule.minOrderValue)) ||
+      Number(rule.minOrderValue) < 0 ||
+      (
+        rule.maxOrderValue !== null &&
+        rule.maxOrderValue !== '' &&
+        (
+          !Number.isFinite(Number(rule.maxOrderValue)) ||
+          Number(rule.maxOrderValue) <= Number(rule.minOrderValue)
+        )
+      ) ||
+      !Number.isFinite(Number(rule.value)) ||
+      Number(rule.value) < 0 ||
+      (rule.enabled !== undefined && typeof rule.enabled !== 'boolean')
+    ) {
+      return 'One or more COD pricing rules are invalid.';
+    }
+  }
+
+  const sortedCodRules = [...codRules].sort(
+    (a, b) => Number(a.minOrderValue) - Number(b.minOrderValue)
+  );
+
+  for (let i = 1; i < sortedCodRules.length; i++) {
+    const previousMax = sortedCodRules[i - 1].maxOrderValue;
+
+    if (
+      previousMax === null ||
+      previousMax === '' ||
+      Number(sortedCodRules[i].minOrderValue) <= Number(previousMax)
+    ) {
+      return 'COD pricing ranges must not overlap.';
+    }
+  }
   if (
     data.isActive !== undefined &&
     typeof data.isActive !== 'boolean'
@@ -182,6 +227,18 @@ function prepareCharges(data) {
   }));
 }
 
+function prepareCodRules(data) {
+  return (data.codRules || []).map(rule => ({
+    minOrderValue: Number(rule.minOrderValue),
+    maxOrderValue:
+      rule.maxOrderValue === '' || rule.maxOrderValue === null
+        ? null
+        : Number(rule.maxOrderValue),
+    type: rule.type,
+    value: Number(rule.value),
+    enabled: rule.enabled !== false
+  }));
+}
 async function recordHistory(tx, rateMasterId, adminId, action, details) {
   return tx.rateMasterHistory.create({
     data: {
@@ -251,7 +308,17 @@ router.get(
           ])
         ),
         charges: rate.charges,
-        assignments: rate.assignments
+codRules: rate.codRules.map(rule => ({
+  id: rule.id,
+  minOrderValue: Number(rule.minOrderValue),
+  maxOrderValue: rule.maxOrderValue === null
+    ? null
+    : Number(rule.maxOrderValue),
+  type: rule.type,
+  value: Number(rule.value),
+  enabled: rule.enabled
+})),
+assignments: rate.assignments
       }));
 
       res.json({ success: true, rates: cards });
@@ -356,9 +423,9 @@ router.put(
           where: { rateMasterId: req.params.id }
         });
 
-        await tx.rateMasterCharge.deleteMany({
-          where: { rateMasterId: req.params.id }
-        });
+        await tx.rateMasterCodRule.deleteMany({
+  where: { rateMasterId: req.params.id }
+});
 
         const updated = await tx.rateMaster.update({
           where: { id: req.params.id },
@@ -805,8 +872,11 @@ router.post(
                 create: prepareSlabs(payload)
               },
               charges: {
-                create: prepareCharges(payload)
-              }
+  create: prepareCharges(req.body)
+},
+codRules: {
+  create: prepareCodRules(req.body)
+}
             },
             include: cardInclude
           });

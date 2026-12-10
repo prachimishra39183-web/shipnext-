@@ -1,25 +1,17 @@
 import {
-  LayoutDashboard,
   Package,
   WalletCards,
-  Headset,
-  UserRound,
-  Settings,
-  FileText,
-
-  ArrowLeft,
-  LogOut,
   CreditCard,
-    Truck,
+  Truck,
   CheckCircle2,
-  ChartNoAxesCombined ,
-Zap,
-ChevronDown,
-ChevronRight,
-PlusCircle,
-Calculator,
-Ticket,
-PackageSearch,
+  Zap,
+  ChevronDown,
+  ChevronRight,
+  UserRound,
+  PlusCircle,
+  Calculator,
+  Ticket,
+  PackageSearch,
 } from 'lucide-react';
 
 import {
@@ -69,16 +61,11 @@ const [myShipments, setMyShipments] = useState([]);
 const [walletBalance, setWalletBalance] = useState(0);
 const [loadingDashboardData, setLoadingDashboardData] = useState(true);
 const navigate = useNavigate();
-const [paymentsOpen, setPaymentsOpen] = useState(false);
+
 const [ndrCount, setNdrCount] = useState(0);
 const [rtoCount, setRtoCount] = useState(0);
 const [loadingExceptions, setLoadingExceptions] = useState(true);
-const handleLogout = () => {
-  sessionStorage.removeItem('shipnextToken');
-  sessionStorage.removeItem('shipnextUser');
 
-  navigate('/login', { replace: true });
-};
   const fetchNotifications = async () => {
         if (bookingAccess) {
       setLoadingNotifications(false);
@@ -449,118 +436,9 @@ const walletActivityData = Array.from({ length: 6 }, (_, index) => {
   };
 });
   return (
-    <div className="dashboard">
-     <aside className="sn-customer-sidebar sn-collapsible-sidebar">
-     <div className="sn-sidebar-hover-arrow">
-  <ChevronRight size={16} />
-</div>
-  <div className="sn-customer-sidebar-brand">
-    <img
-      src="/logo.jpeg"
-      alt="ShipNext Logo"
-      className="sn-customer-sidebar-logo"
-    />
-  </div>
+  <main className="dashboard-main" id="overview">
+    {/* Keep your existing dashboard header and content here */}
 
-  <p className="sn-customer-sidebar-label">MAIN MENU</p>
-
-  <nav className="sn-customer-sidebar-nav">
-
-    <a href="#overview" className="sn-customer-nav-link active">
-      <LayoutDashboard size={19} />
-      <span>Dashboard</span>
-    </a>
-    <Link to="/analytics" className="sn-customer-nav-link">
-  <ChartNoAxesCombined size={19} />
-  <span>Analytics</span>
-</Link>
-           
-           <Link to="/shipment-management" className="sn-customer-nav-link">
-  <Truck size={19} />
-  <span>Shipments</span>
-</Link>
-    <Link to="/shipments" className="sn-customer-nav-link">
-      <Package size={19} />
-      <span>Ship Parcel</span>
-    </Link>
-
-
-    <div className="sn-customer-menu-group">
-
-      <button
-        type="button"
-        className="sn-customer-menu-toggle"
-        onClick={() => setPaymentsOpen(!paymentsOpen)}
-      >
-        <span className="sn-customer-menu-title">
-          <WalletCards size={19} />
-          Payments
-        </span>
-
-        <ChevronDown
-          size={17}
-          className={paymentsOpen ? 'rotated' : ''}
-        />
-      </button>
-
-      {paymentsOpen && (
-        <div className="sn-customer-submenu">
-          <Link to="/settlement">
-            Settlement
-          </Link>
-
-          <Link to="/wallet">
-            Wallet
-          </Link>
-
-          <Link to="/billing">
-            <FileText size={17} />
-            Billing
-          </Link>
-        </div>
-      )}
-
-    </div>
-
-    <Link to="/cod-remittance" className="sn-customer-nav-link">
-      <WalletCards size={19} />
-      <span>COD Remittance</span>
-    </Link>
-
-    <Link to="/support" className="sn-customer-nav-link">
-      <Headset size={19} />
-      <span>Support Tickets</span>
-    </Link>
-
-    <Link to="/profile" className="sn-customer-nav-link">
-      <UserRound size={19} />
-      <span>My Profile</span>
-    </Link>
-
-    <Link to="/settings" className="sn-customer-nav-link">
-      <Settings size={19} />
-      <span>Settings</span>
-    </Link>
-
-  </nav>
-
-  <div className="sn-customer-sidebar-bottom">
-    <Link to="/">
-      <ArrowLeft size={17} />
-      Back to Website
-    </Link>
-  </div>
-
-  <button
-    className="sn-customer-logout-btn"
-    onClick={handleLogout}
-  >
-    <LogOut size={18} />
-    Logout
-  </button>
-
-</aside>
-      <main className="dashboard-main" id="overview">
         
 <header className="dashboard-header">
   <div>
@@ -632,7 +510,7 @@ const walletActivityData = Array.from({ length: 6 }, (_, index) => {
 <section className="dashboard-stats">
 
   {/* TOTAL SHIPMENTS */}
-  <Link to="/shipments" className="stat-card stat-card-link stat-graph-blue">
+  <Link to="/shipment-management" className="stat-card stat-card-link stat-graph-blue">
     <div className="stat-card-top">
       <span>Total Shipments</span>
       <div className="stat-icon">
@@ -980,7 +858,7 @@ const walletActivityData = Array.from({ length: 6 }, (_, index) => {
           © {new Date().getFullYear()} ShipNext. All rights reserved.
         </footer>
       </main>
-    </div>
+  
   );
 }
 

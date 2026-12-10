@@ -1,11 +1,15 @@
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useId } from 'react';
 import QRCode from 'qrcode';
 import JsBarcode from 'jsbarcode';
 
 function DocketSlip({ shipment, documentType = 'docket' }) {
   const [qrCode, setQrCode] = useState('');
   const barcodeRef = useRef(null);
+  const componentId = useId().replace(/:/g, '');
+
+const docketId = `shipnext-docket-${componentId}`;
+const labelId = `shipnext-label-${componentId}`;
   const courierAwb =
   shipment?.courierAwb ||
   shipment?.awbNumber ||
@@ -66,20 +70,30 @@ const paymentMode = shipment.paymentMode || 'PREPAID';
 
 const printSection = (section) => {
   const isDocket = section === 'docket';
+  const targetId = isDocket ? docketId : labelId;
 
-  const element = document.getElementById(
-    isDocket ? 'shipnext-docket' : 'shipnext-label'
-  );
+  const element = document.getElementById(targetId);
 
   if (!element) {
     alert(isDocket ? 'Docket not found.' : 'Shipping label not found.');
     return;
   }
 
-  // Remove any previous print styling
-  const oldStyle = document.getElementById('shipnext-print-style');
-  if (oldStyle) oldStyle.remove();
+  // Remove previous temporary print elements
+  document.getElementById('shipnext-print-root')?.remove();
+  document.getElementById('shipnext-print-style')?.remove();
 
+  // Create a separate print-only container
+  const printRoot = document.createElement('div');
+  printRoot.id = 'shipnext-print-root';
+
+  // Copy only the selected document
+  const printClone = element.cloneNode(true);
+  printRoot.appendChild(printClone);
+
+  document.body.appendChild(printRoot);
+
+  // Create isolated print styling
   const printStyle = document.createElement('style');
   printStyle.id = 'shipnext-print-style';
 
@@ -94,33 +108,51 @@ const printSection = (section) => {
       html, body {
         margin: 0 !important;
         padding: 0 !important;
+        width: 100% !important;
         background: white !important;
       }
 
-      body * {
-        visibility: hidden !important;
+      body > *:not(#shipnext-print-root) {
+        display: none !important;
       }
+#shipnext-print-root {
+  display: block !important;
+  position: relative !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  width: ${isDocket ? '100%' : '4in'} !important;
+  height: ${isDocket ? 'auto' : '6in'} !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  background: #ffffff !important;
+}
 
-      #${isDocket ? 'shipnext-docket' : 'shipnext-label'},
-      #${isDocket ? 'shipnext-docket' : 'shipnext-label'} * {
-        visibility: visible !important;
-      }
+#shipnext-print-root > * {
+  display: ${isDocket ? 'block' : 'flex'} !important;
+  flex-direction: column !important;
+  position: relative !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  width: ${isDocket ? '100%' : '4in'} !important;
+  height: ${isDocket ? 'auto' : '6in'} !important;
+  min-height: ${isDocket ? '0' : '6in'} !important;
+  max-height: ${isDocket ? 'none' : '6in'} !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+  background: #ffffff !important;
+  color: #111827 !important;
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+}
 
-      #${isDocket ? 'shipnext-docket' : 'shipnext-label'} {
-        position: absolute !important;
-        top: 0 !important;
-        left: 0 !important;
-        ${isDocket
-          ? 'width: 100% !important; max-width: 100% !important;'
-          : 'width: 4in !important; height: 6in !important;'}
-        margin: 0 !important;
-        background: white !important;
-        overflow: visible !important;
-        -webkit-print-color-adjust: exact !important;
-        print-color-adjust: exact !important;
-      }
-
-      .no-print {
+#shipnext-print-root * {
+  visibility: visible !important;
+  opacity: 1 !important;
+  color-adjust: exact !important;
+}
+      #shipnext-print-root .no-print {
         display: none !important;
       }
     }
@@ -129,7 +161,7 @@ const printSection = (section) => {
   document.head.appendChild(printStyle);
 
   const cleanup = () => {
-    document.body.classList.remove('print-label', 'print-docket');
+    printRoot.remove();
     printStyle.remove();
     window.removeEventListener('afterprint', cleanup);
   };
@@ -137,11 +169,6 @@ const printSection = (section) => {
   window.addEventListener('afterprint', cleanup);
 
   setTimeout(() => {
-    document.body.classList.remove('print-label', 'print-docket');
-
-document.body.classList.add(
-  isDocket ? 'print-docket' : 'print-label'
-);
     window.print();
   }, 300);
 };
@@ -169,7 +196,7 @@ document.body.classList.add(
       {documentType === 'docket' && (
         <>
           <div
-            id="shipnext-docket"
+            id={docketId}
             style={{
               maxWidth: '550px',
               margin: '25px auto',
@@ -381,7 +408,7 @@ document.body.classList.add(
 
   return (
     <>
-      <div id="shipnext-label" className="sn-courier-label">
+      <div id={labelId} className="sn-courier-label">
 
         {/* COURIER HEADER */}
         <div className="sn-cl-header">

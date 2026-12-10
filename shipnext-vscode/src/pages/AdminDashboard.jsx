@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react';
 import { Link,useNavigate } from 'react-router-dom';
 import AdminNotificationBell from '../components/AdminNotificationBell';
@@ -478,113 +477,9 @@ const trackingStages = [
   },
 ];
 
-  return (
-    <div className="sn-admin">
+ return (
+  <>
 
-      <aside className="sn-admin-sidebar sn-admin-collapsible">
-  <div className="sn-admin-hover-arrow">
-    <ChevronRight size={16} />
-  </div>
-        <div className="sn-admin-brand">
-          <img src="/logo.jpeg" alt="ShipNext" />
-          <div>
-            
-           
-          </div>
-        </div>
-
-        <div className="sn-admin-profile">
-         
-          <div className="sn-admin-profile-info">
-            <strong>Administrator</strong>
-            <span><i /> System access</span>
-          </div>
-          <ShieldCheck size={18} />
-        </div>
-
-       <nav className="sn-admin-navigation">
-  {navigation.map((group) => (
-    <div className="sn-admin-nav-group" key={group.title}>
-      <p className="sn-admin-nav-heading">{group.title}</p>
-
-      {group.items.map((item) => {
-        const Icon = item.icon;
-
-        // Reports dropdown
-        if (item.children) {
-          return (
-            <div className="sn-admin-dropdown" key={item.label}>
-              <button
-                type="button"
-                className={`sn-admin-nav-link sn-admin-dropdown-btn ${
-                  reportsOpen ? 'active' : ''
-                }`}
-                onClick={() => setReportsOpen(prev => !prev)}
-              >
-                <Icon size={18} strokeWidth={1.8} />
-
-                <span>{item.label}</span>
-
-                <ChevronRight
-                  size={16}
-                  className={`sn-admin-dropdown-arrow ${
-                    reportsOpen ? 'rotated' : ''
-                  }`}
-                />
-              </button>
-
-              {reportsOpen && (
-                <div className="sn-admin-submenu">
-                  {item.children.map((child) => (
-                    <Link
-                      key={child.path}
-                      to={child.path}
-                      className="sn-admin-submenu-link"
-                    >
-                      {child.label}
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        }
-
-        // Normal navigation links
-        return (
-          <Link
-            key={item.path}
-            to={item.path}
-            className="sn-admin-nav-link"
-          >
-            <Icon size={18} strokeWidth={1.8} />
-            <span>{item.label}</span>
-          </Link>
-        );
-      })}
-    </div>
-  ))}
-</nav>
-
-        <div className="sn-admin-sidebar-bottom">
-       
-
-          <Link to="/" className="sn-admin-bottom-link">
-            <Globe size={17} />
-            View Website
-            <ArrowUpRight size={14} />
-          </Link>
-
-          <Link to="/login" className="sn-admin-bottom-link sn-admin-logout">
-            <LogOut size={17} />
-            Logout
-          </Link>
-
-          <p className="sn-admin-version">SHIPNEXT ADMIN • CONTROL CENTRE</p>
-        </div>
-      </aside>
-
-      <main className="sn-admin-main">
 
         <header className="sn-admin-topbar">
           <div className="sn-admin-breadcrumb">
@@ -1101,9 +996,8 @@ const trackingStages = [
             <span>LOGISTICS MANAGEMENT PLATFORM</span>
           </footer>
 
-        </div>
-      </main>
-    </div>
+              </div>
+      </>
   );
 }
 

@@ -987,3 +987,435 @@
     font-size: 22px;
   }
 }
+
+/* =================================
+   RTO CITY PERFORMANCE
+================================= */
+
+.ca-rto-section {
+  margin-top: 24px;
+}
+
+.ca-rto-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 650px;
+}
+
+.ca-rto-table th {
+  background: #f5f7fb;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 15px 18px;
+  text-align: left;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.ca-rto-table td {
+  padding: 15px 18px;
+  color: #334155;
+  font-size: 14px;
+  border-bottom: 1px solid #edf0f5;
+}
+
+.ca-rto-table tbody tr {
+  transition: background 0.2s ease;
+}
+
+.ca-rto-table tbody tr:hover {
+  background: #f8fafc;
+}
+
+.ca-rto-city-btn {
+  border: none;
+  background: transparent;
+  color: #2563eb;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 5px 0;
+  text-align: left;
+}
+
+.ca-rto-city-btn:hover {
+  color: #ea580c;
+  text-decoration: underline;
+}
+
+.ca-rto-selected {
+  background: #fff1ed !important;
+}
+
+.ca-rto-percentage {
+  color: #dc2626;
+  font-weight: 800;
+}
+
+.ca-rto-details {
+  margin-top: 24px;
+  padding: 20px;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.ca-rto-details-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.ca-rto-details-header h3 {
+  margin: 0;
+  font-size: 17px;
+  color: #172033;
+}
+
+.ca-rto-clear {
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #475569;
+  padding: 8px 13px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.ca-rto-clear:hover {
+  background: #f1f5f9;
+}
+
+@media (max-width: 768px) {
+  .ca-rto-details {
+    padding: 14px;
+  }
+
+  .ca-rto-details-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+/* =========================================
+   INDIA RTO HEATMAP
+========================================= */
+
+.ca-rto-map {
+  width: 100%;
+  margin-top: 18px;
+  padding: 18px;
+  background: #111827;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.ca-rto-map .leaflet-container {
+  width: 100%;
+  height: 480px;
+  border-radius: 12px;
+  background: #0f172a;
+  z-index: 1;
+}
+
+.ca-rto-map .leaflet-control-zoom a {
+  background: #1e293b;
+  color: #f8fafc;
+  border-color: #475569;
+}
+
+.ca-rto-map .leaflet-control-zoom a:hover {
+  background: #334155;
+  color: #ffffff;
+}
+
+.ca-rto-map .leaflet-control-attribution {
+  background: rgba(15, 23, 42, 0.85);
+  color: #94a3b8;
+}
+
+.ca-rto-map .leaflet-control-attribution a {
+  color: #fb684d;
+}
+
+.ca-rto-map .leaflet-tooltip {
+  background: #111827;
+  color: #f8fafc;
+  border: 1px solid #475569;
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+.ca-rto-map .leaflet-tooltip::before {
+  border-top-color: #475569;
+}
+
+/* Map legend */
+
+.ca-rto-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin-top: 18px;
+  padding: 14px 16px;
+  background: #0b1220;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 10px;
+}
+
+.ca-rto-map-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.ca-rto-map-legend > span:first-child {
+  color: #f8fafc;
+  font-weight: 700;
+  margin-right: 5px;
+}
+
+.ca-rto-map-legend i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  flex-shrink: 0;
+}
+
+/* Loading and error messages */
+
+.ca-rto-map > p {
+  min-height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #94a3b8;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Responsive */
+
+@media (max-width: 768px) {
+  .ca-rto-map {
+    padding: 12px;
+    border-radius: 12px;
+  }
+
+  .ca-rto-map .leaflet-container {
+    height: 360px;
+  }
+
+  .ca-rto-map-legend {
+    gap: 10px 14px;
+    padding: 12px;
+  }
+
+  .ca-rto-map-legend > span {
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 480px) {
+  .ca-rto-map .leaflet-container {
+    height: 300px;
+  }
+
+  .ca-rto-map-legend {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+/* =========================================
+   RTO PERFORMANCE BY DELIVERY CITY
+========================================= */
+
+.ca-rto-section {
+  border: 1px solid rgba(148, 163, 184, 0.15);
+  border-radius: 12px;
+  overflow-x: auto;
+  background: #111827;
+}
+
+.ca-rto-table {
+  width: 100%;
+  min-width: 650px;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: #053c83;
+  text-align: left;
+}
+
+/* Table header */
+
+.ca-rto-table thead th {
+  padding: 16px 18px;
+  background: #1e293b;
+  color: #bf0e23;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border-bottom: 1px solid #334155;
+}
+
+.ca-rto-table thead th:first-child {
+  padding-left: 22px;
+}
+
+/* Table body */
+
+.ca-rto-table tbody td {
+  padding: 15px 18px;
+  font-size: 13px;
+  font-weight: 500;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.10);
+  white-space: nowrap;
+}
+
+.ca-rto-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.ca-rto-table tbody tr {
+  background: #111827;
+  transition: background 0.2s ease;
+}
+
+.ca-rto-table tbody tr:hover {
+  background: #1e293b;
+}
+
+/* Delivery city button */
+
+.ca-rto-city-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #0057ae;
+  font-size: 13px;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.ca-rto-city-btn:hover {
+  color: #ff684d;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* Selected city */
+
+.ca-rto-table tbody tr.ca-rto-selected {
+  background: rgba(255, 75, 43, 0.10);
+}
+
+.ca-rto-table tbody tr.ca-rto-selected td {
+  border-bottom-color: rgba(255, 75, 43, 0.18);
+}
+
+.ca-rto-table tbody tr.ca-rto-selected .ca-rto-city-btn {
+  color: #ff684d;
+}
+
+/* Selected city clear button */
+
+.ca-rto-clear {
+  padding: 8px 13px;
+  border: 1px solid rgba(255, 75, 43, 0.35);
+  border-radius: 7px;
+  background: rgba(255, 75, 43, 0.08);
+  color: #ff684d;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.ca-rto-clear:hover {
+  background: #ff4b2b;
+  color: #ffffff;
+  border-color: #ff4b2b;
+}
+
+/* Selected city shipment details table */
+
+.ca-rto-section + * {
+  margin-top: 16px;
+}
+
+.ca-rto-section ~ .ca-table-wrap {
+  border-radius: 12px;
+  overflow-x: auto;
+}
+
+.ca-table-wrap:not(.ca-rto-section) table {
+  width: 100%;
+  min-width: 700px;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: #e2e8f0;
+}
+
+.ca-table-wrap:not(.ca-rto-section) table thead th {
+  padding: 14px 16px;
+  background: #1e293b;
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border-bottom: 1px solid #334155;
+}
+
+.ca-table-wrap:not(.ca-rto-section) table tbody td {
+  padding: 14px 16px;
+  font-size: 12px;
+  color: #cbd5e1;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.10);
+}
+
+.ca-table-wrap:not(.ca-rto-section) table tbody tr:hover {
+  background: rgba(148, 163, 184, 0.06);
+}
+
+.ca-table-wrap:not(.ca-rto-section) table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* Responsive */
+
+@media (max-width: 768px) {
+  .ca-rto-table thead th,
+  .ca-rto-table tbody td {
+    padding: 12px 14px;
+  }
+
+  .ca-rto-table {
+    min-width: 600px;
+  }
+
+  .ca-rto-clear {
+    padding: 7px 10px;
+    font-size: 11px;
+  }
+}
