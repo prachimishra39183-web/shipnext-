@@ -26336,3 +26336,21 @@ outline-offset: -1px !important;
   background: #f0f5fc;
   color: #245da5;
 }
+
+.sn-cl-destination,
+.sn-cl-sender {
+  background: #ffffff !important;
+  color: #111827 !important;
+}
+
+.sn-cl-destination *,
+.sn-cl-sender * {
+  color: #111827 !important;
+}
+
+.sn-cl-destination .sn-cl-section-heading,
+.sn-cl-sender .sn-cl-section-heading {
+  background: #f1f5f9 !important;
+  color: #111827 !important;
+  border-color: #cbd5e1 !important;
+}

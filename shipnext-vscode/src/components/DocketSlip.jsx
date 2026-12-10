@@ -148,7 +148,7 @@ overflow: visible !important;
   box-sizing: border-box !important;
 
   background: #ffffff !important;
-  color: #111827 !important;
+  color: #e9ebee !important;
   -webkit-print-color-adjust: exact !important;
   print-color-adjust: exact !important;
 }
