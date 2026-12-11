@@ -47,50 +47,56 @@ async function delhiveryRequest(path, options = {}) {
 
   return data;
 }
+
+
 async function delhiveryRequestWithToken(
   baseUrl,
   path,
   token,
-  authType = 'Token'
+  authType = 'Token',
+  options = {}
 ) {
   if (!token) {
     throw new Error('Delhivery API token is not configured.');
   }
 
   const response = await fetch(`${baseUrl}${path}`, {
-    method: 'GET',
+    ...options,
+    method: options.method || 'GET',
     headers: {
       Authorization: `${authType} ${token}`,
       Accept: 'application/json',
-      'Content-Type': 'application/json',
+      ...(options.headers || {}),
     },
-    signal: AbortSignal.timeout(30000),
+    signal: AbortSignal.timeout(60000),
   });
 
   const responseText = await response.text();
 
   let data;
+
   try {
     data = responseText ? JSON.parse(responseText) : {};
   } catch {
     throw new Error('Invalid response from Delhivery.');
   }
 
-if (!response.ok) {
-  const errorDetails =
-    data.message ||
-    (typeof data.error === 'object'
-      ? JSON.stringify(data.error)
-      : data.error) ||
-    JSON.stringify(data);
+  if (!response.ok) {
+    const errorDetails =
+      data.message ||
+      (typeof data.error === 'object'
+        ? JSON.stringify(data.error)
+        : data.error) ||
+      JSON.stringify(data);
 
-  throw new Error(
-    `Delhivery API error (${response.status}): ${errorDetails}`
-  );
-}
+    throw new Error(
+      `Delhivery API error (${response.status}): ${errorDetails}`
+    );
+  }
 
   return data;
 }
+
 const DELHIVERY_HEAVY_BASE_URL =
   process.env.DELHIVERY_HEAVY_BASE_URL ||
   'https://track.delhivery.com';
@@ -119,6 +125,7 @@ async function checkDelhiveryHeavyServiceability(pincode) {
     'Token'
   );
 }
+
 
 // CHECK DELHIVERY B2B SERVICEABILITY
 async function checkDelhiveryB2BServiceability(pincode, weight) {
@@ -182,6 +189,35 @@ async function createDelhiveryShipment(shipment) {
     },
     body: body.toString(),
   });
+}
+
+
+async function createDelhiveryHeavyShipment(shipment) {
+  const payload = {
+    shipments: [shipment],
+    pickup_location: {
+      name: 'SHIPNEXT C2C',
+    },
+  };
+
+  const body = new URLSearchParams({
+    format: 'json',
+    data: JSON.stringify(payload),
+  });
+
+  return delhiveryRequestWithToken(
+    DELHIVERY_HEAVY_BASE_URL,
+    '/api/cmu/create.json',
+    process.env.DELHIVERY_HEAVY_API_TOKEN,
+    'Token',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: body.toString(),
+    }
+  );
 }
 
 
@@ -319,4 +355,6 @@ module.exports = {
   createDelhiveryShipment,
   trackDelhiveryShipment,
   generateDelhiveryLabel,
+  
+createDelhiveryHeavyShipment,
 };

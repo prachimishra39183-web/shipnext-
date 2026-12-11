@@ -3366,3 +3366,189 @@
 .sn-admin-sidebar:not(:hover) .sn-admin-profile-info {
   display: none !important;
 }
+
+/* =========================================
+   SHIPNEXT — PREMIUM NAVY DASHBOARD OVERRIDE
+   White sidebar/topbar + dark content panels
+========================================= */
+
+/* Main workspace */
+.sn-admin-main {
+  background: #0B1424 !important;
+}
+
+.sn-admin-content {
+  background: #0B1424 !important;
+  color: #F8FAFC !important;
+}
+
+/* Section headings */
+.sn-admin-section-heading h2,
+.sn-admin-panel-heading h2 {
+  color: #F8FAFC !important;
+}
+
+.sn-admin-section-heading p,
+.sn-admin-panel-heading p {
+  color: #A8B6CA !important;
+}
+
+.sn-admin-section-kicker {
+  color: #FF755E !important;
+}
+
+/* Stat cards */
+.sn-admin-stat-card {
+  background: linear-gradient(145deg, #17263D, #101D31) !important;
+  border: 1px solid #293B56 !important;
+  box-shadow: 0 8px 25px rgba(0,0,0,.22) !important;
+}
+
+.sn-admin-stat-card:hover {
+  border-color: #FF6248 !important;
+  box-shadow: 0 12px 30px rgba(0,0,0,.35) !important;
+}
+
+.sn-admin-stat-card .sn-stat-card-content p,
+.sn-admin-stat-card > p {
+  color: #B9C7D9 !important;
+}
+
+.sn-admin-stat-card .sn-stat-card-content h3,
+.sn-admin-stat-card h3 {
+  color: #FFFFFF !important;
+  font-size: 30px;
+  font-weight: 800;
+}
+
+.sn-admin-stat-index {
+  color: #8FA4C0 !important;
+}
+
+.sn-admin-stat-footer {
+  border-color: #2A3B53 !important;
+}
+
+.sn-admin-stat-footer span {
+  color: #A9BAD0 !important;
+}
+
+.sn-admin-stat-footer .sn-stat-view {
+  color: #FF795F !important;
+}
+
+/* Analytics panels */
+.sn-analytics-card,
+.sn-admin-panel {
+  background: linear-gradient(145deg, #17263D, #111D30) !important;
+  border: 1px solid #293B56 !important;
+  box-shadow: 0 8px 25px rgba(0,0,0,.2) !important;
+}
+
+.sn-analytics-heading h3 {
+  color: #FFFFFF !important;
+}
+
+.sn-analytics-heading p {
+  color: #A9BAD0 !important;
+}
+
+.sn-chart-label {
+  color: #FF795F !important;
+}
+
+/* Charts */
+.sn-dashboard-analytics .recharts-cartesian-axis-tick-value {
+  fill: #DCE6F3 !important;
+}
+
+.sn-dashboard-analytics .recharts-cartesian-axis-line,
+.sn-dashboard-analytics .recharts-cartesian-axis-tick-line {
+  stroke: #52647D !important;
+}
+
+.sn-dashboard-analytics .recharts-cartesian-grid line {
+  stroke: #2D405A !important;
+}
+
+.sn-dashboard-analytics .recharts-legend-item-text {
+  color: #DCE6F3 !important;
+}
+
+.sn-dashboard-analytics .recharts-default-tooltip {
+  background: #0B1424 !important;
+  border: 1px solid #405571 !important;
+}
+
+.sn-dashboard-analytics .recharts-tooltip-label,
+.sn-dashboard-analytics .recharts-tooltip-item,
+.sn-dashboard-analytics .recharts-tooltip-item-name,
+.sn-dashboard-analytics .recharts-tooltip-item-value {
+  color: #FFFFFF !important;
+}
+
+/* Empty chart state */
+.sn-chart-empty {
+  color: #B9C7D9 !important;
+  background: #101D31 !important;
+}
+
+/* Tracking status */
+.sn-tracking-status-data span {
+  color: #B9C7D9 !important;
+}
+
+.sn-tracking-status-data strong {
+  color: #FFFFFF !important;
+}
+
+.sn-tracking-status-data small {
+  color: #91A5BF !important;
+}
+
+.sn-tracking-journey-title strong,
+.sn-map-location strong {
+  color: #FFFFFF !important;
+}
+
+.sn-map-location small,
+.sn-map-scene-caption {
+  color: #C0CCDC !important;
+}
+
+/* Quick access */
+.sn-admin-quick-links a strong {
+  color: #FFFFFF !important;
+}
+
+.sn-admin-quick-links a small {
+  color: #A9BAD0 !important;
+}
+
+.sn-admin-quick-links a {
+  background: #17263D;
+  border-color: #293B56;
+}
+
+.sn-admin-quick-links a:hover {
+  background: #20334F;
+}
+
+/* Footer */
+.sn-admin-footer {
+  color: #9AADC5 !important;
+}
+
+.sn-admin-footer b {
+  color: #FF755E !important;
+}
+
+/* Keep sidebar white */
+.sn-admin-sidebar {
+  background: #FFFFFF !important;
+}
+
+/* Keep topbar white */
+.sn-admin-topbar {
+  background: #FFFFFF !important;
+}

@@ -1,6 +1,10 @@
 
 import { useEffect, useMemo, useState } from 'react';
-import { Link , useNavigate} from 'react-router-dom';
+import {
+  Link,
+  useNavigate,
+  useOutletContext
+} from 'react-router-dom';
 import { ArrowLeft, Users } from 'lucide-react';
 import API_URL from '../config/api';
 import './AdminCustomers.css';
@@ -8,6 +12,8 @@ import './AdminCustomers.css';
 function AdminCustomers() {
   const [updatingCustomerId, setUpdatingCustomerId] = useState(null);
   const navigate = useNavigate();
+  const { pricingView } = useOutletContext();
+const [allShipments, setAllShipments] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -64,33 +70,49 @@ useEffect(() => {
   return () => clearTimeout(timer);
 }, [customerSearch, customerSearchFocused]);
 
-  useEffect(() => {
-    const fetchCustomers = async () => {
-      try {
-        const token = sessionStorage.getItem('shipnextToken');
+ 
+useEffect(() => {
+  const fetchCustomers = async () => {
+    try {
+      const token = sessionStorage.getItem('shipnextToken');
+      const headers = {
+        Authorization: `Bearer ${token}`,
+      };
 
-        const response = await fetch(`${API_URL}/api/admin/customers`, {
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        });
+      const [customersRes, shipmentsRes] = await Promise.all([
+        fetch(`${API_URL}/api/admin/customers`, { headers }),
+        fetch(`${API_URL}/api/admin/shipments`, { headers }),
+      ]);
 
-        const data = await response.json();
+      const [customersData, shipmentsData] = await Promise.all([
+        customersRes.json(),
+        shipmentsRes.json(),
+      ]);
 
-        if (!response.ok) {
-          throw new Error(data.message || 'Unable to load customers.');
-        }
-
-        setCustomers(data.customers || []);
-      } catch (err) {
-        setError(err.message || 'Something went wrong.');
-      } finally {
-        setLoading(false);
+      if (!customersRes.ok || !shipmentsRes.ok) {
+        throw new Error('Unable to load customer or shipment records.');
       }
-    };
 
-    fetchCustomers();
-  }, []);
+      const customerRecords = Array.isArray(customersData)
+        ? customersData
+        : customersData.customers || customersData.data || [];
+
+      const shipmentRecords = Array.isArray(shipmentsData)
+        ? shipmentsData
+        : shipmentsData.shipments || shipmentsData.data || [];
+
+      setCustomers(customerRecords);
+      setAllShipments(shipmentRecords);
+    } catch (err) {
+      setError(err.message || 'Something went wrong.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  fetchCustomers();
+}, []);
+
 
   useEffect(() => {
     return () => {
@@ -99,18 +121,52 @@ useEffect(() => {
       }
     };
   }, [selectedDocument?.url]);
+const b2cCustomerIds = useMemo(() => {
+  return new Set(
+    allShipments
+      .filter((shipment) => {
+        const delhiveryType = String(
+          shipment.delhiveryAccountType || ''
+        ).trim().toUpperCase();
 
-  const filteredCustomers = useMemo(() => {
-    const query = search.trim().toLowerCase();
+        const ekartType = String(
+          shipment.ekartAccountType || ''
+        ).trim().toUpperCase();
 
-    if (!query) return customers;
+        const courier = String(
+          shipment.courierPartner || ''
+        ).trim().toUpperCase();
 
-    return customers.filter((customer) =>
-      (customer.name || '').toLowerCase().includes(query) ||
-      (customer.email || '').toLowerCase().includes(query) ||
-      (customer.phone || '').toLowerCase().includes(query)
-    );
-  }, [customers, search]);
+        return !(
+          delhiveryType === 'B2B' ||
+          ekartType === 'B2B' ||
+          courier === 'SHIPPINGXPRESS'
+        );
+      })
+      .map((shipment) => shipment.customerId)
+      .filter(Boolean)
+  );
+}, [allShipments]);
+
+const activeCustomers = useMemo(() => {
+  if (pricingView !== 'B2C') return [];
+
+  return customers.filter((customer) =>
+    b2cCustomerIds.has(customer.id)
+  );
+}, [customers, b2cCustomerIds, pricingView]);
+
+const filteredCustomers = useMemo(() => {
+  const query = search.trim().toLowerCase();
+
+  if (!query) return activeCustomers;
+
+  return activeCustomers.filter((customer) =>
+    (customer.name || '').toLowerCase().includes(query) ||
+    (customer.email || '').toLowerCase().includes(query) ||
+    (customer.phone || '').toLowerCase().includes(query)
+  );
+}, [activeCustomers, search]);
 
   const formatCurrency = (amount) =>
     new Intl.NumberFormat('en-IN', {
@@ -319,7 +375,11 @@ const handleAccountControl = async (customer, selectedAction) => {
     { type: 'CANCELLED_CHEQUE', label: 'Cancelled Cheque' }
   ];
 
-  const totalActive = customers.filter((customer) => customer.isActive).length;
+const totalActive = activeCustomers.filter(
+  (customer) => customer.isActive
+).length;
+
+const totalInactive = activeCustomers.length - totalActive;
 
   return (
     <div className="admin-layout sn-customers-page">
@@ -393,7 +453,7 @@ const handleAccountControl = async (customer, selectedAction) => {
                 <span className="sn-eyebrow">ACCOUNT DIRECTORY</span>
                 <h2>All Customers</h2>
                 <p>
-                  Showing {filteredCustomers.length} of {customers.length} customer accounts
+                  Showing {filteredCustomers.length} of {activeCustomers.length} customer accounts
                 </p>
               </div>
 
@@ -478,12 +538,12 @@ const handleAccountControl = async (customer, selectedAction) => {
               <div className="sn-customer-state">
                 <div className="sn-customer-empty-mark">01</div>
                 <h3>
-                  {customers.length === 0
+                  {activeCustomers.length === 0
                     ? 'No customers registered yet'
                     : 'No matching customers found'}
                 </h3>
                 <p>
-                  {customers.length === 0
+                  {activeCustomers.length === 0
                     ? 'New registered customers will appear here.'
                     : 'Try another name, email address or mobile number.'}
                 </p>

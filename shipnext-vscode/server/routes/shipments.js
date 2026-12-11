@@ -18,6 +18,7 @@ const {
 const {
   trackDelhiveryShipment,
   createDelhiveryShipment,
+  createDelhiveryHeavyShipment,
   generateDelhiveryLabel,
 } = require('../integrations/delhivery');
 
@@ -956,6 +957,7 @@ if (
             shipNextRate: null,
             delhiveryExpressRate: null,
             delhiveryStandardRate: null,
+            
           },
         });
 
@@ -2637,9 +2639,20 @@ if (!Number.isFinite(weightKg) || weightKg < 0.5) {
 }
 
 const ekartAccountTypeForShipment =
-  requestedCourier === 'EKART' && weightKg > 5
-    ? 'B2B'
-    : 'B2C';
+  requestedCourier !== 'EKART'
+    ? null
+    : weightKg > 5
+      ? 'B2B'
+      : 'B2C';
+
+    const delhiveryAccountTypeForShipment =
+  requestedCourier !== 'DELHIVERY'
+    ? null
+    : weightKg <= 1.5
+      ? 'B2C'
+      : weightKg < 20
+        ? 'B2C_HEAVY'
+        : 'B2B';
 
 if (!Number.isFinite(weightKg) || weightKg < 0.5) {
   const error = new Error('Minimum shipment weight is 500 grams.');
@@ -3137,6 +3150,7 @@ if (!isCod) {
     shippingMode: mode,
     selectedCourier: requestedCourier,
     ekartAccountType: ekartAccountTypeForShipment,
+    delhiveryAccountType: delhiveryAccountTypeForShipment,
   },
 });
 bookingStage = 'Creating shipment';
@@ -3161,6 +3175,7 @@ awbAssignedAt:
 
               courierPartner: selectedCourier,
               ekartAccountType: ekartAccountTypeForShipment,
+              delhiveryAccountType: delhiveryAccountTypeForShipment,
                 processingDate: getProcessingDate(),
               status: 'CONFIRMED',
               shippingMode: mode,
@@ -3519,9 +3534,42 @@ console.log(
   result.shipment.trackingId
 );
 
-const delhiveryResult = await createDelhiveryShipment(
-  delhiveryPayload
-);
+const accountType =
+  result.shipment.delhiveryAccountType ||
+  draft.delhiveryAccountType;
+
+let delhiveryResult;
+
+if (accountType === 'B2C') {
+  console.log('Booking through Delhivery B2C');
+
+  delhiveryResult = await createDelhiveryShipment(
+    delhiveryPayload
+  );
+} else if (accountType === 'B2C_HEAVY') {
+  console.log('Booking through Delhivery B2C Heavy');
+
+  delhiveryResult = await createDelhiveryHeavyShipment(
+    delhiveryPayload
+  );
+} else if (accountType === 'B2B') {
+  console.log('Booking through ShippingXpress B2B');
+
+  const shippingXpressPayload =
+    buildShippingXpressOrderPayload(
+      draft,
+      result.shipment.trackingId,
+      'DELHIVERY_B2B'
+    );
+
+  delhiveryResult = await createShippingXpressOrder(
+    shippingXpressPayload
+  );
+} else {
+  throw new Error(
+    `Invalid Delhivery account type: ${accountType}`
+  );
+}
 
 console.log(
   'Delhivery REST API response:',

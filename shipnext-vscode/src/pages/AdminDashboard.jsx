@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Link,useNavigate } from 'react-router-dom';
+import {
+  Link,
+  useNavigate,
+  useOutletContext
+} from 'react-router-dom';
 import AdminNotificationBell from '../components/AdminNotificationBell';
 import API_URL from '../config/api';
 import {
@@ -141,44 +145,59 @@ function AdminDashboard() {
 // Data for graphical dashboard
 const [allShipments, setAllShipments] = useState([]);
 const [allCustomers, setAllCustomers] = useState([]);
-const [pricingView, setPricingView] = useState('B2B');
+const { pricingView, setPricingView } = useOutletContext();
 
 const [walletOverview, setWalletOverview] = useState({
   totalWalletBalance: '0.00',
   totalCredits: '0.00',
   totalDebits: '0.00',
 });
+
 // B2B / B2C shipment separation
 const b2bShipments = allShipments.filter((shipment) => {
+  const delhiveryType = String(
+    shipment.delhiveryAccountType || ''
+  ).trim().toUpperCase();
+
+  const ekartType = String(
+    shipment.ekartAccountType || ''
+  ).trim().toUpperCase();
+
   const courier = String(
     shipment.courierPartner || ''
   ).trim().toUpperCase();
 
-  const accountType = String(
-    shipment.ekartAccountType || ''
-  ).trim().toUpperCase();
-
-  // All non-Ekart shipments are B2B.
-  // Ekart B2B shipments are also B2B.
-  return courier !== 'EKART' || accountType === 'B2B';
+  return (
+    delhiveryType === 'B2B' ||
+    ekartType === 'B2B' ||
+    courier === 'SHIPPINGXPRESS'
+  );
 });
 
+// All shipments not classified as B2B are counted as B2C
 const b2cShipments = allShipments.filter((shipment) => {
+  const delhiveryType = String(
+    shipment.delhiveryAccountType || ''
+  ).trim().toUpperCase();
+
+  const ekartType = String(
+    shipment.ekartAccountType || ''
+  ).trim().toUpperCase();
+
   const courier = String(
     shipment.courierPartner || ''
   ).trim().toUpperCase();
 
-  const accountType = String(
-    shipment.ekartAccountType || ''
-  ).trim().toUpperCase();
+  const isB2B =
+    delhiveryType === 'B2B' ||
+    ekartType === 'B2B' ||
+    courier === 'SHIPPINGXPRESS';
 
-  // Only explicitly classified Ekart B2C shipments.
-  return courier === 'EKART' && accountType === 'B2C';
+  return !isB2B;
 });
-
 // Selected dashboard data
 const activeShipments =
-  pricingView === 'B2B' ? b2bShipments : b2cShipments;
+  pricingView === 'B2C' ? b2cShipments : [];
 
 const activeShipmentCount = activeShipments.length;
 
@@ -207,29 +226,30 @@ console.log('DASHBOARD FILTER CHECK:', {
   selectedShipments: activeShipments.length,
 });
 
-const b2cCustomerCount = new Set(
-  b2cShipments
+// Customers belonging to the selected shipment category
+const activeCustomerIds = new Set(
+  activeShipments
     .map((shipment) => shipment.customerId)
     .filter(Boolean)
-).size;
+);
+
+const activeCustomers = allCustomers.filter((customer) =>
+  activeCustomerIds.has(customer.id)
+);
+
+const activeCustomerCount = activeCustomers.length;
 
 const activeDashboardStats = {
-  totalCustomers:
-    pricingView === 'B2B'
-      ? allCustomers.length
-      : b2cCustomerCount,
+  totalCustomers: activeCustomerCount,
 
   totalShipments: activeShipmentCount,
 
-  codRemittance:
-    pricingView === 'B2B'
-      ? dashboardStats.codRemittance ?? '—'
-      : '—',
+codRemittance: dashboardStats.codRemittance ?? '—',
 
-  walletBalance:
-    pricingView === 'B2B'
-      ? `₹${walletOverview.totalWalletBalance}`
-      : '—',
+ walletBalance:
+  activeShipmentCount > 0
+    ? `₹${walletOverview.totalWalletBalance}`
+    : '₹0.00',
 };
 
   const [statsLoading, setStatsLoading] = useState(true);
@@ -274,6 +294,17 @@ const [customerSearchFocused, setCustomerSearchFocused] = useState(false);
         const enquiries = Array.isArray(enquiriesData)
           ? enquiriesData
           : enquiriesData.enquiries || enquiriesData.data || [];
+
+      console.table(
+  shipments.map((s) => ({
+    trackingId: s.trackingId,
+    courierPartner: s.courierPartner,
+    delhiveryAccountType: s.delhiveryAccountType,
+    ekartAccountType: s.ekartAccountType,
+    status: s.status,
+    weightGrams: s.weightGrams,
+  }))
+);
 // Store actual records for dashboard graphs
 setAllCustomers(customers);
 setAllShipments(shipments);
@@ -408,11 +439,11 @@ value: activeShipments.filter(
 ).length,
 })).filter((item) => item.value > 0);
 
-// Monthly customer registrations
+// Monthly registrations of customers with selected-category shipments
 const monthlyCustomerData = Array.from({ length: 12 }, (_, index) => {
   const monthDate = new Date(new Date().getFullYear(), index, 1);
 
-  const count = allCustomers.filter((customer) => {
+  const count = activeCustomers.filter((customer) => {
     if (!customer.createdAt) return false;
 
     const date = new Date(customer.createdAt);

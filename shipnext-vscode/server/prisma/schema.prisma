@@ -77,7 +77,7 @@ model User {
   adminWalletTransactions WalletTransaction[]      @relation("WalletTransactionAdmin")
   transactions            WalletTransaction[]
 rateAssignments CustomerRateAssignment[]
-
+shopifyOAuthStates ShopifyOAuthState[]
 }
 
 model Wallet {
@@ -164,6 +164,7 @@ model Shipment {
   courierAwb             String?          @unique
   courierPartner         String?
 ekartAccountType        String?          @default("B2C")
+delhiveryAccountType   String?
   labelUrl               String?
   courierLabelQrUrl      String?
   codCharge              Decimal?         @db.Decimal(12, 2)
@@ -257,6 +258,7 @@ deliveryState          String?
   sameRto                Boolean       @default(true)
   selectedCourier        String?
  ekartAccountType        String?          @default("B2C")
+ delhiveryAccountType   String?
   width                  Decimal?      @db.Decimal(10, 2)
   shipment               Shipment?
   childAccount           ChildAccount? @relation(fields: [childAccountId], references: [id])
@@ -982,4 +984,17 @@ model ShopifyWebhookEvent {
   store ShopifyStore @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId, processedAt])
+}
+model ShopifyOAuthState {
+  id         String   @id @default(uuid())
+  state      String   @unique
+  customerId String
+  shopDomain String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+
+  customer User @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@index([customerId])
 }
