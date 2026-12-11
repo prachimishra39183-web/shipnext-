@@ -29,6 +29,7 @@ const initialData = {
   pickupDate: '',
   preferredDeliveryDate: '',
   shipmentType: 'DOCUMENT',
+  riskType: 'COURIER_RISK',
   itemCategory: '',
   itemName: '',
   itemDescription: '',
@@ -758,8 +759,9 @@ try {
 }),
       }
     );
+   const data = await response.json();
 
-    const data = await response.json();
+console.log('PREPARE RATES RESPONSE:', data);
 
     if (!response.ok || !data.success) {
       throw new Error(
@@ -767,13 +769,32 @@ try {
       );
     }
 
-   setRateResult({
+   const shippingCharge = Number(data.shippingCharge || 0);
+const baseTotal = Number(
+  data.totalPayable ?? data.total ?? data.shippingCharge ?? 0
+);
+
+const gstAmount = Number(data.gstAmount || 0);
+
+const codCharge = formData.paymentMode === 'COD'
+  ? Number(data.codCharge ?? Math.max(0, baseTotal - shippingCharge))
+  : 0;
+
+const finalTotal = Number(
+  (baseTotal + ownerRiskCharge).toFixed(2)
+);
+
+setRateResult({
   ...data,
-  total: Number(data.totalPayable ?? data.total ?? data.shippingCharge),
+  shippingCharge,
+  gstAmount,
+  codCharge,
+  ownerRiskCharge,
+  total: finalTotal,
+  totalPayable: finalTotal,
   courier: 'EKART',
   mode: rateMode,
 });
-
     return;
   }
 
@@ -824,13 +845,29 @@ if (!response.ok || !data.success) {
   );
 }
 
+const shippingCharge = Number(data.shippingCharge || 0);
+const baseTotal = Number(data.total || 0);
+
+const gstAmount = Number((shippingCharge * 0.18).toFixed(2));
+
+const codCharge = formData.paymentMode === 'COD'
+  ? Number(data.codCharge ?? Math.max(0, baseTotal - shippingCharge))
+  : 0;
+
+const finalTotal = Number(
+  (baseTotal + ownerRiskCharge).toFixed(2)
+);
 setRateResult({
   ...data,
-  total: Number(data.total),
+  shippingCharge,
+  gstAmount,
+  codCharge,
+  ownerRiskCharge,
+  total: finalTotal,
+  totalPayable: finalTotal,
   courier,
   mode: rateMode,
 });
-
 
 } catch (error) {
   setRateError(
@@ -870,6 +907,7 @@ deliveryPincode: d.deliveryPincode,
       codAmount: d.paymentMode === 'COD' ? d.codAmount : null,
 
       shipmentType: d.shipmentType,
+      riskType: d.riskType,
       itemCategory: d.itemCategory,
       itemName: d.itemName,
       itemDescription: d.itemDescription,
@@ -1113,949 +1151,293 @@ const estimatedCodCharge =
 const estimatedCodNet = Number(
   (codAmountValue - estimatedCodCharge).toFixed(2)
 );
-  return (
-    <div className="sn-wizard-page">
-    
-
-      <main className="sn-wizard-container">
-
-                  {/* PAGE HEADER */}
-<div className="sn-wizard-top">
-  <div>
-       <header className="sn-wizard-header">
-        
-        <Link to="/dashboard">← Dashboard</Link>
-      </header>
-    
-  </div>
-
-   <div className="sn-booking-tabs">
-  <button
-    type="button"
-    className={bookingTab === 'single' ? 'active' : ''}
-    onClick={() => setBookingTab('single')}
-  >
-    Single Order
-  </button>
-
-  <button
-    type="button"
-    className={bookingTab === 'bulk' ? 'active' : ''}
-    onClick={() => setBookingTab('bulk')}
-  >
-    Bulk Booking
-  </button>
-</div>
-</div>
-
-{/* BOOKING CONTENT */}
-<div className="sn-wizard-layout">
-  <section className="sn-wizard-panel">
-
-    {/* SINGLE ORDER TAB */}
-    {bookingTab === 'single' && (
-      <>
-        
-
-        <div className="sn-wizard-content sn-booking-two-column">
-          {/* 1. PIN CODE SERVICEABILITY */}
-  <div className="sn-booking-column">
-{!fromRateCalculator && (
-  <section className="sn-booking-section">
-    <div className="sn-wizard-grid">
-
-      <Field
-        {...fieldProps}
-        label="Pickup PIN Code"
-        name="pickupPincode"
-        placeholder="6-digit pickup PIN"
-        inputMode="numeric"
-        maxLength={6}
-      />
-
-      <Field
-        {...fieldProps}
-        label="Delivery PIN Code"
-        name="deliveryPincode"
-        placeholder="6-digit delivery PIN"
-        inputMode="numeric"
-        maxLength={6}
-      />
-
-      <div className="sn-wizard-full">
-        <button
-          type="button"
-          className="sn-wizard-primary"
-          onClick={handleServiceabilityCheck}
-          disabled={checkingServiceability}
-        >
-          {checkingServiceability
-            ? 'Checking PIN Codes...'
-            : 'Check Serviceability →'}
-        </button>
-      </div>
-
-      {serviceabilityError && (
-        <div className="sn-wizard-error sn-wizard-full">
-          {serviceabilityError}
+ 
+const ownerRiskCharge =
+  formData.riskType === 'OWNER_RISK' &&
+  Number(formData.productValue) > 500
+    ? Number((Number(formData.productValue) * 0.02).toFixed(2))
+    : 0;
+return (
+  <div className="sn-wizard-page">
+    <main className="sn-wizard-container">
+      <header className="sn-booking-page-header">
+        <div>
+          <Link to="/dashboard" className="sn-booking-back">
+            ← Dashboard
+          </Link>
+          <h1>Book a Shipment</h1>
         </div>
-      )}
 
-      {hasCheckedServiceability && (
-        <>
+        <div className="sn-booking-tabs">
+          <button
+            type="button"
+            className={bookingTab === 'single' ? 'active' : ''}
+            onClick={() => setBookingTab('single')}
+          >
+            Single Order
+          </button>
+          <button
+            type="button"
+            className={bookingTab === 'bulk' ? 'active' : ''}
+            onClick={() => setBookingTab('bulk')}
+          >
+            Bulk Booking
+          </button>
+        </div>
+      </header>
 
+      {bookingTab === 'single' && (
+        <div className="sn-booking-form">
+
+          {/* PINCODE DETAILS / SERVICEABILITY */}
+          {!fromRateCalculator && (
+            <section className="sn-booking-section">
+              <div className="sn-booking-section-title">
+                <h2>1. PINCODE DETAILS</h2>
+              </div>
+
+              <div className="sn-booking-grid">
+                <Field
+                  {...fieldProps}
+                  label="Pickup PIN Code"
+                  name="pickupPincode"
+                  placeholder="6-digit PIN"
+                  maxLength={6}
+                  inputMode="numeric"
+                />
+                <Field
+                  {...fieldProps}
+                  label="Delivery PIN Code"
+                  name="deliveryPincode"
+                  placeholder="6-digit PIN"
+                  maxLength={6}
+                  inputMode="numeric"
+                />
+              </div>
+
+              <button
+                type="button"
+                className="sn-booking-outline-btn"
+                onClick={handleServiceabilityCheck}
+                disabled={checkingServiceability}
+              >
+                {checkingServiceability
+                  ? 'Checking...'
+                  : 'Check Serviceability'}
+              </button>
+
+              {serviceabilityError && (
+                <p className="sn-booking-error">{serviceabilityError}</p>
+              )}
+
+              {hasCheckedServiceability && (
+                <div className="sn-booking-result">
+                  <div className="sn-booking-grid">
+                    <div>
+                      <strong>Pickup Location</strong>
+                      <p>
+                        {pickupLocation
+                          ? `${pickupLocation.district || ''}, ${pickupLocation.stateCode || ''}`
+                          : formData.pickupPincode}
+                      </p>
+                    </div>
+                    <div>
+                      <strong>Delivery Location</strong>
+                      <p>
+                        {deliveryLocation
+                          ? `${deliveryLocation.district || ''}, ${deliveryLocation.stateCode || ''}`
+                          : formData.deliveryPincode}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="sn-booking-availability">
+                    {courierResults.map((item) => (
+                      <div key={item.courier}>
+                        <span>
+                          {courierNames[item.courier] || item.courier}
+                        </span>
+                        <strong
+                          className={
+                            item.serviceable ||
+                            (
+                              item.courier === 'EKART' &&
+                              item.pickup?.available &&
+                              item.delivery?.available
+                            )
+                              ? 'available'
+                              : 'unavailable'
+                          }
+                        >
+                          {item.courier === 'EKART' &&
+                          item.pickup?.available &&
+                          item.delivery?.available
+                            ? 'Verification required'
+                            : item.serviceable
+                              ? 'Available'
+                              : 'Unavailable'}
+                        </strong>
+                      </div>
+                    ))}
+                  </div>
 
                   
-                      <div className="sn-wizard-full sn-booking-location-grid">
-                        <div className="sn-booking-location-card">
-                          <strong>Pickup Location</strong>
-                          <p>
-                            {pickupLocation
-                              ? `${pickupLocation.district || 'District unavailable'}, ${pickupLocation.stateCode || 'State unavailable'}`
-                              : 'Location details unavailable'}
-                          </p>
-                          <small>PIN: {formData.pickupPincode}</small>
-                        </div>
-
-                        <div className="sn-booking-location-card">
-                          <strong>Delivery Location</strong>
-                          <p>
-                            {deliveryLocation
-                              ? `${deliveryLocation.district || 'District unavailable'}, ${deliveryLocation.stateCode || 'State unavailable'}`
-                              : 'Location details unavailable'}
-                          </p>
-                          <small>PIN: {formData.deliveryPincode}</small>
-                        </div>
-                      </div>
-
-                      <div className="sn-booking-serviceability sn-wizard-full">
-                        <h3>ShipNext Serviceability Results</h3>
-
-                        <div className="sn-booking-courier-grid">
-                          {courierResults.map((item) => (
-                            <div
-                              className="sn-booking-courier-card"
-                              key={item.courier}
-                            >
-                              <strong>
-                                {courierNames[item.courier] || item.courier}
-                              </strong>
-                              <span className={
-  item.serviceable ? 'available' : 'unavailable'
-}>
-  {item.courier === 'EKART' &&
-   item.pickup?.available === true &&
-   item.delivery?.available === true
-    ? 'Route verification required'
-    : item.serviceable
-      ? '✓ Available'
-      : '✕ Unavailable'}
-</span>
-                            </div>
-                          ))}
-                        </div>
-                                  <h4>Available Shipping Modes</h4>
-
-                        {availableModes.length > 0 ? (
-                          <div className="sn-booking-mode-grid">
-                            {availableModes.map((mode) => (
-                              <div
-                                className="sn-booking-mode-card"
-                                key={mode}
-                              >
-                                <span>{modeNames[mode] || mode}</span>
-                                {assignedMode === mode && (
-                                  <small>Recommended</small>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <p>No shipping modes are available.</p>
-                        )}
-
-                        {availableModes.length > 0 && (
-                          <div className="sn-booking-rate">
-                            <h3>Calculate Shipping Charges</h3>
-                            <p>
-                              Select your shipping mode, courier and parcel weight.
-                            </p>
-
-                            <div className="sn-wizard-grid">
-                              <div className="sn-wizard-field">
-                                <label>Shipping Mode *</label>
-                                <select
-                                  value={rateMode}
-                                  onChange={(e) => {
-                                    const newMode = e.target.value;
-                                    setRateMode(newMode);
-                                    setRateResult(null);
-                                    setRateError('');
-
-                                    if (newMode.includes('AIR')) {
-                                      setSelectedCourier('SKYKING');
-                                    } else {
-                                      setSelectedCourier('');
-                                    }
-                                  }}
-                                >
-                                  {availableModes.map((mode) => (
-                                    <option key={mode} value={mode}>
-                                      {modeNames[mode] || mode}
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
-
-                              <div className="sn-wizard-field">
-                                <label>Courier Partner *</label>
-                                {rateMode.includes('AIR') ? (
-                                  <input value="Skyking" disabled />
-                                ) : serviceableSurfaceCouriers.length > 0 ? (
-                                  <select
-                                    value={selectedCourier}
-                                    
-                                    onChange={(e) => {
-                                      setSelectedCourier(e.target.value);
-                                      setRateResult(null);
-                                      setRateError('');
-                                    }}
-                                  >
-                                     <option value="">Select courier partner</option>
-                                    {serviceableSurfaceCouriers.map((courier) => (
-                                      <option key={courier} value={courier}>
-                                        {courierNames[courier]}
-                                      </option>
-                                    ))}
-                                  </select>
-                                ) : (
-                                  <input
-                                    value="No surface courier available"
-                                    disabled
-                                  />
-                                )}
-                              </div>
-
-                            
-
-                              <div className="sn-wizard-field">
-                                <label>Shipment Weight (kg) *</label>
-                                <input
-                                  type="number"
-                                  min="0.5"
-                                  step="0.01"
-                                  value={shipmentWeight}
-                                  onChange={(e) => {
-                                    setShipmentWeight(e.target.value);
-                                    setRateResult(null);
-                                    setRateError('');
-                                  }}
-                                  placeholder="Example: 0.5"
-                                />
-                              </div>
-                            </div>
-
-                            <button
-                              type="button"
-                              className="sn-wizard-primary"
-                              onClick={handleRateCalculation}
-                              disabled={
-  !rateMode ||
-  !shipmentWeight ||
-  Number(shipmentWeight) < 0.5 ||
-  (
-    !rateMode.includes('AIR') &&
-    !selectedCourier
-  )
-}
-                            >
-                              Calculate Shipping Charges →
-                            </button>
-
-                            {rateError && (
-                              <div className="sn-wizard-error">
-                                {rateError}
-                              </div>
-                            )}
-                         
-{rateResult && (
-  <div className="sn-booking-rate-result">
-    <span>SHIPPING PRICE BREAKDOWN</span>
-
-    <div className="sn-booking-rate-details">
-
-      <p>
-        Shipping Mode:
-        <strong>
-          {modeNames[rateResult.mode] || rateResult.mode}
-        </strong>
-      </p>
-
-      <p>
-        Courier:
-        <strong>
-          {courierNames[rateResult.courier] || rateResult.courier}
-        </strong>
-      </p>
-
-      <div className="sn-price-breakdown">
-        <p>
-          Shipping Charge:
-          <strong>
-            ₹{Number(rateResult.shippingCharge || 0).toFixed(2)}
-          </strong>
-        </p>
-
-        {formData.paymentMode === 'PREPAID' && (
-          <p>
-            GST (18%):
-            <strong>
-              ₹{Number(rateResult.gstAmount || 0).toFixed(2)}
-            </strong>
-          </p>
-        )}
-
-        {formData.paymentMode === 'COD' && (
-          <>
-            <p>
-              COD Collection Amount:
-              <strong>
-                ₹{Number(rateResult.codAmount || 0).toFixed(2)}
-              </strong>
-            </p>
-
-            <p>
-              COD Fee:
-              <strong>
-                ₹{Number(rateResult.codFee || 0).toFixed(2)}
-              </strong>
-            </p>
-
-            <small>
-              No additional GST is charged on COD shipments.
-            </small>
-          </>
-        )}
-      </div>
-
-      {rateResult.courier === 'EKART' ? (
-        <>
-          {rateResult.tat && (
-            <p>
-              Estimated Delivery:
-              <strong>
-                {rateResult.tat.min}–{rateResult.tat.max} days
-              </strong>
-            </p>
+                   
+                </div>
+              )}
+            </section>
           )}
-        </>
-      ) : (
-        <>
-          <p>
-            Chargeable Weight:
-            <strong>{rateResult.weight} kg</strong>
-          </p>
 
-          <p>
-            First 500g:
-            <strong>
-              ₹{Number(rateResult.base || 0).toFixed(2)}
-            </strong>
-          </p>
+          {fromRateCalculator && (
+            <section className="sn-booking-section">
+              <div className="sn-booking-section-title">
+                <h2>Selected Shipping Option</h2>
+              </div>
+              <div className="sn-booking-inline-summary">
+                <span>
+                  Pickup PIN: <strong>{formData.pickupPincode}</strong>
+                </span>
+                <span>
+                  Delivery PIN: <strong>{formData.deliveryPincode}</strong>
+                </span>
+                <span>
+                  Courier: <strong>
+                    {courierNames[selectedCourier] || selectedCourier}
+                  </strong>
+                </span>
+                <span>
+                  Mode: <strong>{modeNames[rateMode] || rateMode}</strong>
+                </span>
+                <span>
+                  Weight: <strong>{formData.weight} kg</strong>
+                </span>
+                <span>
+                  Rate: <strong>
+                    ₹{Number(calculatorData.estimatedRate || 0).toFixed(2)}
+                  </strong>
+                </span>
+              </div>
+            </section>
+          )}
 
-          <p>
-            Additional Weight Charges:
-            <strong>
-              ₹{Number(rateResult.additionalCharge || 0).toFixed(2)}
-            </strong>
-          </p>
-        </>
-      )}
+          {/* SHIPMENT TYPE AND RISK TYPE */}
+          <section className="sn-booking-section">
+            <div className="sn-booking-section-title">
+              <h2>2. SHIPMENT TYPE & RISK TYPE</h2>
+            </div>
+
+            <div className="sn-booking-grid">
+              <Select {...fieldProps} label="Shipment Type" name="shipmentType">
+                <option value="DOCUMENT">Documents</option>
+                <option value="NON_DOCUMENT">Non-Documents</option>
+              </Select>
+                 <Field
+                {...fieldProps}
+                label="Shipment Value (₹)"
+                name="productValue"
+                type="number"
+                min="1"
+                step="0.01"
+              />
+             <Select {...fieldProps} label="Risk Type" name="riskType">
+  <option value="COURIER_RISK">Courier Risk</option>
+  <option value="OWNER_RISK">Owner Risk</option>
+</Select>
+
+{formData.riskType === 'OWNER_RISK' && (
+  <div className="sn-wizard-field">
+    <label>Owner Risk Charge (2%)</label>
+    <div className="sn-booking-price-row">
+      <strong>₹{ownerRiskCharge.toFixed(2)}</strong>
     </div>
-
-    <div className="sn-price-total">
-      <span>Total Amount Payable</span>
-      <h2>
-        ₹{Number(
-          rateResult.totalPayable ?? rateResult.total ?? 0
-        ).toFixed(2)}
-      </h2>
-    </div>
-
-    <small>
-      Final charges are subject to shipment verification.
-    </small>
+    <small>2% of shipment value (applicable above ₹500).</small>
   </div>
 )}
 
-   
-                          </div>
-                        )}
-                      </div>
-                    </>
-              )}
-                </div>
-              </section>
-    )}
-              {fromRateCalculator && (
-  <section className="sn-booking-section">
-    <div className="sn-booking-serviceability">
-      <h3>Shipping Rate Already Calculated</h3>
-      <p>
-        Your PIN codes have already been checked using the
-        Shipping Rate Calculator.
-      </p>
+              <Field
+                {...fieldProps}
+                label="Product / Item Name"
+                name="itemName"
+              />
 
-      <div className="sn-booking-location-grid">
-        <div className="sn-booking-location-card">
-          <strong>Pickup PIN</strong>
-          <p>{formData.pickupPincode}</p>
-        </div>
-
-        <div className="sn-booking-location-card">
-          <strong>Delivery PIN</strong>
-          <p>{formData.deliveryPincode}</p>
-        </div>
-      </div>
-
-      <div className="sn-booking-rate-result">
-        <span>SELECTED SHIPPING OPTION</span>
-        <h3>
-          {courierNames[selectedCourier] || selectedCourier}
-        </h3>
-        <p>{modeNames[rateMode] || rateMode}</p>
-        <h2>₹{Number(calculatorData.estimatedRate || 0).toFixed(2)}</h2>
-        <p>Weight: {formData.weight} kg</p>
-      </div>
-    </div>
-  </section>
-)}
-     {/* 5. PRODUCT DETAILS */}
-              <section className="sn-booking-section">
-                <div className="sn-booking-section-title">
-                  <span>05</span>
-                  <div>
-                    <h2>Product Details</h2>
-                    <p>Enter the details of the item being shipped.</p>
-                  </div>
-                </div>
-
-                <div className="sn-wizard-grid">
-                  <Select {...fieldProps} label="Shipment Type" name="shipmentType">
-                    <option value="DOCUMENT">Documents</option>
-                    <option value="NON_DOCUMENT">Non-Documents</option>
+              {formData.shipmentType === 'NON_DOCUMENT' && (
+                <>
+                  <Select {...fieldProps} label="Item Category" name="itemCategory">
+                    <option value="">Select category</option>
+                    <option value="Clothes">Clothes</option>
+                    <option value="Electronics">Electronics</option>
+                    <option value="Accessories">Accessories</option>
+                    <option value="Household Items">Household Items</option>
+                    <option value="Gifts">Gifts</option>
+                    <option value="Other">Other</option>
                   </Select>
 
-                  <Field
-                    {...fieldProps}
-                    label="Product / Item Name"
-                    name="itemName"
-                  />
-
-                  {formData.shipmentType === 'NON_DOCUMENT' && (
-                    <>
-                      <Select
-                        {...fieldProps}
-                        label="Item Category"
-                        name="itemCategory"
-                      >
-                        <option value="">Select category</option>
-                        <option value="Clothes">Clothes</option>
-                        <option value="Electronics">Electronics</option>
-                        <option value="Accessories">Accessories</option>
-                        <option value="Household Items">Household Items</option>
-                        <option value="Gifts">Gifts</option>
-                        <option value="Other">Other</option>
-                      </Select>
-
-                      <div className="sn-wizard-field">
-                        <label>Item Description</label>
-                        <textarea
-                          name="itemDescription"
-                          rows={3}
-                          value={formData.itemDescription}
-                          onChange={handleChange}
-                        />
-                      </div>
-                    </>
-                  )}
-
-                  <Field
-                    {...fieldProps}
-                    label="Quantity"
-                    name="quantity"
-                    type="number"
-                    min="1"
-                  />
-
-                  <Field
-                    {...fieldProps}
-                    label="Declared Value (₹)"
-                    name="productValue"
-                    type="number"
-                    min="1"
-                    step="0.01"
-                  />
-                </div>
-              </section>
-              
-              {/* 6. PACKAGE DETAILS */}
-              <section className="sn-booking-section">
-                <div className="sn-booking-section-title">
-                  <span>06</span>
-                  <div>
-                    <h2>Package Details</h2>
-                    
-                  </div>
-                </div>
-
-                <div className="sn-wizard-grid">
-                  <Field
-                    {...fieldProps}
-                    label="Dead Weight (kg) – Minimum 0.5 kg"
-                    name="weight"
-                    type="number"
-                    min="0.5"
-                    step="0.01"
-                  />
-
-                 {(formData.shipmentType === 'NON_DOCUMENT' ||
-  selectedCourier === 'EKART') && (
-  <>
-    <Field
-      {...fieldProps}
-      label="Length (cm)"
-      name="length"
-      type="number"
-      min="0.01"
-      step="0.01"
-      required={false}
-    />
-
-    <Field
-      {...fieldProps}
-      label="Width (cm)"
-      name="width"
-      type="number"
-      min="0.01"
-      step="0.01"
-      required={false}
-    />
-
-    <Field
-      {...fieldProps}
-      label="Height (cm)"
-      name="height"
-      type="number"
-      min="0.01"
-      step="0.01"
-      required={false}
-    />
-  </>
-)}
-                  <div className="sn-wizard-full sn-booking-weight-summary">
-                    <div>
-                      <span>Dead Weight</span>
-                      <strong>{deadWeight.toFixed(2)} kg</strong>
-                    </div>
-                    <div>
-                      <span>Volumetric Weight</span>
-                      <strong>{volumetricWeight.toFixed(2)} kg</strong>
-                    </div>
-                    <div>
-                      <span>Applicable Weight</span>
-                      <strong>{applicableWeight.toFixed(2)} kg</strong>
-                    </div>
-                    <small>
-                      Applicable weight is the higher of dead weight or
-                      volumetric weight. The displayed volumetric estimate
-                      uses a divisor of 5000; actual courier billing rules
-                      may differ.
-                    </small>
-                  </div>
-                </div>
-              </section>
-
-
-               
-{/* PICKUP ADDRESS */}
-<section className="sn-booking-section">
-  <div className="sn-booking-section-title">
-    <span>02</span>
-    <div>
-      <h2>Pickup Address</h2>
-      <p>Enter the sender and pickup address details.</p>
-    </div>
-  </div>
-
-  {/* COLLAPSED ADDRESS SUMMARY */}
-  {selectedPickupId && !showPickupForm && (
-    <div className="sn-pickup-selected-summary">
-      <div>
-        <strong>{formData.pickupName}</strong>
-        <p>{formData.pickupPhone}</p>
-        <p>{formData.pickupAddress}</p>
-        <p>{formData.pickupCity} - {formData.pickupPincode}</p>
-      </div>
-
-      <button
-        type="button"
-        onClick={() => setShowPickupForm(true)}
-      >
-        Change Pickup Address
-      </button>
-    </div>
-  )}
-
-  {/* EDITABLE PICKUP FORM */}
-  {showPickupForm && (
-    <>
-      <div className="sn-wizard-grid">
-        <Field
-          {...fieldProps}
-          label="Pickup Contact Name"
-          name="pickupName"
-        />
-
-        <Field
-          {...fieldProps}
-          label="Contact Number"
-          name="pickupPhone"
-          type="tel"
-          maxLength={10}
-          inputMode="numeric"
-        />
-
-        <Area
-          {...fieldProps}
-          label="Pickup Address"
-          name="pickupAddress"
-        />
-
-        <Field
-          {...fieldProps}
-          label="City"
-          name="pickupCity"
-        />
-
-        <Field
-          {...fieldProps}
-          label="Preferred Pickup Date"
-          name="pickupDate"
-          type="date"
-          required={false}
-        />
-      </div>
-
-      <div className="sn-wizard-field sn-wizard-full">
-        <label htmlFor="savedPickupLocation">
-          Select Saved Pickup Location
-        </label>
-
-        <select
-          id="savedPickupLocation"
-          value={selectedPickupId}
-          onChange={(e) => {
-            const location = pickupLocations.find(
-              item => String(item.id) === e.target.value
-            );
-
-            if (location) {
-              applyPickupLocation(location);
-            }
-          }}
-          disabled={pickupLoading || pickupLocations.length === 0}
-        >
-          <option value="">
-            {pickupLoading
-              ? 'Loading pickup addresses...'
-              : pickupLocations.length === 0
-                ? 'No saved pickup addresses'
-                : 'Select a pickup address'}
-          </option>
-
-          {pickupLocations.map(location => (
-            <option key={location.id} value={String(location.id)}>
-              {location.locationName}
-              {location.isDefault ? ' (Default)' : ''}
-              {' - '}
-              {location.pincode}
-            </option>
-          ))}
-        </select>
-
-        {pickupError && (
-          <p className="sn-field-error">{pickupError}</p>
-        )}
-
-        <small>
-          Your default pickup address is automatically selected from Settings.
-        </small>
-      </div>
-
-      {selectedPickupId && (
-        <button
-          type="button"
-          onClick={() => setShowPickupForm(false)}
-        >
-          Done
-        </button>
-      )}
-    </>
-  )}
-</section>
-         
-    
-</div>
-     <div className="sn-booking-column">
-
-      
- {/* 3. DELIVERY DETAILS */}
-              <section className="sn-booking-section">
-                <div className="sn-booking-section-title">
-                  <span>03</span>
-                  <div>
-                    <h2>Delivery Details</h2>
-                    <p>Enter the receiver's delivery information.</p>
-                  </div>
-                </div>
-
-                <div className="sn-wizard-grid">
-                  <Field
-                    {...fieldProps}
-                    label="Receiver Full Name"
-                    name="deliveryName"
-                  />
-                  <Field
-                    {...fieldProps}
-                    label="Contact Number"
-                    name="deliveryPhone"
-                    type="tel"
-                    maxLength={10}
-                    inputMode="numeric"
-                  />
-                  <Field
-  {...fieldProps}
-  label="Recipient Email"
-  name="deliveryEmail"
-  type="email"
-  required
-/>
-                 <Area
-  {...fieldProps}
-  label="Complete Delivery Address"
-  name="deliveryAddress"
-  minLength={selectedCourier === 'EKART' ? 10 : undefined}
-/>
-
-{selectedCourier === 'EKART' && (
-  <div className="sn-wizard-info sn-wizard-full">
-    Ekart requires a complete delivery address of at least 10 characters.
-    Include the house or flat number, street, area and landmark.
-  </div>
-)}
-                  <Field
-                    {...fieldProps}
-                    label="City"
-                    name="deliveryCity"
-                  />
-                 <Field
-  {...fieldProps}
-  label="State"
-  name="deliveryState"
-  required
-/>
-
-                  {selectedCourier === 'EKART' ? (
-  <div className="sn-wizard-full sn-wizard-info">
-    <strong>Ekart Alternate Contact – Mandatory</strong>
-    <p>
-      Please provide an alternate contact person and a valid
-      10-digit mobile number for delivery coordination.
-    </p>
-  </div>
-) : (
-  <div className="sn-wizard-full sn-wizard-subsection">
-    <label className="sn-wizard-checkbox">
-      <input
-        type="checkbox"
-        checked={alternateEnabled}
-        onChange={(e) =>
-          setAlternateEnabled(e.target.checked)
-        }
-      />
-      Add alternate receiver (optional)
-    </label>
-  </div>
-)}
-
-{(alternateEnabled || selectedCourier === 'EKART') && (
-  <>
-    <Field
-      {...fieldProps}
-      label="Alternate Person Name"
-      name="alternateName"
-    />
-
-    <Field
-      {...fieldProps}
-      label="Alternate Mobile Number"
-      name="alternatePhone"
-      type="tel"
-      maxLength={10}
-      minLength={10}
-      inputMode="numeric"
-      pattern="[0-9]{10}"
-    />
-
-    <Field
-      {...fieldProps}
-      label="Relationship"
-      name="alternateRelation"
-      required={false}
-    />
-  </>
-)}
-                </div>
-              </section>
-
- {/* 7. RTO DETAILS */}
-              <section className="sn-booking-section">
-                <div className="sn-booking-section-title">
-                  <span>07</span>
-                  <div>
-                    <h2>RTO Details</h2>
-                    <p>Choose the return-to-origin address for this shipment.</p>
-                  </div>
-                </div>
-
-                <label className="sn-wizard-checkbox sn-wizard-rto-toggle">
-                  <input
-                    type="checkbox"
-                    checked={sameRto}
-                    onChange={(e) => setSameRto(e.target.checked)}
-                  />
-                  Use pickup address as RTO address
-                </label>
-
-                {!sameRto && (
-                  <div className="sn-wizard-grid sn-wizard-rto-grid">
-                    <Field
-                      {...fieldProps}
-                      label="RTO Contact Name"
-                      name="rtoName"
-                    />
-                    <Field
-                      {...fieldProps}
-                      label="RTO Contact Number"
-                      name="rtoPhone"
-                      type="tel"
-                      maxLength={10}
-                    />
-                    <Area
-                      {...fieldProps}
-                      label="RTO Address"
-                      name="rtoAddress"
-                    />
-                    <Field
-                      {...fieldProps}
-                      label="RTO City"
-                      name="rtoCity"
-                    />
-                    <Field
-                      {...fieldProps}
-                      label="RTO PIN Code"
-                      name="rtoPincode"
-                      maxLength={6}
-                      inputMode="numeric"
+                  <div className="sn-wizard-field">
+                    <label>Item Description</label>
+                    <textarea
+                      name="itemDescription"
+                      rows={2}
+                      value={formData.itemDescription}
+                      onChange={handleChange}
                     />
                   </div>
-                )}
+                </>
+              )}
 
-                {sameRto && (
-                  <div className="sn-wizard-info">
-                    Your pickup address will be used as the return address.
-                  </div>
-                )}
-              </section>
-              
-               {/* 4. PAYMENT METHOD */}
+              <Field
+                {...fieldProps}
+                label="Quantity"
+                name="quantity"
+                type="number"
+                min="1"
+              />
 
-{fromRateCalculator ? (
+            </div>
+          </section>
+                 
+
+          <div className="sn-booking-payment-rate-row">
+
+  {/* PAYMENT METHOD */}
   <section className="sn-booking-section">
-    <div className="sn-booking-serviceability sn-payment-calculator-summary">
-      <h3>Payment Method Already Selected</h3>
-      <p>
-        Your payment preference was selected using the Shipping Rate Calculator.
-      </p>
+            <div className="sn-booking-section-title">
+              <h2>3. PAYMENT METHOD</h2>
+            </div>
 
-      <div className="sn-booking-rate-result">
-        <span>SELECTED PAYMENT METHOD</span>
+            {fromRateCalculator ? (
+              <div className="sn-booking-inline-summary">
+                <span>
+                  Selected: <strong>
+                    {formData.paymentMode === 'COD'
+                      ? 'Cash on Delivery'
+                      : 'Prepaid'}
+                  </strong>
+                </span>
+                {formData.paymentMode === 'COD' && (
+                  <span>
+                    COD Amount: <strong>
+                      ₹{Number(formData.codAmount || 0).toFixed(2)}
+                    </strong>
+                  </span>
+                )}
+              </div>
+            ) : (
+              <>
+                
+<div className="sn-booking-payment-options">
+  <label>
+    <input
+      type="radio"
+      name="paymentMode"
+      value="PREPAID"
+      checked={formData.paymentMode === 'PREPAID'}
+      onChange={handleChange}
+    />
+    Prepaid
+  </label>
 
-        <h3>
-          {formData.paymentMode === 'COD'
-            ? 'Cash on Delivery (COD)'
-            : 'Prepaid'}
-        </h3>
-
-        <p>
-          {formData.paymentMode === 'COD'
-            ? 'Receiver pays on delivery'
-            : 'Payment made in advance'}
-        </p>
-
-        {formData.paymentMode === 'COD' && (
-          <div className="sn-payment-cod-summary">
-            <span>COD Collection Amount</span>
-            <strong>
-              ₹{Number(formData.codAmount || 0).toFixed(2)}
-            </strong>
-          </div>
-        )}
-      </div>
-    </div>
-  </section>
-) : (
-  <section className="sn-booking-section">
-    <div className="sn-booking-section-title">
-      <span>04</span>
-      <div>
-        <h2>Payment Method</h2>
-        <p>Select the payment mode chosen by your buyer.</p>
-      </div>
-    </div>
-
-    <div className="sn-wizard-payment">
-      <label className={`sn-wizard-payment-card ${
-        formData.paymentMode === 'PREPAID' ? 'selected' : ''
-      }`}>
-        <input
-          type="radio"
-          name="paymentMode"
-          value="PREPAID"
-          checked={formData.paymentMode === 'PREPAID'}
-          onChange={handleChange}
-        />
-        <span className="sn-wizard-radio" />
-        <span>
-          <strong>Prepaid</strong>
-          <small>Payment made in advance</small>
-        </span>
-      </label>
-
-    
-   {isSkykingSelected && formData.paymentMode === 'COD' && (
-  <div className="sn-cod-unavailable">
-    <strong>COD unavailable</strong>
-    <span>Skyking shipments support Prepaid payment only.</span>
-  </div>
-)}
-
-{!isSkykingSelected && (
-  <>
-    <label className={`sn-wizard-payment-card ${
-      formData.paymentMode === 'COD' ? 'selected' : ''
-    }`}>
+  {!isSkykingSelected && (
+    <label>
       <input
         type="radio"
         name="paymentMode"
@@ -2063,100 +1445,525 @@ const estimatedCodNet = Number(
         checked={formData.paymentMode === 'COD'}
         onChange={handleChange}
       />
-      <span className="sn-wizard-radio" />
-      <span>
-        <strong>Cash on Delivery (COD)</strong>
-        <small>Receiver pays on delivery</small>
-      </span>
+      Cash on Delivery (COD)
+    </label>
+  )}
+</div>
+
+
+                {isSkykingSelected && formData.paymentMode === 'COD' && (
+  <p className="sn-booking-note">
+    Skyking shipments are available with Prepaid payment only.
+  </p>
+)}
+
+                {formData.paymentMode === 'COD' && (
+                  <>
+                    <div className="sn-booking-grid">
+                      <Field
+                        {...fieldProps}
+                        label="COD Collection Amount (₹)"
+                        name="codAmount"
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                      />
+                    </div>
+
+                    {codAmountValue > 0 && (
+                      <div className="sn-booking-inline-summary">
+                        <span>
+                          COD Charge: <strong>
+                            ₹{estimatedCodCharge.toFixed(2)}
+                          </strong>
+                        </span>
+                       
+                      </div>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+          
+          </section>
+
+          {/* SHIPPING RATE CALCULATOR */}
+          {!fromRateCalculator && (
+            <section className="sn-booking-section">
+              <div className="sn-booking-section-title">
+                <h2> SHIPPING RATE CALCULATOR</h2>
+              </div>
+
+              {availableModes.length > 0 && (
+                <>
+                  <div className="sn-booking-grid">
+                    <div className="sn-wizard-field">
+                      <label>Shipping Mode *</label>
+                      <select
+                        value={rateMode}
+                        onChange={(e) => {
+                          const newMode = e.target.value;
+                          setRateMode(newMode);
+                          setRateResult(null);
+                          setRateError('');
+                          setSelectedCourier(
+                            newMode.includes('AIR') ? 'SKYKING' : ''
+                          );
+                        }}
+                      >
+                        {availableModes.map((mode) => (
+                          <option key={mode} value={mode}>
+                            {modeNames[mode] || mode}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="sn-wizard-field">
+                      <label>Courier Partner *</label>
+                      {rateMode.includes('AIR') ? (
+                        <input value="Skyking" disabled />
+                      ) : (
+                        <select
+                          value={selectedCourier}
+                          onChange={(e) => {
+                            setSelectedCourier(e.target.value);
+                            setRateResult(null);
+                            setRateError('');
+                          }}
+                        >
+                          <option value="">Select courier</option>
+                          {serviceableSurfaceCouriers.map((courier) => (
+                            <option key={courier} value={courier}>
+                              {courierNames[courier]}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+
+                    <div className="sn-wizard-field">
+                      <label>Shipment Weight (kg) *</label>
+                      <input
+                        type="number"
+                        min="0.5"
+                        step="0.01"
+                        value={shipmentWeight}
+                        onChange={(e) => {
+                          setShipmentWeight(e.target.value);
+                          setRateResult(null);
+                          setRateError('');
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="sn-booking-outline-btn"
+                    onClick={handleRateCalculation}
+                    disabled={
+                      !rateMode ||
+                      !shipmentWeight ||
+                      Number(shipmentWeight) < 0.5 ||
+                      (!rateMode.includes('AIR') && !selectedCourier)
+                    }
+                  >
+                    Calculate Shipping Charges
+                  </button>
+
+                  {rateError && (
+                    <p className="sn-booking-error">{rateError}</p>
+                  )}
+
+                 
+{rateResult && (
+  <div className="sn-booking-price">
+    <h3>Shipping Cost Breakdown</h3>
+
+    <div>
+      <span>Shipping Charge</span>
+      <strong>₹{Number(rateResult.shippingCharge || 0).toFixed(2)}</strong>
+    </div>
+
+    <div>
+  <span>GST (18% on Shipping Charge)</span>
+  <strong>₹{Number(rateResult.gstAmount || 0).toFixed(2)}</strong>
+</div>
+
+{formData.paymentMode === 'COD' && (
+  <div>
+    <span>COD Charges</span>
+    <strong>₹{Number(rateResult.codCharge || 0).toFixed(2)}</strong>
+  </div>
+)}
+{Number(rateResult.ownerRiskCharge || 0) > 0 && (
+  <div>
+    <span>Owner Risk Charge (2%)</span>
+    <strong>
+      ₹{Number(rateResult.ownerRiskCharge).toFixed(2)}
+    </strong>
+  </div>
+)}
+
+    <div className="sn-booking-total">
+      <span>Total Payable</span>
+      <strong>
+        ₹{Number(rateResult.totalPayable ?? rateResult.total ?? 0).toFixed(2)}
+      </strong>
+    </div>
+  </div>
+)}
+
+                </>
+              )}
+            </section>
+          )}
+
+          {fromRateCalculator && (
+            <section className="sn-booking-section">
+              <div className="sn-booking-section-title">
+                <h2>Selected Shipping Option</h2>
+              </div>
+              <div className="sn-booking-inline-summary">
+                <span>
+                  Pickup PIN: <strong>{formData.pickupPincode}</strong>
+                </span>
+                <span>
+                  Delivery PIN: <strong>{formData.deliveryPincode}</strong>
+                </span>
+                <span>
+                  Courier: <strong>
+                    {courierNames[selectedCourier] || selectedCourier}
+                  </strong>
+                </span>
+                <span>
+                  Mode: <strong>{modeNames[rateMode] || rateMode}</strong>
+                </span>
+                <span>
+                  Weight: <strong>{formData.weight} kg</strong>
+                </span>
+                <span>
+                  Rate: <strong>
+                    ₹{Number(calculatorData.estimatedRate || 0).toFixed(2)}
+                  </strong>
+                </span>
+              </div>
+               </section>
+          )}
+
+</div>
+
+          {/* DELIVERY DETAILS */}
+
+          <section className="sn-booking-section">
+            <div className="sn-booking-section-title">
+              <h2>4. DELIVERY DETAILS</h2>
+            </div>
+
+            <div className="sn-booking-grid">
+              <Field {...fieldProps} label="Receiver Full Name" name="deliveryName" />
+              <Field
+                {...fieldProps}
+                label="Contact Number"
+                name="deliveryPhone"
+                type="tel"
+                maxLength={10}
+                inputMode="numeric"
+              />
+              <Field
+                {...fieldProps}
+                label="Recipient Email"
+                name="deliveryEmail"
+                type="email"
+              />
+              <Field {...fieldProps} label="City" name="deliveryCity" />
+              <Field {...fieldProps} label="State" name="deliveryState" />
+              <Area
+                {...fieldProps}
+                label="Complete Delivery Address"
+                name="deliveryAddress"
+                minLength={selectedCourier === 'EKART' ? 10 : undefined}
+              />
+            </div>
+
+            {selectedCourier === 'EKART' && (
+              <p className="sn-booking-note">
+                Ekart requires a complete delivery address of at least 10 characters.
+              </p>
+            )}
+
+            <label className="sn-booking-check">
+              <input
+                type="checkbox"
+                checked={alternateEnabled}
+                onChange={(e) => setAlternateEnabled(e.target.checked)}
+                disabled={selectedCourier === 'EKART'}
+              />
+              Add alternate receiver
+              {selectedCourier === 'EKART' && ' (Required for Ekart)'}
+            </label>
+
+            {(alternateEnabled || selectedCourier === 'EKART') && (
+              <div className="sn-booking-grid sn-booking-alternate">
+                <Field
+                  {...fieldProps}
+                  label="Alternate Person Name"
+                  name="alternateName"
+                />
+                <Field
+                  {...fieldProps}
+                  label="Alternate Mobile Number"
+                  name="alternatePhone"
+                  type="tel"
+                  maxLength={10}
+                  inputMode="numeric"
+                />
+                <Field
+                  {...fieldProps}
+                  label="Relationship"
+                  name="alternateRelation"
+                  required={false}
+                />
+              </div>
+            )}
+          </section>
+
+          {/* PACKAGE DETAILS */}
+          <section className="sn-booking-section">
+            <div className="sn-booking-section-title">
+              <h2>5. PACKAGE DETAILS</h2>
+            </div>
+
+            <div className="sn-booking-grid">
+              <Field
+                {...fieldProps}
+                label="Dead Weight (kg) – Minimum 0.5 kg"
+                name="weight"
+                type="number"
+                min="0.5"
+                step="0.01"
+              />
+
+              {(formData.shipmentType === 'NON_DOCUMENT' ||
+                selectedCourier === 'EKART') && (
+                <>
+                  <Field
+                    {...fieldProps}
+                    label="Length (cm)"
+                    name="length"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    required={false}
+                  />
+                  <Field
+                    {...fieldProps}
+                    label="Width (cm)"
+                    name="width"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    required={false}
+                  />
+                  <Field
+                    {...fieldProps}
+                    label="Height (cm)"
+                    name="height"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    required={false}
+                  />
+                </>
+              )}
+            </div>
+
+
+
+            <p className="sn-booking-muted">
+              Volumetric estimate uses a divisor of 5000. Actual courier billing rules may differ.
+            </p>
+          </section>
+
+         
+<div className="sn-booking-address-row">
+
+  {/* RTO ADDRESS */}
+  <section className="sn-booking-section">
+    <div className="sn-booking-section-title">
+      <h2>6. RTO ADDRESS</h2>
+    </div>
+
+    <label className="sn-booking-check">
+      <input
+        type="checkbox"
+        checked={sameRto}
+        onChange={(e) => setSameRto(e.target.checked)}
+      />
+      Use pickup address as RTO address
     </label>
 
-    {formData.paymentMode === 'COD' && (
+    {!sameRto && (
+      <div className="sn-booking-grid">
+        <Field {...fieldProps} label="RTO Contact Name" name="rtoName" />
+        <Field
+          {...fieldProps}
+          label="RTO Contact Number"
+          name="rtoPhone"
+          type="tel"
+          maxLength={10}
+        />
+        <Area {...fieldProps} label="RTO Address" name="rtoAddress" />
+        <Field {...fieldProps} label="RTO City" name="rtoCity" />
+        <Field
+          {...fieldProps}
+          label="RTO PIN Code"
+          name="rtoPincode"
+          maxLength={6}
+          inputMode="numeric"
+        />
+      </div>
+    )}
+
+    {sameRto && (
+      <p className="sn-booking-muted">
+        Your pickup address will be used as the return address.
+      </p>
+    )}
+  </section>
+
+  {/* PICKUP ADDRESS */}
+  <section className="sn-booking-section">
+    <div className="sn-booking-section-title">
+      <h2>7. PICKUP ADDRESS</h2>
+    </div>
+
+    {selectedPickupId && !showPickupForm && (
+      <div className="sn-booking-saved-address">
+        <div>
+          <strong>{formData.pickupName}</strong>
+          <p>{formData.pickupPhone}</p>
+          <p>{formData.pickupAddress}</p>
+          <p>{formData.pickupCity} – {formData.pickupPincode}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowPickupForm(true)}
+        >
+          Change Address
+        </button>
+      </div>
+    )}
+
+    {showPickupForm && (
       <>
-        <div className="sn-wizard-field sn-wizard-cod">
-          <label>COD Collection Amount (₹) *</label>
-          <input
-            type="number"
-            name="codAmount"
-            min="0.01"
-            step="0.01"
-            value={formData.codAmount}
-            onChange={handleChange}
-            placeholder="Enter amount to collect"
+        <div className="sn-booking-grid">
+          <Field
+            {...fieldProps}
+            label="Pickup Contact Name"
+            name="pickupName"
+          />
+          <Field
+            {...fieldProps}
+            label="Contact Number"
+            name="pickupPhone"
+            type="tel"
+            maxLength={10}
+            inputMode="numeric"
+          />
+          <Area
+            {...fieldProps}
+            label="Pickup Address"
+            name="pickupAddress"
+          />
+          <Field {...fieldProps} label="City" name="pickupCity" />
+          <Field
+            {...fieldProps}
+            label="Preferred Pickup Date"
+            name="pickupDate"
+            type="date"
+            required={false}
           />
         </div>
 
-        {codAmountValue > 0 && (
-          <div className="sn-cod-mini-notice">
-            <span>
-              COD Charge: <strong>₹{estimatedCodCharge.toFixed(2)}</strong>
-            </span>
-            <span>
-              You receive: <strong>₹{estimatedCodNet.toFixed(2)}</strong>
-            </span>
-            <small>
-              ₹35 up to ₹2,000 | 1.5% above ₹2,000
-            </small>
-          </div>
+        <div className="sn-wizard-field sn-booking-saved-select">
+          <label htmlFor="savedPickupLocation">
+            Saved Pickup Location
+          </label>
+          <select
+            id="savedPickupLocation"
+            value={selectedPickupId}
+            onChange={(e) => {
+              const location = pickupLocations.find(
+                (item) => String(item.id) === e.target.value
+              );
+              if (location) applyPickupLocation(location);
+            }}
+            disabled={pickupLoading || pickupLocations.length === 0}
+          >
+            <option value="">
+              {pickupLoading
+                ? 'Loading addresses...'
+                : 'Select saved address'}
+            </option>
+            {pickupLocations.map((location) => (
+              <option key={location.id} value={String(location.id)}>
+                {location.locationName}
+                {location.isDefault ? ' (Default)' : ''}
+                {' - '}{location.pincode}
+              </option>
+            ))}
+          </select>
+          {pickupError && (
+            <p className="sn-booking-error">{pickupError}</p>
+          )}
+        </div>
+
+        {selectedPickupId && (
+          <button
+            type="button"
+            className="sn-booking-text-btn"
+            onClick={() => setShowPickupForm(false)}
+          >
+            Done
+          </button>
         )}
       </>
     )}
-  </>
-)}
-   
-    </div>
   </section>
-)}
-             
 
-            
-  </div>
-            </div>
+</div>
 
-                     {/* FINAL ACTION */}
-            <div className="sn-wizard-actions">
-              <button
-                type="button"
-                className="sn-wizard-next"
-                onClick={handleSubmit}
-                disabled={isSubmitting}
-              >
-                {isSubmitting
-                  ? 'Saving Shipment...'
-                  : 'Continue to Payment →'}
-              </button>
-            </div>
-
-                 
-        </>
+          {/* SUBMIT */}
+          <div className="sn-wizard-actions">
+            <button
+              type="button"
+              className="sn-wizard-next"
+              onClick={handleSubmit}
+              disabled={isSubmitting}
+            >
+              {isSubmitting
+                ? 'Saving Shipment...'
+                : 'Continue to Payment →'}
+            </button>
+          </div>
+        </div>
       )}
 
       {bookingTab === 'bulk' && (
-        <>
-          <div className="sn-wizard-panel-heading">
-            <div>
-              <h2>Bulk Booking</h2>
-              <p>Upload multiple shipments and create orders together.</p>
-            </div>
-          </div>
-
-          <div className="sn-wizard-content">
-            <div className="sn-booking-section">
-              <h2>Bulk Shipment Booking</h2>
-              <p>Upload your Excel or CSV file to create multiple shipments.</p>
-
-              <Link to="/bulk-booking" className="sn-wizard-next">
-                Open Bulk Booking →
-              </Link>
-            </div>
-          </div>
-        </>
+        <div className="sn-booking-bulk">
+          <h2>Bulk Booking</h2>
+          <p>Upload multiple shipments and create orders together.</p>
+          <Link to="/bulk-booking" className="sn-wizard-next">
+            Open Bulk Booking →
+          </Link>
+        </div>
       )}
-
-    </section>
+    </main>
   </div>
-</main>
-</div>
 );
+
 }
 
 export default BookShipment;

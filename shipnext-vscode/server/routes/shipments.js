@@ -788,14 +788,18 @@ if (
         (item) => item.pincode === deliveryPincode
       );
 
-      if (requestedCourier !== 'SHADOWFAX') {
-        if (!pickup || !delivery) {
-          return res.status(404).json({
-            success: false,
-            message: 'The selected delivery option does not cover both PIN codes.',
-          });
-        }
-      }
+     // SHADOWFAX AND EKART USE THEIR OWN SERVICEABILITY CHECKS
+if (
+  requestedCourier !== 'SHADOWFAX' &&
+  requestedCourier !== 'EKART'
+) {
+  if (!pickup || !delivery) {
+    return res.status(404).json({
+      success: false,
+      message: 'The selected delivery option does not cover both PIN codes.',
+    });
+  }
+}
 
       if (
         isAirMode &&
@@ -1050,7 +1054,14 @@ if (
         },
       });
 
-    return res.json({
+   const customerCharges = calculateCustomerCharges({
+  shippingCharge: Number(shippingCharge),
+  paymentMode,
+  codAmount: draft.codAmount,
+  courier: requestedCourier,
+});
+
+return res.json({
   success: true,
   message: 'Shipping charge calculated successfully.',
   shippingMode: mode,
@@ -1065,6 +1076,7 @@ if (
 
   pricingBasis,
 });
+
     } catch (error) {
       console.error('Prepare shipment rates error:', error);
 
@@ -1105,6 +1117,7 @@ router.post(
   itemDescription,
   paymentMode,
   codAmount,
+    riskType,
 } = req.body;
 
       const requiredFields = {
@@ -1164,7 +1177,33 @@ router.post(
           message: 'Both pincodes must contain 6 digits.',
         });
       }
+     const normalizedRiskType = String(riskType || 'COURIER_RISK')
+  .trim()
+  .toUpperCase();
 
+if (!['COURIER_RISK', 'OWNER_RISK'].includes(normalizedRiskType)) {
+  return res.status(400).json({
+    success: false,
+    message: 'Please select a valid risk type.',
+  });
+}
+
+const productValueNumber = Number(req.body.productValue);
+
+if (
+  !Number.isFinite(productValueNumber) ||
+  productValueNumber <= 0
+) {
+  return res.status(400).json({
+    success: false,
+    message: 'Please enter a valid shipment value.',
+  });
+}
+
+const ownerRiskCharge =
+  normalizedRiskType === 'OWNER_RISK'
+    ? Number((productValueNumber * 0.02).toFixed(2))
+    : 0;
       const weightKg = Number(weight);
 
       if (!Number.isFinite(weightKg) || weightKg < 0.5) {
@@ -1301,7 +1340,9 @@ deliveryAddress: deliveryAddress.trim(),
 deliveryPincode: String(deliveryPincode),
 deliveryCity: req.body.deliveryCity.trim(),
 deliveryState: deliveryState.trim(),
-productValue: Number(req.body.productValue),
+productValue: productValueNumber,
+riskType: normalizedRiskType,
+ownerRiskCharge: ownerRiskCharge,
           weightGrams: Math.round(weightKg * 1000),
           paymentMode: normalizedPaymentMode,
 codAmount: normalizedCodAmount,
@@ -2375,22 +2416,8 @@ router.put(
         }
       }
 
-      if (body.quotedShippingCharge !== undefined) {
-  const charge = Number(body.quotedShippingCharge);
-
-  if (!Number.isFinite(charge) || charge <= 0) {
-    return res.status(400).json({
-      success: false,
-      message: 'Invalid shipping charge.',
-    });
-  }
-
-  data.quotedShippingCharge = charge;
-  data.shipNextRate = charge;
-  data.approvedShippingCharge = charge;
-  data.rateApprovalStatus = 'NOT_REQUIRED';
-  data.selectedRateOption = 'SHIPNEXT';
-}
+         // Do not accept client-side shipping prices during draft updates.
+// Final shipping charges are recalculated securely during confirmation.
       const updatedDraft = await prisma.shipmentDraft.update({
         where: { id: draft.id },
         data,
@@ -2996,6 +3023,29 @@ if (!Number.isFinite(grossCharge) || grossCharge <= 0) {
   error.code = 'INVALID_SHIPPING_CHARGE';
   throw error;
 }
+// Recalculate Owner Risk from the saved draft.
+const normalizedRiskType = String(
+  draft.riskType || 'COURIER_RISK'
+).toUpperCase();
+
+if (!['COURIER_RISK', 'OWNER_RISK'].includes(normalizedRiskType)) {
+  const error = new Error('Invalid shipment risk type.');
+  error.code = 'INVALID_RISK_TYPE';
+  throw error;
+}
+
+const productValue = Number(draft.productValue || 0);
+
+if (!Number.isFinite(productValue) || productValue <= 0) {
+  const error = new Error('Invalid shipment value.');
+  error.code = 'INVALID_SHIPMENT_VALUE';
+  throw error;
+}
+
+const ownerRiskCharge =
+  normalizedRiskType === 'OWNER_RISK'
+    ? Number((productValue * 0.02).toFixed(2))
+    : 0;
 
 const isCod = draft.paymentMode === 'COD';
 const codAmount = isCod ? Number(draft.codAmount || 0) : null;
@@ -3037,7 +3087,12 @@ const igstAmount = isCod
   : (isIntraState ? 0 : totalTax);
 
 const amount = Number(
-  (taxableAmount + codCharge + totalTax).toFixed(2)
+  (
+    taxableAmount +
+    codCharge +
+    totalTax +
+    ownerRiskCharge
+  ).toFixed(2)
 );
 // Generate shipment identifiers before creating wallet transactions.
 const trackingId = generateTrackingId();
@@ -3193,6 +3248,11 @@ awbAssignedAt:
               deliveryPincode: draft.deliveryPincode,
 
             weightGrams: draft.weightGrams,
+productValue: draft.productValue,
+
+riskType: normalizedRiskType,
+ownerRiskCharge: ownerRiskCharge,
+
 shippingCharge: amount,
 selectedRateOption: draft.selectedRateOption,
 
@@ -3286,9 +3346,11 @@ return {
   isCod,
   charge,
 };
-        },
+              },
         {
           isolationLevel: 'Serializable',
+          maxWait: 10000,
+          timeout: 20000,
         }
       );
 
