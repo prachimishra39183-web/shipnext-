@@ -568,3 +568,46 @@
 .sn-wizard-actions {
   justify-content: center;
 }
+
+/* Courier Risk Charge Notice */
+.risk-charge-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 12px;
+  padding: 13px 16px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 75, 43, 0.10),
+    rgba(255, 75, 43, 0.04)
+  );
+  border: 1px solid rgba(255, 75, 43, 0.28);
+  border-left: 4px solid #ff4b2b;
+  border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+}
+
+.risk-charge-notice strong {
+  color: #ff5a3c;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+.risk-charge-notice p {
+  margin: 0;
+  color: #b8b8b8;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.risk-charge-notice::before {
+  content: "ⓘ";
+  display: none;
+}
+
+.risk-charge-notice:hover {
+  border-color: rgba(255, 75, 43, 0.55);
+  box-shadow: 0 6px 18px rgba(255, 75, 43, 0.10);
+  transition: all 0.2s ease;
+}

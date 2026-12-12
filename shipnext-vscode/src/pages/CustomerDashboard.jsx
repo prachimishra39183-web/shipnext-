@@ -39,6 +39,13 @@ function CustomerDashboard() {
    const loggedInUser = JSON.parse(
     sessionStorage.getItem('shipnextUser') || '{}'
   );
+  const storedCustomer = (() => {
+  try {
+    return JSON.parse(sessionStorage.getItem('shipnextUser') || 'null');
+  } catch {
+    return null;
+  }
+})();
 
   const accountName =
     loggedInUser.name ||
@@ -443,11 +450,11 @@ const walletActivityData = Array.from({ length: 6 }, (_, index) => {
 <header className="dashboard-header">
   <div>
     <h1>Customer Dashboard</h1>
-    <p>
-      {bookingAccess
-        ? 'Welcome! Here are your booking details.'
-        : "Welcome back! Here's your shipping overview."}
-    </p>
+   <p>
+  {bookingAccess
+    ? `Welcome, ${storedCustomer?.name || 'Customer'}! Here are your booking details.`
+    : `Welcome back, ${storedCustomer?.name || 'Customer'}! Here's your shipping overview.`}
+</p>
   </div>
 
   <div className="dashboard-header-actions">

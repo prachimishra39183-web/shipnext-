@@ -663,7 +663,7 @@ const trackingStages = [
         <MapPin size={17} />
       </div>
       <strong>ORIGIN</strong>
-      <small>Pickup Network</small>
+      
     </div>
 
     {/* Destination */}

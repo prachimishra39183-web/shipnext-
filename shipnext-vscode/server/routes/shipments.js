@@ -264,8 +264,7 @@ if (
   paymentMode === 'COD' &&
   (
     !Number.isFinite(codAmount) ||
-    codAmount <= 0 ||
-    codAmount > shipmentValue
+    codAmount <= 0
   )
 ) {
   return res.status(400).json({
@@ -1201,7 +1200,7 @@ if (
 }
 
 const ownerRiskCharge =
-  normalizedRiskType === 'OWNER_RISK'
+  normalizedRiskType === 'COURIER_RISK' && productValueNumber > 500
     ? Number((productValueNumber * 0.02).toFixed(2))
     : 0;
       const weightKg = Number(weight);
@@ -3043,7 +3042,7 @@ if (!Number.isFinite(productValue) || productValue <= 0) {
 }
 
 const ownerRiskCharge =
-  normalizedRiskType === 'OWNER_RISK'
+  normalizedRiskType === 'COURIER_RISK' && productValue > 500
     ? Number((productValue * 0.02).toFixed(2))
     : 0;
 
@@ -4734,6 +4733,152 @@ if (
   }
 );
 
+// MAPPLS PINCODE COORDINATE LOOKUP WITH CACHE
+
+const mapplsCoordinateCache = new Map();
+
+async function getPincodeCoordinates(pincode) {
+  const pin = String(pincode || '').trim();
+
+  if (!/^\d{6}$/.test(pin)) return null;
+
+  if (mapplsCoordinateCache.has(pin)) {
+    return mapplsCoordinateCache.get(pin);
+  }
+
+  const apiKey = process.env.MAPPLS_API_KEY;
+
+  if (!apiKey) {
+    throw new Error('MAPPLS_API_KEY is missing.');
+  }
+
+  // Step 1: Convert PIN code to Mappls eLoc
+  const geocodeUrl = new URL(
+    'https://search.mappls.com/search/address/geocode'
+  );
+
+  geocodeUrl.searchParams.set('address', pin);
+  geocodeUrl.searchParams.set('podFilter', 'pincode');
+  geocodeUrl.searchParams.set('access_token', apiKey);
+
+  const geocodeResponse = await fetch(geocodeUrl);
+  if (!geocodeResponse.ok) {
+    throw new Error(`Mappls geocoding failed: ${geocodeResponse.status}`);
+  }
+
+  const geocodeData = await geocodeResponse.json();
+  const result = geocodeData.copResults;
+
+  if (!result?.eLoc) return null;
+
+  // Step 2: Resolve eLoc to coordinates
+  const detailsUrl = new URL(
+    `https://place.mappls.com/O2O/entity/place-details/${encodeURIComponent(result.eLoc)}`
+  );
+
+  detailsUrl.searchParams.set('access_token', apiKey);
+
+  const detailsResponse = await fetch(detailsUrl);
+
+  if (!detailsResponse.ok) {
+    throw new Error(`Mappls place details failed: ${detailsResponse.status}`);
+  }
+
+  const details = await detailsResponse.json();
+
+  const latitude = Number(details.latitude);
+  const longitude = Number(details.longitude);
+
+  if (
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    latitude < 6 || latitude > 38 ||
+    longitude < 68 || longitude > 98
+  ) {
+    return null;
+  }
+
+  const coordinates = {
+    latitude,
+    longitude,
+    city: result.city || details.city || '',
+    state: result.state || details.state || '',
+    pincode: pin,
+  };
+
+  mapplsCoordinateCache.set(pin, coordinates);
+
+  return coordinates;
+}
+
+// CUSTOMER SHIPMENT MAP LOCATIONS
+
+router.get(
+  '/map-locations',
+  authenticateToken,
+  authorizeRole('CUSTOMER'),
+  async (req, res) => {
+    try {
+      const shipments = await prisma.shipment.findMany({
+        where: {
+          customerId: req.user.userId,
+        },
+        select: {
+          id: true,
+          trackingId: true,
+          status: true,
+          pickupPincode: true,
+          deliveryPincode: true,
+        },
+        orderBy: {
+          createdAt: 'desc',
+        },
+      });
+
+      const uniquePincodes = [
+        ...new Set(
+          shipments.flatMap((shipment) => [
+            shipment.pickupPincode,
+            shipment.deliveryPincode,
+          ]).filter(Boolean)
+        ),
+      ];
+
+      const locations = new Map();
+
+      // Resolve PIN codes sequentially to avoid API bursts.
+      for (const pin of uniquePincodes) {
+        try {
+          locations.set(pin, await getPincodeCoordinates(pin));
+        } catch (error) {
+          console.error(`Map location lookup failed for ${pin}:`, error.message);
+          locations.set(pin, null);
+        }
+      }
+
+      const mapShipments = shipments.map((shipment) => ({
+        id: shipment.id,
+        trackingId: shipment.trackingId,
+        status: shipment.status,
+        pickup: locations.get(shipment.pickupPincode) || null,
+        delivery: locations.get(shipment.deliveryPincode) || null,
+      }));
+
+      return res.json({
+        success: true,
+        shipments: mapShipments,
+      });
+    } catch (error) {
+      console.error('Shipment map locations error:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to load shipment map locations.',
+      });
+    }
+  }
+);
+
 
 // GET LOGGED-IN CUSTOMER'S SHIPMENTS WITH COMPLETE AVAILABLE DETAILS
 router.get(
@@ -4871,7 +5016,43 @@ router.get(
   }
 );
 
+router.get(
+  '/test-mappls/:pincode',
+  authenticateToken,
+  authorizeRole('CUSTOMER'),
+  async (req, res) => {
+    try {
+      const pincode = req.params.pincode;
 
+      if (!/^\d{6}$/.test(pincode)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid PIN code',
+        });
+      }
+
+      const url = new URL(
+        'https://search.mappls.com/search/address/geocode'
+      );
+
+      url.searchParams.set('address', pincode);
+      url.searchParams.set('podFilter', 'pincode');
+      url.searchParams.set('access_token', process.env.MAPPLS_API_KEY);
+
+      const response = await fetch(url);
+      const data = await response.json();
+
+      return res.status(response.status).json(data);
+    } catch (error) {
+      console.error('Mappls test error:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Mappls geocoding test failed',
+      });
+    }
+  }
+);
 // TRACK A SHIPMENT USING SHIPNEXT TRACKING ID
 
 router.get('/track/:trackingId', async (req, res) => {

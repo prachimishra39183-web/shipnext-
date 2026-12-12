@@ -128,7 +128,7 @@
 
 .ca-header-center p {
   margin: 9px 0 0;
-  color: #d4e5f8;
+  color: #adafb2;
   font-size: 13px;
   line-height: 1.6;
 }
@@ -1417,5 +1417,839 @@
   .ca-rto-clear {
     padding: 7px 10px;
     font-size: 11px;
+  }
+}
+
+/* RTO CITY TABLE + INDIA MAP */
+
+.ca-rto-map-city-row {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 20px;
+  align-items: stretch;
+  margin-top: 20px;
+}
+
+.ca-rto-map-city-row > .ca-section {
+  min-width: 0;
+  height: 100%;
+}
+
+.ca-rto-map-city-row .ca-table-wrap {
+  max-height: 480px;
+  overflow-y: auto;
+}
+
+.ca-rto-map-city-row .ca-rto-map {
+  width: 100%;
+}
+
+@media (max-width: 1000px) {
+  .ca-rto-map-city-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Overview dashboard layout */
+.ca-page .ca-section {
+  min-width: 0;
+  margin-bottom: 22px;
+}
+
+.ca-page .ca-section-heading h3 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.ca-page .ca-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 10px;
+}
+
+.ca-page .ca-table-wrap table {
+  width: 100%;
+  min-width: 650px;
+  border-collapse: collapse;
+}
+
+.ca-page .ca-table-wrap th,
+.ca-page .ca-table-wrap td {
+  padding: 11px 13px;
+  white-space: nowrap;
+}
+
+.ca-page .ca-two-column {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.ca-page .ca-metric-grid {
+  margin-bottom: 20px;
+}
+
+.ca-page .ca-info {
+  margin-top: 12px;
+  font-size: 12px;
+  opacity: 0.75;
+  line-height: 1.6;
+}
+
+@media (max-width: 900px) {
+  .ca-page .ca-two-column {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* =========================================================
+   SHIPNEXT CUSTOMER ANALYTICS
+   PROFESSIONAL DASHBOARD OVERRIDES
+   Add at the VERY BOTTOM of CustomerAnalytics.css
+========================================================= */
+
+/* ---------- GLOBAL ALIGNMENT ---------- */
+
+.ca-page {
+  color: #1e293b;
+  background: #f4f7fb;
+  padding: 25px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.ca-page * {
+  box-sizing: border-box;
+}
+
+.ca-page h1,
+.ca-page h2,
+.ca-page h3,
+.ca-page h4,
+.ca-page p {
+  overflow-wrap: break-word;
+}
+
+.ca-page h1,
+.ca-page h2,
+.ca-page h3 {
+  line-height: 1.35;
+}
+
+/* ---------- HEADER ---------- */
+
+.ca-header {
+  min-height: 145px;
+  padding: 25px 30px;
+  margin-bottom: 22px;
+  border-radius: 15px;
+  grid-template-columns: 1fr 2fr 1fr;
+}
+
+.ca-header-center h1 {
+  font-size: clamp(24px, 2.5vw, 32px);
+  letter-spacing: -0.5px;
+}
+
+.ca-header-center p {
+  font-size: 12px;
+  color: #e0edff;
+}
+
+.ca-header-center .ca-eyebrow,
+.ca-header-center .ca-header-eyebrow {
+  font-size: 10px;
+  letter-spacing: 2px;
+}
+
+/* ---------- DATE TOOLBAR ---------- */
+
+.ca-toolbar {
+  padding: 15px 18px;
+  margin-bottom: 19px;
+  border-radius: 12px;
+  gap: 12px;
+}
+
+.ca-date-filter {
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.ca-date-filter label {
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.ca-date-filter input,
+.ca-filters input,
+.ca-filters select {
+  min-height: 36px;
+  background: #ffffff;
+  color: #1e293b;
+  border-color: #d5dfeb;
+  font-size: 12px;
+}
+
+.ca-record-count {
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* ---------- NAVIGATION TABS ---------- */
+
+.ca-tabs {
+  padding: 6px;
+  gap: 5px;
+  margin-bottom: 20px;
+  border-radius: 11px;
+}
+
+.ca-tab,
+.ca-tabs button {
+  min-height: 38px;
+  padding: 0 16px;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+/* ---------- SMALLER STATISTIC CARDS ---------- */
+
+.ca-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.ca-metric-card {
+  min-width: 0;
+  min-height: 118px;
+  padding: 15px 15px;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(30, 64, 110, 0.10);
+}
+
+.ca-metric-card:hover {
+  transform: translateY(-2px);
+}
+
+.ca-metric-card .ca-metric-label {
+  min-height: 30px;
+  margin-bottom: 7px;
+  font-size: 9px;
+  line-height: 1.4;
+  letter-spacing: 0.5px;
+}
+
+.ca-metric-card .ca-metric-value {
+  margin-bottom: 5px;
+  font-size: clamp(23px, 2vw, 29px);
+  line-height: 1.15;
+  letter-spacing: -0.5px;
+}
+
+.ca-metric-card .ca-metric-detail {
+  min-height: 15px;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+/* ---------- ACTION REQUIRED CARDS ---------- */
+
+.ca-page .ca-action-grid,
+.ca-page .ca-action-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+/* ---------- SECTION PANELS ---------- */
+
+.ca-section {
+  padding: 19px;
+  margin-bottom: 18px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 3px 12px rgba(30, 64, 110, 0.045);
+}
+
+.ca-section:hover {
+  box-shadow: 0 5px 16px rgba(30, 64, 110, 0.07);
+}
+
+.ca-section-heading,
+.ca-section-header {
+  min-height: 28px;
+  align-items: center;
+  margin-bottom: 15px;
+}
+
+.ca-section-heading h3,
+.ca-section h2,
+.ca-section h3,
+.ca-section-title {
+  color: #17365e;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.ca-section-subtitle {
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+/* ---------- TWO-COLUMN SECTIONS ---------- */
+
+.ca-two-column {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 17px;
+  margin-bottom: 18px;
+  align-items: stretch;
+}
+
+.ca-two-column > * {
+  min-width: 0;
+}
+
+.ca-two-column .ca-section {
+  height: 100%;
+  margin-bottom: 0;
+}
+
+/* ---------- TABLE TEXT VISIBILITY ---------- */
+
+.ca-page .ca-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.ca-page .ca-table-wrap table {
+  width: 100%;
+  min-width: 650px;
+  border-collapse: collapse;
+  table-layout: auto;
+}
+
+.ca-page .ca-table-wrap thead th {
+  padding: 12px 13px;
+  color: #334b69;
+  background: #edf3fa;
+  border-bottom: 1px solid #dce5ef;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.5;
+  text-align: center;
+  white-space: normal;
+}
+
+.ca-page .ca-table-wrap tbody td {
+  padding: 12px 13px;
+  color: #334155;
+  background: #ffffff;
+  border-bottom: 1px solid #edf1f6;
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.5;
+  text-align: center;
+  white-space: normal;
+}
+
+.ca-page .ca-table-wrap tbody tr:hover td {
+  background: #f5f9ff;
+}
+
+.ca-page .ca-table-wrap th:first-child,
+.ca-page .ca-table-wrap td:first-child {
+  text-align: left;
+  font-weight: 750;
+}
+
+.ca-page .ca-table-wrap td[colspan] {
+  color: #64748b;
+  text-align: center !important;
+}
+
+/* ---------- RTO CITY TABLE: FIX TEXT VISIBILITY ---------- */
+
+.ca-page .ca-rto-section {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 11px;
+  overflow-x: auto;
+}
+
+.ca-page .ca-rto-table {
+  width: 100%;
+  min-width: 600px;
+  background: #ffffff;
+  color: #334155;
+  border-collapse: collapse;
+}
+
+.ca-page .ca-rto-table thead th {
+  padding: 13px 15px;
+  color: #334b69;
+  background: #edf3fa;
+  border-bottom: 1px solid #dce5ef;
+  font-size: 10px;
+  font-weight: 800;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.ca-page .ca-rto-table tbody tr,
+.ca-page .ca-rto-table tbody tr td {
+  background: #ffffff;
+  color: #334155;
+}
+
+.ca-page .ca-rto-table tbody td {
+  padding: 13px 15px;
+  font-size: 11px;
+  border-bottom: 1px solid #edf1f6;
+}
+
+.ca-page .ca-rto-table tbody tr:hover,
+.ca-page .ca-rto-table tbody tr:hover td {
+  background: #f5f9ff;
+}
+
+.ca-page .ca-rto-city-btn {
+  color: #1d5fc0;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.ca-page .ca-rto-selected,
+.ca-page .ca-rto-table tbody tr.ca-rto-selected,
+.ca-page .ca-rto-table tbody tr.ca-rto-selected td {
+  background: #fff1ed !important;
+}
+
+.ca-page .ca-rto-selected .ca-rto-city-btn {
+  color: #d9482b;
+}
+
+.ca-page .ca-rto-percentage {
+  color: #d14343;
+  font-weight: 800;
+}
+
+/* ---------- SELECTED CITY DETAILS ---------- */
+
+.ca-page .ca-rto-details {
+  padding: 18px;
+  margin-top: 18px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.ca-page .ca-rto-details-header h3 {
+  color: #17365e;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.ca-page .ca-rto-clear {
+  color: #475569;
+  background: #f8fafc;
+  border: 1px solid #dbe3ed;
+  font-size: 11px;
+}
+
+/* ---------- CHARTS ---------- */
+
+.ca-chart {
+  width: 100%;
+  min-width: 0;
+  min-height: 240px;
+}
+
+.ca-page .recharts-text {
+  fill: #52647c;
+  font-size: 11px;
+}
+
+.ca-page .recharts-legend-item-text {
+  color: #475569 !important;
+  font-size: 11px;
+}
+
+.ca-page .recharts-cartesian-grid line {
+  stroke: #e8edf4;
+}
+
+/* ---------- MAP ---------- */
+
+.ca-map-wrapper {
+  border: 1px solid #e2e8f0;
+  border-radius: 11px;
+}
+
+.ca-map {
+  height: 350px;
+}
+
+/* ---------- STATUS BADGES ---------- */
+
+.ca-status,
+.ca-status-badge {
+  padding: 5px 9px;
+  font-size: 10px;
+  font-weight: 750;
+}
+
+/* ---------- INFORMATION TEXT ---------- */
+
+.ca-info,
+.ca-map-note {
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+.ca-empty {
+  padding: 28px 18px;
+  color: #64748b;
+  background: #f8fafc;
+  border-color: #d8e2ef;
+  font-size: 12px;
+}
+
+/* ---------- INDIA RTO MAP ---------- */
+
+.ca-rto-map {
+  border-radius: 12px;
+}
+
+.ca-rto-map .leaflet-container {
+  height: 420px;
+}
+
+/* ---------- TABLET ---------- */
+
+@media (max-width: 1200px) {
+  .ca-metric-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .ca-page .ca-two-column {
+    grid-template-columns: 1fr;
+  }
+
+  .ca-metric-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .ca-header {
+    grid-template-columns: 1fr 2fr 1fr;
+    padding: 22px;
+  }
+}
+
+/* ---------- MOBILE ---------- */
+
+@media (max-width: 600px) {
+  .ca-page {
+    padding: 12px;
+  }
+
+  .ca-header {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    padding: 20px 15px;
+  }
+
+  .ca-header-center {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .ca-header-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+
+  .ca-metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+
+  .ca-metric-card {
+    min-height: 108px;
+    padding: 13px 12px;
+  }
+
+  .ca-metric-card .ca-metric-label {
+    font-size: 9px;
+  }
+
+  .ca-metric-card .ca-metric-value {
+    font-size: 24px;
+  }
+
+  .ca-section {
+    padding: 15px 12px;
+  }
+
+  .ca-section-heading h3,
+  .ca-section h2,
+  .ca-section h3 {
+    font-size: 13px;
+  }
+
+  .ca-toolbar {
+    padding: 13px;
+  }
+
+  .ca-date-filter {
+    width: 100%;
+    align-items: stretch;
+  }
+
+  .ca-date-filter label {
+    flex: 1;
+    min-width: 120px;
+  }
+
+  .ca-date-filter input {
+    width: 100%;
+  }
+
+  .ca-tabs {
+    gap: 4px;
+  }
+
+  .ca-tab,
+  .ca-tabs button {
+    padding: 0 12px;
+    font-size: 10px;
+  }
+
+  .ca-chart {
+    min-height: 220px;
+  }
+
+  .ca-map {
+    height: 280px;
+  }
+
+  .ca-rto-map .leaflet-container {
+    height: 320px;
+  }
+}
+
+/* ---------- SMALL MOBILE ---------- */
+
+@media (max-width: 380px) {
+  .ca-metric-card {
+    min-height: 100px;
+    padding: 11px 10px;
+  }
+
+  .ca-metric-card .ca-metric-value {
+    font-size: 22px;
+  }
+
+  .ca-metric-card .ca-metric-label {
+    font-size: 8px;
+  }
+}
+
+/* =========================================
+   SHIPNEXT — DARK, HIGH-CONTRAST TABLE TEXT
+========================================= */
+
+/* All table body text */
+.ca-page .ca-table-wrap table tbody td,
+.ca-page .ca-rto-table tbody td,
+.ca-page table tbody td {
+  color: #172033 !important;
+  font-weight: 600 !important;
+  opacity: 1 !important;
+}
+
+/* All table headings */
+.ca-page .ca-table-wrap table thead th,
+.ca-page .ca-rto-table thead th,
+.ca-page table thead th {
+  color: #10264a !important;
+  font-weight: 800 !important;
+  opacity: 1 !important;
+}
+
+/* First column */
+.ca-page .ca-table-wrap table tbody td:first-child,
+.ca-page .ca-rto-table tbody td:first-child {
+  color: #10264a !important;
+  font-weight: 750 !important;
+}
+
+/* Normal table backgrounds */
+.ca-page .ca-table-wrap table tbody tr,
+.ca-page .ca-table-wrap table tbody td,
+.ca-page .ca-rto-table tbody tr,
+.ca-page .ca-rto-table tbody td {
+  background-color: #ffffff;
+}
+
+/* Table hover */
+.ca-page .ca-table-wrap table tbody tr:hover td,
+.ca-page .ca-rto-table tbody tr:hover td {
+  background-color: #edf5ff;
+  color: #10264a !important;
+}
+
+/* Links and clickable table values */
+.ca-page table tbody td a,
+.ca-page table tbody td button {
+  color: #174ea6 !important;
+  font-weight: 750 !important;
+}
+
+/* Empty table messages */
+.ca-page table tbody td[colspan] {
+  color: #334155 !important;
+  font-weight: 650 !important;
+}
+
+/* RTO percentage */
+.ca-page .ca-rto-percentage {
+  color: #b42332 !important;
+  font-weight: 850 !important;
+}
+
+/* Selected RTO city */
+.ca-page .ca-rto-selected td {
+  color: #172033 !important;
+}
+
+/* =========================================
+   WHITE TABLE HEADINGS + DARK TABLE DATA
+========================================= */
+
+.ca-page .ca-table-wrap table thead th,
+.ca-page .ca-rto-table thead th,
+.ca-page table thead th {
+  color: #ffffff !important;
+  background: #17365e !important;
+  font-weight: 800 !important;
+  border-bottom: 1px solid #294d78 !important;
+  opacity: 1 !important;
+}
+
+/* Table body */
+.ca-page .ca-table-wrap table tbody td,
+.ca-page .ca-rto-table tbody td,
+.ca-page table tbody td {
+  color: #172033 !important;
+  background: #ffffff !important;
+  font-weight: 600 !important;
+  opacity: 1 !important;
+}
+
+/* Hover */
+.ca-page .ca-table-wrap table tbody tr:hover td,
+.ca-page .ca-rto-table tbody tr:hover td {
+  background: #edf5ff !important;
+  color: #10264a !important;
+}
+
+/* First column */
+.ca-page table tbody td:first-child {
+  color: #10264a !important;
+  font-weight: 750 !important;
+}
+
+/* Clickable values */
+.ca-page table tbody td a,
+.ca-page table tbody td button {
+  color: #174ea6 !important;
+  font-weight: 750 !important;
+}
+
+/* =========================================
+   FULL-WIDTH CUSTOMER ANALYTICS DASHBOARD
+========================================= */
+
+.ca-page {
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 24px 28px !important;
+}
+
+/* Remove width restrictions from dashboard children */
+.ca-page > *,
+.ca-page .ca-header,
+.ca-page .ca-toolbar,
+.ca-page .ca-tabs,
+.ca-page .ca-section,
+.ca-page .ca-metric-grid,
+.ca-page .ca-two-column {
+  width: 100%;
+  max-width: none !important;
+  min-width: 0;
+}
+
+/* Main dashboard content */
+.ca-page .ca-two-column {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Tables should occupy the full section width */
+.ca-page .ca-table-wrap {
+  width: 100% !important;
+  max-width: none !important;
+}
+
+/* Charts should use available width */
+.ca-page .ca-chart {
+  width: 100% !important;
+  max-width: none !important;
+}
+
+/* RTO map and city layout */
+.ca-page .ca-rto-map-city-row {
+  width: 100%;
+  max-width: none;
+}
+
+/* Desktop spacing */
+@media (min-width: 1200px) {
+  .ca-page {
+    padding: 26px 32px !important;
+  }
+
+  .ca-page .ca-metric-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+/* Mobile */
+@media (max-width: 700px) {
+  .ca-page {
+    padding: 12px !important;
+  }
+
+  .ca-page .ca-two-column,
+  .ca-page .ca-rto-map-city-row {
+    grid-template-columns: 1fr;
   }
 }

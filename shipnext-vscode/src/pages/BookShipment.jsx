@@ -1153,7 +1153,7 @@ const estimatedCodNet = Number(
 );
  
 const ownerRiskCharge =
-  formData.riskType === 'OWNER_RISK' &&
+  formData.riskType === 'COURIER_RISK' &&
   Number(formData.productValue) > 500
     ? Number((Number(formData.productValue) * 0.02).toFixed(2))
     : 0;
@@ -1338,22 +1338,31 @@ return (
                 type="number"
                 min="1"
                 step="0.01"
-              />
+              />{formData.riskType === 'COURIER_RISK' &&
+  Number(formData.productValue) > 500 && (
+    <div className="risk-charge-notice">
+      <strong>Courier Risk Charge (2%)</strong>
+      <p>
+        A 2% Courier Risk charge is applicable on shipment value
+        above ₹500.
+      </p>
+    </div>
+  )}
              <Select {...fieldProps} label="Risk Type" name="riskType">
   <option value="COURIER_RISK">Courier Risk</option>
   <option value="OWNER_RISK">Owner Risk</option>
 </Select>
 
-{formData.riskType === 'OWNER_RISK' && (
-  <div className="sn-wizard-field">
-    <label>Owner Risk Charge (2%)</label>
-    <div className="sn-booking-price-row">
-      <strong>₹{ownerRiskCharge.toFixed(2)}</strong>
+{formData.riskType === 'COURIER_RISK' &&
+  Number(formData.productValue) > 500 &&
+  Number(rateResult?.ownerRiskCharge || 0) > 0 && (
+    <div>
+      <span>Courier Risk Charge (2%)</span>
+      <strong>
+        ₹{Number(rateResult?.ownerRiskCharge || 0).toFixed(2)}
+      </strong>
     </div>
-    <small>2% of shipment value (applicable above ₹500).</small>
-  </div>
-)}
-
+  )}
               <Field
                 {...fieldProps}
                 label="Product / Item Name"
@@ -1597,15 +1606,17 @@ return (
     <strong>₹{Number(rateResult.codCharge || 0).toFixed(2)}</strong>
   </div>
 )}
-{Number(rateResult.ownerRiskCharge || 0) > 0 && (
-  <div>
-    <span>Owner Risk Charge (2%)</span>
-    <strong>
-      ₹{Number(rateResult.ownerRiskCharge).toFixed(2)}
-    </strong>
-  </div>
-)}
 
+{formData.riskType === 'COURIER_RISK' &&
+  Number(formData.productValue) > 500 &&
+  Number(rateResult.ownerRiskCharge || 0) > 0 && (
+    <div>
+      <span>Courier Risk Charge (2%)</span>
+      <strong>
+        ₹{Number(rateResult.ownerRiskCharge).toFixed(2)}
+      </strong>
+    </div>
+  )}
     <div className="sn-booking-total">
       <span>Total Payable</span>
       <strong>

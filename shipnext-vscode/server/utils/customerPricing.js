@@ -21,9 +21,10 @@ function calculateCustomerCharges({
     throw new Error('Please select a valid payment mode.');
   }
 
-  // Skyking does not support COD.
   if (selectedCourier === 'SKYKING' && mode === 'COD') {
-    throw new Error('Skyking shipments are available only with Prepaid payment.');
+    throw new Error(
+      'Skyking shipments are available only with Prepaid payment.'
+    );
   }
 
   if (mode === 'PREPAID') {
@@ -40,26 +41,35 @@ function calculateCustomerCharges({
     };
   }
 
-  // COD amount must be greater than zero.
   if (!Number.isFinite(cod) || cod <= 0) {
     throw new Error('Please enter a valid COD amount.');
   }
 
-  const codFee =
-    cod <= 2000
-      ? 35
-      : roundMoney(cod * 0.015);
+  const codFee = cod <= 2000
+    ? 35
+    : roundMoney(cod * 0.015);
+
+  const roundedCodFee = roundMoney(codFee);
+  const taxableAmount = shipping + roundedCodFee;
+  const gstAmount = roundMoney(taxableAmount * 0.18);
 
   return {
     paymentMode: 'COD',
     shippingCharge: roundMoney(shipping),
-    gstRate: 0,
-    gstAmount: 0,
-    codFee: roundMoney(codFee),
+    gstRate: 18,
+    gstAmount,
+    codFee: roundedCodFee,
     codAmount: roundMoney(cod),
-    totalPayable: roundMoney(shipping + codFee),
+    totalPayable: roundMoney(
+      shipping + roundedCodFee + gstAmount
+    ),
   };
 }
+
+module.exports = {
+  calculateCustomerCharges,
+};
+
 
 module.exports = {
   calculateCustomerCharges,

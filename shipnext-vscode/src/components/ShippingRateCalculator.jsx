@@ -24,6 +24,7 @@ const SURFACE_COURIERS = [
 const roundMoney = (amount) =>
   Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
 
+
 function calculateCustomerCharges({
   shippingCharge,
   paymentMode,
@@ -70,16 +71,23 @@ function calculateCustomerCharges({
   const codFee =
     cod <= 2000 ? 35 : roundMoney(cod * 0.015);
 
+  const roundedCodFee = roundMoney(codFee);
+  const taxableAmount = shipping + roundedCodFee;
+  const gstAmount = roundMoney(taxableAmount * 0.18);
+
   return {
     paymentMode: 'COD',
     shippingCharge: roundMoney(shipping),
-    gstRate: 0,
-    gstAmount: 0,
-    codFee: roundMoney(codFee),
+    gstRate: 18,
+    gstAmount,
+    codFee: roundedCodFee,
     codAmount: roundMoney(cod),
-    totalPayable: roundMoney(shipping + codFee),
+    totalPayable: roundMoney(
+      shipping + roundedCodFee + gstAmount
+    ),
   };
 }
+
 
 function ShippingRateCalculator() {
   const [paymentMode, setPaymentMode] = useState('PREPAID');
@@ -300,12 +308,7 @@ function ShippingRateCalculator() {
         throw new Error('Please enter a valid COD collection amount.');
       }
 
-      if (
-        paymentMode === 'COD' &&
-        Number(codAmount) > Number(shipmentValue)
-      ) {
-        throw new Error('COD amount cannot exceed shipment value.');
-      }
+     
 
       if (!Number.isFinite(weight) || weight < 0.5) {
         throw new Error('Minimum shipment weight is 0.5 kg.');
@@ -632,20 +635,20 @@ if (quoteRequests.length === 0) {
 
                 {paymentMode === 'COD' && (
                   <>
-                    <input
-                      className="sn-calc-cod-input"
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      placeholder="COD collection amount (₹)"
-                      value={codAmount}
-                      onChange={(e) => {
-                        setCodAmount(e.target.value);
-                        setRateResults([]);
-                      }}
-                    />
-
-                   {Number(codAmount) > 0 && (
+                   <input
+  className="sn-calc-cod-input"
+  type="number"
+  min="0.01"
+  step="0.01"
+  placeholder="COD collection amount (₹)"
+  value={codAmount}
+  onChange={(e) => {
+    setCodAmount(e.target.value);
+    setRateResults([]);
+    setRateError('');
+  }}
+/>
+{Number(codAmount) > 0 && (
   <div className="sn-cod-mini-notice">
     <span>
       COD Charge:{' '}
@@ -657,20 +660,6 @@ if (quoteRequests.length === 0) {
         )}
       </strong>
     </span>
-
-    <span>
-      You receive:{' '}
-      <strong>
-        {formatMoney(
-          Number(codAmount) -
-            (Number(codAmount) <= 2000
-              ? 35
-              : roundMoney(Number(codAmount) * 0.015))
-        )}
-      </strong>
-    </span>
-
-    <small>₹35 up to ₹2,000 | 1.5% above ₹2,000</small>
   </div>
 )}
                   </>
@@ -754,19 +743,43 @@ if (quoteRequests.length === 0) {
                       </div>
                     </div>
 
-                   <div className="sn-rate-option-price">
-  <strong>
-    {formatMoney(rate.totalPayable ?? rate.total)}
-  </strong>
+ 
+<div className="sn-rate-option-price">
+  {paymentMode === 'COD' ? (
+    <>
+      <span>
+        Shipping Charge: {formatMoney(rate.shippingCharge ?? rate.base)}
+      </span>
 
-  <span>
-    {paymentMode === 'PREPAID'
-      ? `GST (18%): ${formatMoney(rate.gstAmount)}`
-      : `COD Charge: ${formatMoney(rate.codFee)}`}
-  </span>
+      <span>
+        GST (18%): {formatMoney(rate.gstAmount)}
+      </span>
 
-  <span>Total Payable</span>
+      <span>
+        COD Charge: {formatMoney(rate.codFee)}
+      </span>
+
+      <strong>
+        Total: {formatMoney(rate.totalPayable ?? rate.total)}
+      </strong>
+    </>
+  ) : (
+    <>
+      <span>
+        Shipping Charge: {formatMoney(rate.shippingCharge ?? rate.base)}
+      </span>
+
+      <span>
+        GST (18%): {formatMoney(rate.gstAmount)}
+      </span>
+
+      <strong>
+        Total: {formatMoney(rate.totalPayable ?? rate.total)}
+      </strong>
+    </>
+  )}
 </div>
+
 
                     <div className="sn-rate-option-action">
                       <Link

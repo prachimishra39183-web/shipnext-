@@ -22669,7 +22669,7 @@ transition: width 0.3s ease, min-width 0.3s ease;
 /* HEADER */
 
 .dashboard-header {
-  background: purple;
+  background: lightskyblue;
   border: 1px solid #e8edf5;
   border-radius: 18px;
   padding: 23px 26px;
@@ -22678,10 +22678,11 @@ transition: width 0.3s ease, min-width 0.3s ease;
 }
 
 .dashboard-header h1 {
-  color: #1e2c44;
-  font-size: 25px;
-  font-weight: 800;
-  letter-spacing: -.6px;
+  color: #172033 !important;
+}
+
+.dashboard-header p {
+  color: #475569 !important;
 }
 
 .dashboard-header p {

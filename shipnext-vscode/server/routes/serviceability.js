@@ -929,8 +929,7 @@ if (
   paymentMode === 'COD' &&
   (
     !Number.isFinite(codAmount) ||
-    codAmount <= 0 ||
-    codAmount > shipmentValue
+    codAmount <= 0
   )
 ) {
   return res.status(400).json({
@@ -938,7 +937,6 @@ if (
     message: 'Enter a valid COD amount.',
   });
 }
-
 if (courier === 'SKYKING' && paymentMode === 'COD') {
   return res.status(400).json({
     success: false,
@@ -993,20 +991,18 @@ if (courier === 'EKART') {
       message: 'Invalid payment mode.',
     });
   }
-
-  if (
-    paymentMode === 'COD' &&
-    (
-      codAmount <= 0 ||
-      codAmount > shipmentValue
-    )
-  ) {
-    return res.status(400).json({
-      success: false,
-      message: 'Enter a valid COD amount.',
-    });
-  }
-
+if (
+  paymentMode === 'COD' &&
+  (
+    !Number.isFinite(codAmount) ||
+    codAmount <= 0
+  )
+) {
+  return res.status(400).json({
+    success: false,
+    message: 'Enter a valid COD amount.',
+  });
+}
   // Ekart pickup is from the registered ShipNext warehouse.
   const ekartPickupPincode = '395010';
 
@@ -1379,7 +1375,13 @@ const customerCharges = calculateCustomerCharges({
   codAmount,
   courier,
 });
-
+console.log('COD GST DEBUG:', {
+  courier,
+  paymentMode,
+  shippingCharge,
+  codAmount,
+  customerCharges,
+});
 return res.json({
   success: true,
   courier,

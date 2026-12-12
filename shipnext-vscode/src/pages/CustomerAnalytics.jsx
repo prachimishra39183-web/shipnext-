@@ -347,26 +347,121 @@ function Section({ title, action, children }) {
   );
 }
 
-function ShipmentMap({ shipments }) {
-  const markers = shipments
-    .map((shipment) => ({
-      shipment,
-      position: getCoordinates(shipment),
-    }))
-    .filter((item) => item.position);
 
-return (
-  <div className="ca-map-wrapper">
-    {markers.length === 0 ? (
+function ShipmentMap({ shipments }) {
+  const [mapShipments, setMapShipments] = React.useState([]);
+  const [loading, setLoading] = React.useState(true);
+  const [mapError, setMapError] = React.useState('');
+
+  React.useEffect(() => {
+    let cancelled = false;
+
+    async function loadMapLocations() {
+      try {
+        setLoading(true);
+        setMapError('');
+
+        const token = sessionStorage.getItem('shipnextToken');
+
+        const response = await fetch(
+          `${API_URL}/api/shipments/map-locations`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || 'Unable to load map locations.');
+        }
+
+        if (!cancelled) {
+          setMapShipments(data.shipments || []);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setMapError(error.message);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadMapLocations();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [shipments]);
+
+  const markers = mapShipments.flatMap((shipment) => {
+    const result = [];
+
+    if (shipment.pickup) {
+      result.push({
+        id: `${shipment.id}-pickup`,
+        position: [
+          shipment.pickup.latitude,
+          shipment.pickup.longitude,
+        ],
+        type: 'Pickup',
+        shipment,
+        location: shipment.pickup,
+      });
+    }
+
+    if (shipment.delivery) {
+      result.push({
+        id: `${shipment.id}-delivery`,
+        position: [
+          shipment.delivery.latitude,
+          shipment.delivery.longitude,
+        ],
+        type: 'Delivery',
+        shipment,
+        location: shipment.delivery,
+      });
+    }
+
+    return result;
+  });
+
+  if (loading) {
+    return (
       <div className="ca-empty">
-        <div style={{ fontSize: 32, marginBottom: 10 }}></div>
+        Loading shipment locations...
+      </div>
+    );
+  }
+
+  if (mapError) {
+    return (
+      <div className="ca-empty">
+        <h3>Unable to load shipment map</h3>
+        <p>{mapError}</p>
+      </div>
+    );
+  }
+
+  if (!markers.length) {
+    return (
+      <div className="ca-empty">
         <h3>Shipment locations unavailable</h3>
         <p>
-          GPS coordinates are not currently available for your shipments.
-          Location tracking will appear here when coordinates are provided.
+          Coordinates could not be retrieved for your shipment PIN codes.
+          Please check your Mappls Location Coordinates entitlement.
         </p>
       </div>
-    ) : (
+    );
+  }
+
+  return (
+    <div className="ca-map-wrapper">
       <MapContainer
         center={markers[0].position}
         zoom={5}
@@ -379,25 +474,28 @@ return (
         />
 
         {markers.map((marker) => (
-         <Marker
-  key={marker.shipment.id || marker.shipment.trackingId}
-  position={marker.position}
->
-  <Popup>
-    <strong>
-      {marker.shipment.trackingId || marker.shipment.awbNumber || 'Shipment'}
-    </strong>
-    <br />
-    {marker.shipment.status || 'Status unavailable'}
-  </Popup>
-</Marker>
+          <Marker
+            key={marker.id}
+            position={marker.position}
+          >
+            <Popup>
+              <strong>{marker.type} Location</strong>
+              <br />
+              Tracking ID: {marker.shipment.trackingId}
+              <br />
+              PIN: {marker.location.pincode}
+              <br />
+              {marker.location.city}, {marker.location.state}
+              <br />
+              Status: {marker.shipment.status}
+            </Popup>
+          </Marker>
         ))}
       </MapContainer>
-    )}
-  </div>
-);
-
+    </div>
+  );
 }
+
 function RtoStateLayer({
   geoJson,
   stateData,
@@ -523,7 +621,7 @@ function RtoIndiaMap({
           zoom={4}
           scrollWheelZoom={false}
           style={{
-            height: '480px',
+            height: '360px',
             width: '100%',
             background: '#0f172a',
             borderRadius: '12px',
@@ -779,6 +877,14 @@ const stats = useMemo(() => {
     rtoDelivered,
     ndrTotal: ndrRecords.length,
     ndrActionRequired,
+    firstAttemptPercent: percentage(
+  ndrRecords.filter(
+    (record) =>
+      record.attemptNumber === 1 &&
+      normalize(record.status) === 'DELIVERED'
+  ).length,
+  delivered
+),
     
 ndrAttemptFunnel: [
   {
@@ -874,6 +980,259 @@ const statusRows = [
   ['RTO Records', stats.rtoRecords],
   ['Total Shipments', stats.total],
 ];
+
+
+  const overviewData = useMemo(() => {
+    const records = filtered;
+    const total = records.length;
+
+    const hasStatus = (shipment, values) =>
+      values.includes(getStatus(shipment));
+
+    const pickedCount = records.filter((s) =>
+      hasStatus(s, [
+        'PICKED', 'PICKED_UP', 'IN_TRANSIT',
+        'OUT_FOR_DELIVERY', 'OFD', 'DELIVERED',
+      ])
+    ).length;
+
+    const deliveredCount = records.filter((s) =>
+      getShipmentCategory(s) === 'Delivered'
+    ).length;
+
+    const cancelledCount = records.filter((s) =>
+      getShipmentCategory(s) === 'Cancelled'
+    ).length;
+
+    const pendingCount = records.filter((s) =>
+      ['PENDING', 'CONFIRMED', 'PICKUP_PENDING'].includes(getStatus(s))
+    ).length;
+
+    const ofdCount = records.filter((s) =>
+      getShipmentCategory(s) === 'OFD'
+    ).length;
+
+    const inTransitCount = records.filter((s) =>
+      getShipmentCategory(s) === 'In Transit'
+    ).length;
+
+    const rtoCount = records.filter((s) =>
+      getShipmentCategory(s).startsWith('RTO') ||
+      getRtoRecords(s).length > 0
+    ).length;
+
+    const ndrRecords = records.flatMap(getNdrRecords);
+    const ndrActionCount = ndrRecords.filter(isNdrActionRequired).length;
+
+    const firstAttemptDelivered = ndrRecords.filter((record) =>
+      Number(record.attemptNumber) === 1 &&
+      normalize(record.status) === 'DELIVERED'
+    ).length;
+
+    const firstAttemptRate = deliveredCount
+      ? (firstAttemptDelivered / deliveredCount) * 100
+      : null;
+
+    const daily = {};
+    records.forEach((shipment) => {
+      const date = getDate(shipment);
+      if (!date) return;
+
+      const key = date.toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: '2-digit',
+      });
+
+      if (!daily[key]) {
+        daily[key] = {
+          date: key,
+          Manifested: 0,
+          Picked: 0,
+          Delivered: 0,
+          Returned: 0,
+        };
+      }
+
+      daily[key].Manifested += 1;
+
+      if (['PICKED', 'PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'OFD', 'DELIVERED'].includes(getStatus(shipment))) {
+        daily[key].Picked += 1;
+      }
+
+      if (getShipmentCategory(shipment) === 'Delivered') {
+        daily[key].Delivered += 1;
+      }
+
+      if (
+        getShipmentCategory(shipment).startsWith('RTO') ||
+        getRtoRecords(shipment).length > 0
+      ) {
+        daily[key].Returned += 1;
+      }
+    });
+
+    const courierGroups = {};
+    records.forEach((shipment) => {
+      const courier = getCourier(shipment);
+      if (!courierGroups[courier]) {
+        courierGroups[courier] = {
+          courier,
+          manifested: 0,
+          cancelled: 0,
+          pending: 0,
+          inTransit: 0,
+          ofd: 0,
+          ndr: 0,
+          delivered: 0,
+          rto: 0,
+          lost: 0,
+        };
+      }
+
+      const row = courierGroups[courier];
+      const category = getShipmentCategory(shipment);
+
+      row.manifested += 1;
+      if (category === 'Cancelled') row.cancelled += 1;
+      if (category === 'Pickup Pending') row.pending += 1;
+      if (category === 'In Transit') row.inTransit += 1;
+      if (category === 'OFD') row.ofd += 1;
+      if (category === 'NDR') row.ndr += 1;
+      if (category === 'Delivered') row.delivered += 1;
+      if (category.startsWith('RTO')) row.rto += 1;
+      if (category === 'Lost / Damaged') row.lost += 1;
+    });
+
+    const productGroups = {};
+    records.forEach((shipment) => {
+      const product =
+        shipment.itemCategory ||
+        shipment.productName ||
+        shipment.product ||
+        'Other / Not specified';
+
+      if (!productGroups[product]) {
+        productGroups[product] = {
+          product,
+          manifested: 0,
+          cancelled: 0,
+          pending: 0,
+          inTransit: 0,
+          ofd: 0,
+          ndr: 0,
+          delivered: 0,
+          rto: 0,
+          lost: 0,
+        };
+      }
+
+      const row = productGroups[product];
+      const category = getShipmentCategory(shipment);
+
+      row.manifested += 1;
+      if (category === 'Cancelled') row.cancelled += 1;
+      if (category === 'Pickup Pending') row.pending += 1;
+      if (category === 'In Transit') row.inTransit += 1;
+      if (category === 'OFD') row.ofd += 1;
+      if (category === 'NDR') row.ndr += 1;
+      if (category === 'Delivered') row.delivered += 1;
+      if (category.startsWith('RTO')) row.rto += 1;
+      if (category === 'Lost / Damaged') row.lost += 1;
+    });
+
+    const priceSlabs = [
+      { label: 'Up to ₹500', min: 0, max: 500 },
+      { label: '₹500 – ₹1,000', min: 500, max: 1000 },
+      { label: '₹1,000 – ₹1,500', min: 1000, max: 1500 },
+      { label: '₹1,500 – ₹2,000', min: 1500, max: 2000 },
+      { label: '₹2,000 – ₹5,000', min: 2000, max: 5000 },
+      { label: 'Above ₹5,000', min: 5000, max: Infinity },
+    ].map((slab, index, all) => {
+      const matching = records.filter((shipment) => {
+        const value = toNumber(
+          shipment.productValue ?? shipment.orderValue ?? shipment.declaredValue
+        );
+
+        if (value <= 0) return false;
+
+        return index === all.length - 1
+          ? value > slab.min
+          : value > slab.min && value <= slab.max;
+      });
+
+      return {
+        label: slab.label,
+        total: matching.length,
+        cod: matching.filter((s) =>
+          normalize(s.paymentMode || s.recipientPaymentMode) === 'COD'
+        ).length,
+        prepaid: matching.filter((s) =>
+          normalize(s.paymentMode || s.recipientPaymentMode) === 'PREPAID'
+        ).length,
+      };
+    });
+
+    const stateGroups = {};
+    records.forEach((shipment) => {
+      const state = getDeliveryState(shipment);
+      if (!state) return;
+
+      if (!stateGroups[state]) {
+        stateGroups[state] = {
+          state,
+          manifested: 0,
+          picked: 0,
+          delivered: 0,
+        };
+      }
+
+      const row = stateGroups[state];
+      row.manifested += 1;
+
+      if (['PICKED', 'PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'OFD', 'DELIVERED'].includes(getStatus(shipment))) {
+        row.picked += 1;
+      }
+
+      if (getShipmentCategory(shipment) === 'Delivered') {
+        row.delivered += 1;
+      }
+    });
+
+    const productValues = records
+      .map((s) => toNumber(s.productValue ?? s.orderValue ?? s.declaredValue))
+      .filter((value) => value > 0);
+
+    const gmv = productValues.reduce((sum, value) => sum + value, 0);
+
+    return {
+      total,
+      pickedCount,
+      deliveredCount,
+      cancelledCount,
+      pendingCount,
+      inTransitCount,
+      ofdCount,
+      rtoCount,
+      ndrRecords,
+      ndrActionCount,
+      firstAttemptRate,
+      dailyRows: Object.values(daily),
+      courierRows: Object.values(courierGroups),
+      productRows: Object.values(productGroups),
+      priceSlabs,
+      stateRows: Object.values(stateGroups).sort(
+        (a, b) => b.manifested - a.manifested
+      ),
+      gmv,
+      valuedShipmentCount: productValues.length,
+      averageOrderValue: productValues.length ? gmv / productValues.length : 0,
+      pickedPercent: total ? (pickedCount / total) * 100 : 0,
+      deliveryPercent: total ? (deliveredCount / total) * 100 : 0,
+      rtoPercent: total ? (rtoCount / total) * 100 : 0,
+    };
+  }, [filtered]);
+
 
   const pickupRows = useMemo(() => {
     const grouped = {};
@@ -990,26 +1349,48 @@ const statusRows = [
         ))}
       </nav>
 
+               
       {activeTab === 'Overview' && (
         <>
-          <div className="ca-metric-grid">
-            <MetricCard label="Manifested" value={stats.total} color="blue" />
-            <MetricCard label="Picked" value={stats.pickedPercent} detail={`${stats.picked} shipments`} color="purple" />
-            <MetricCard label="Delivery" value={stats.deliveryPercent} detail={`${stats.delivered} delivered`} color="green" />
-            <MetricCard label="RTO" value={stats.rtoPercent} detail={`${stats.rtoDelivered + stats.rtoInTransit} shipments`} color="red" />
-     
-            <MetricCard label="First Attempt Delivery" value={stats.firstAttemptPercent} detail={stats.ndrTotal > 0 ? 'Based on attempt records' : 'Attempt data unavailable'} color="orange" />
-            <MetricCard label="Forward NDR" value={stats.ndrTotal} detail="Action status requires NDR data" color="amber" />
-            <MetricCard label="Reverse NPR" value="—" detail="NPR records not available in this feed" color="slate" />
-          </div>
+          {/* KEY METRICS */}
+          <Section title="Key Metrics">
+            <div className="ca-metric-grid">
+              <MetricCard label="Manifested" value={overviewData.total} color="blue" />
+              <MetricCard label="Picked %" value={`${overviewData.pickedPercent.toFixed(1)}%`} detail={`${overviewData.pickedCount} shipments`} color="purple" />
+              <MetricCard label="Delivery %" value={`${overviewData.deliveryPercent.toFixed(1)}%`} detail={`${overviewData.deliveredCount} delivered`} color="green" />
+              <MetricCard label="RTO %" value={`${overviewData.rtoPercent.toFixed(1)}%`} detail={`${overviewData.rtoCount} returns`} color="red" />
+              <MetricCard label="In TAT %" value="—" detail="TAT data not available" color="cyan" />
+              <MetricCard label="First Attempt Delivery %" value={overviewData.firstAttemptRate === null ? '—' : `${overviewData.firstAttemptRate.toFixed(1)}%`} detail="Based on available attempt records" color="orange" />
+            </div>
+          </Section>
 
+          {/* ACTION REQUIRED */}
+          <Section title="Action Required">
+            <div className="ca-metric-grid">
+              <MetricCard label="Forward NDR" value={overviewData.ndrActionCount} detail="Open / action required" color="orange" />
+              <MetricCard label="Reverse NPR" value="—" detail="NPR data not available" color="slate" />
+            </div>
+          </Section>
+
+          {/* SHIPMENT STATUS */}
           <div className="ca-two-column">
-            <Section title="Forward Shipment Status">
+            <Section title="Forward Shipments">
               <div className="ca-table-wrap">
                 <table>
-                  <thead><tr><th>Status</th><th>Shipments</th></tr></thead>
+                  <thead>
+                    <tr><th>Status</th><th>Shipments</th></tr>
+                  </thead>
                   <tbody>
-                    {statusRows.map(([label, value]) => (
+                    {[
+                      ['Cancelled', overviewData.cancelledCount],
+                      ['Pickup Pending', overviewData.pendingCount],
+                      ['In Transit', overviewData.inTransitCount],
+                      ['OFD', overviewData.ofdCount],
+                      ['NDR', overviewData.ndrRecords.length],
+                      ['Delivered', overviewData.deliveredCount],
+                      ['RTO', overviewData.rtoCount],
+                      ['Total', overviewData.total],
+                    ].map(([label, value]) => (
                       <tr key={label}><td>{label}</td><td>{value}</td></tr>
                     ))}
                   </tbody>
@@ -1021,9 +1402,22 @@ const statusRows = [
               <div className="ca-chart">
                 <ResponsiveContainer width="100%" height={280}>
                   <PieChart>
-                    <Pie data={statusChart} dataKey="value" nameKey="name" outerRadius={95} label>
-                      {statusChart.map((entry, index) => (
-                        <Cell key={entry.name} fill={COLORS[index % COLORS.length]} />
+                    <Pie
+                      data={[
+                        { name: 'Cancelled', value: overviewData.cancelledCount },
+                        { name: 'Pickup Pending', value: overviewData.pendingCount },
+                        { name: 'In Transit', value: overviewData.inTransitCount },
+                        { name: 'OFD', value: overviewData.ofdCount },
+                        { name: 'Delivered', value: overviewData.deliveredCount },
+                        { name: 'RTO', value: overviewData.rtoCount },
+                      ].filter((item) => item.value > 0)}
+                      dataKey="value"
+                      nameKey="name"
+                      outerRadius={90}
+                      label
+                    >
+                      {COLORS.map((color, index) => (
+                        <Cell key={index} fill={color} />
                       ))}
                     </Pie>
                     <Tooltip />
@@ -1034,166 +1428,316 @@ const statusRows = [
             </Section>
           </div>
 
+          {/* DAILY TRENDS */}
+          <Section title="Shipments Daily Trends">
+            {overviewData.dailyRows.length ? (
+              <div className="ca-chart">
+                <ResponsiveContainer width="100%" height={300}>
+                  <LineChart data={overviewData.dailyRows}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="date" />
+                    <YAxis allowDecimals={false} />
+                    <Tooltip />
+                    <Legend />
+                    <Line type="monotone" dataKey="Manifested" stroke="#2563eb" strokeWidth={2} />
+                    <Line type="monotone" dataKey="Picked" stroke="#16a34a" strokeWidth={2} />
+                    <Line type="monotone" dataKey="Delivered" stroke="#0891b2" strokeWidth={2} />
+                    <Line type="monotone" dataKey="Returned" stroke="#ef4444" strokeWidth={2} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div className="ca-empty">No dated shipment records available.</div>
+            )}
+          </Section>
+
+          {/* COURIER STATISTICS */}
+          <Section title="Courier and Shipment Statistics">
+            <div className="ca-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Courier</th><th>Manifested</th><th>Cancelled</th>
+                    <th>Pickup Pending</th><th>In Transit</th><th>OFD</th>
+                    <th>NDR</th><th>Delivered</th><th>RTO</th>
+                    <th>Lost / Damaged</th><th>Delivery %</th><th>RTO %</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {overviewData.courierRows.map((row) => (
+                    <tr key={row.courier}>
+                      <td>{row.courier}</td>
+                      <td>{row.manifested}</td>
+                      <td>{row.cancelled}</td>
+                      <td>{row.pending}</td>
+                      <td>{row.inTransit}</td>
+                      <td>{row.ofd}</td>
+                      <td>{row.ndr}</td>
+                      <td>{row.delivered}</td>
+                      <td>{row.rto}</td>
+                      <td>{row.lost}</td>
+                      <td>{percentage(row.delivered, row.manifested)}</td>
+                      <td>{percentage(row.rto, row.manifested)}</td>
+                    </tr>
+                  ))}
+                  {!overviewData.courierRows.length && (
+                    <tr><td colSpan="12">No courier data available.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Section>
+
+          {/* DELIVERY PERFORMANCE */}
+          <Section title="Delivery Performance">
+            <div className="ca-metric-grid">
+              <MetricCard label="Average OFD Per Day" value="—" detail="Requires daily tracking events" color="purple" />
+              <MetricCard label="Average NDR Per Day" value="—" detail="Requires dated NDR events" color="orange" />
+              <MetricCard label="Out for Delivery" value={overviewData.ofdCount} color="cyan" />
+              <MetricCard label="Delivered Shipments" value={overviewData.deliveredCount} color="green" />
+            </div>
+            <p className="ca-info">
+              Delivery attempts and destination-city arrival data require courier tracking event history.
+            </p>
+          </Section>
+
+          {/* ZONE PERFORMANCE */}
+          <Section title="Zone Wise Performance">
+            <div className="ca-empty">
+              Zone-wise Forward TAT, Reverse TAT, RTO TAT and breach statistics
+              require shipment zone and tracking timestamp data.
+            </div>
+          </Section>
+
+          {/* STATE PERFORMANCE */}
+          <Section title="State Wise Shipment Performance">
+            <div className="ca-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Delivery State</th>
+                    <th>Manifested</th>
+                    <th>Picked</th>
+                    <th>Delivered</th>
+                    <th>Delivery %</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {overviewData.stateRows.map((row) => (
+                    <tr key={row.state}>
+                      <td>{row.state}</td>
+                      <td>{row.manifested}</td>
+                      <td>{row.picked}</td>
+                      <td>{row.delivered}</td>
+                      <td>{percentage(row.delivered, row.manifested)}</td>
+                    </tr>
+                  ))}
+                  {!overviewData.stateRows.length && (
+                    <tr><td colSpan="5">No delivery state information found in shipment addresses.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Section>
+
+          {/* REVENUE */}
+          <Section title="Revenue Performance">
+            <div className="ca-metric-grid">
+              <MetricCard label="GMV Processed" value={overviewData.gmv ? `₹${overviewData.gmv.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : '—'} detail="Based on declared product value" color="green" />
+              <MetricCard label="Valued Shipments" value={overviewData.valuedShipmentCount} detail="Shipments with product value" color="blue" />
+              <MetricCard label="Average Order Value" value={overviewData.averageOrderValue ? `₹${overviewData.averageOrderValue.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : '—'} detail="Based on available product values" color="purple" />
+            </div>
+          </Section>
+
+          {/* SETTLEMENT */}
+          <Section title="Settlement Summary">
+            <div className="ca-empty">
+              Settlement amounts are not available in the current shipment analytics response.
+              Connect COD remittance and payment settlement records to display prepaid and COD settlements.
+            </div>
+          </Section>
+
+          {/* PRODUCT STATISTICS */}
+          <Section title="Product Information">
+            <div className="ca-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Product</th><th>Manifested</th><th>Cancelled</th>
+                    <th>Pickup Pending</th><th>In Transit</th><th>OFD</th>
+                    <th>NDR</th><th>Delivered</th><th>RTO</th>
+                    <th>Lost / Damaged</th><th>Delivery %</th><th>RTO %</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {overviewData.productRows.map((row) => (
+                    <tr key={row.product}>
+                      <td>{row.product}</td>
+                      <td>{row.manifested}</td>
+                      <td>{row.cancelled}</td>
+                      <td>{row.pending}</td>
+                      <td>{row.inTransit}</td>
+                      <td>{row.ofd}</td>
+                      <td>{row.ndr}</td>
+                      <td>{row.delivered}</td>
+                      <td>{row.rto}</td>
+                      <td>{row.lost}</td>
+                      <td>{percentage(row.delivered, row.manifested)}</td>
+                      <td>{percentage(row.rto, row.manifested)}</td>
+                    </tr>
+                  ))}
+                  {!overviewData.productRows.length && (
+                    <tr><td colSpan="12">No product information available.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Section>
+
+          {/* SHIPMENT DISTRIBUTION */}
+          <Section title="Price and Payment Type Distribution">
+            <div className="ca-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Price Slab</th>
+                    <th>Total Shipments</th>
+                    <th>COD Shipments</th>
+                    <th>Prepaid Shipments</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {overviewData.priceSlabs.map((row) => (
+                    <tr key={row.label}>
+                      <td>{row.label}</td>
+                      <td>{row.total}</td>
+                      <td>{row.cod}</td>
+                      <td>{row.prepaid}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="ca-info">
+              Price distribution uses productValue, orderValue or declaredValue
+              when present in the shipment response. Shipments without a value are excluded.
+            </p>
+          </Section>
+
+          {/* EXISTING SHIPMENT MAP */}
           <Section title="Shipment Location Map">
             <ShipmentMap shipments={filtered} />
           </Section>
 
-{/* INDIA RTO HEATMAP */}
+          {/* EXISTING RTO CITY AND STATE MAP */}
+          <div className="ca-rto-map-city-row">
+            <Section title="RTO Performance by Delivery City">
+              <div className="ca-table-wrap ca-rto-section">
+                <table className="ca-rto-table">
+                  <thead>
+                    <tr>
+                      <th>Delivery City</th><th>Total</th><th>RTO</th><th>RTO %</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rtoCityData.length ? rtoCityData.map((item) => (
+                      <tr key={item.city} className={selectedRtoCity === item.city ? 'ca-rto-selected' : ''}>
+                        <td>
+                          <button type="button" className="ca-rto-city-btn" onClick={() => setSelectedRtoCity(item.city)}>
+                            {item.city}
+                          </button>
+                        </td>
+                        <td>{item.totalShipments}</td>
+                        <td>{item.rtoShipments}</td>
+                        <td>{item.rtoPercentage.toFixed(2)}%</td>
+                      </tr>
+                    )) : (
+                      <tr><td colSpan="4">No delivery location data available.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </Section>
 
-<Section title="India RTO Performance Heatmap">
-  <RtoIndiaMap
-    stateData={rtoStateData}
-    selectedState={selectedRtoState}
-    onSelectState={setSelectedRtoState}
-  />
-</Section>
+            <Section title="India RTO Performance Heatmap">
+              <RtoIndiaMap
+                stateData={rtoStateData}
+                selectedState={selectedRtoState}
+                onSelectState={setSelectedRtoState}
+              />
+              {selectedRtoState && (
+                <div className="ca-rto-state-details">
+                  <h3>{selectedRtoState}</h3>
+                  {(() => {
+                    const item = rtoStateData.find((state) =>
+                      normalizeLocation(state.state) === normalizeLocation(selectedRtoState)
+                    );
+                    return item ? (
+                      <>
+                        <p>Total Shipments: {item.totalShipments}</p>
+                        <p>RTO Shipments: {item.rtoShipments}</p>
+                        <p>RTO Percentage: {item.rtoPercentage.toFixed(2)}%</p>
+                      </>
+                    ) : <p>No shipment data matched this state.</p>;
+                  })()}
+                  <button type="button" onClick={() => setSelectedRtoState('')}>
+                    Clear State Selection
+                  </button>
+                </div>
+              )}
+            </Section>
+          </div>
 
-{/* RTO PERFORMANCE BY CITY */}
-
-<Section title="RTO Performance by Delivery City">
-  <div className="ca-table-wrap ca-rto-section">
-    <table className="ca-rto-table">
-      <thead>
-        <tr>
-          <th>Delivery Location</th>
-          <th>Total Shipments</th>
-          <th>RTO Shipments</th>
-          <th>RTO %</th>
-        </tr>
-      </thead>
-
-      <tbody>
-        {rtoCityData.length > 0 ? (
-          rtoCityData.map((item) => (
-            <tr
-              key={item.city}
-              className={
-                selectedRtoCity === item.city
-                  ? 'ca-rto-selected'
-                  : ''
+          {selectedRtoCity && (
+            <Section
+              title={`RTO Shipment Details — ${selectedRtoCity}`}
+              action={
+                <button type="button" className="ca-rto-clear" onClick={() => setSelectedRtoCity('')}>
+                  Clear Selection
+                </button>
               }
             >
-              <td>
-                <button
-                  type="button"
-                  className="ca-rto-city-btn"
-                  onClick={() => setSelectedRtoCity(item.city)}
-                >
-                  {item.city}
-                </button>
-              </td>
-              <td>{item.totalShipments}</td>
-              <td>{item.rtoShipments}</td>
-              <td>{item.rtoPercentage.toFixed(2)}%</td>
-            </tr>
-          ))
-        ) : (
-          <tr>
-            <td colSpan="4">
-              No delivery location data available.
-            </td>
-          </tr>
-        )}
-      </tbody>
-    </table>
-  </div>
-</Section>
-
-{/* SELECTED CITY RTO SHIPMENT DETAILS */}
-
-{selectedRtoCity && (
-  <Section
-    title={`RTO Shipment Details — ${selectedRtoCity}`}
-    action={
-      <button
-        type="button"
-        className="ca-rto-clear"
-        onClick={() => setSelectedRtoCity('')}
-      >
-        Clear Selection
-      </button>
-    }
-  >
-    <div className="ca-table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Tracking ID</th>
-            <th>Shipment Status</th>
-            <th>RTO Record Status</th>
-            <th>RTO Records</th>
-            <th>Booking Date</th>
-          </tr>
-        </thead>
-
-        <tbody>
-          {filtered
-            .filter((shipment) => {
-              const city =
-                shipment.deliveryCity?.trim() ||
-                shipment.deliveryAddress?.trim() ||
-                'Location Not Available';
-
-              return (
-                city === selectedRtoCity &&
-                (
-                  getRtoRecords(shipment).length > 0 ||
-                  getStatus(shipment).includes('RTO')
-                )
-              );
-            })
-            .map((shipment) => {
-              const records = getRtoRecords(shipment);
-
-              return (
-                <tr key={shipment.id}>
-                  <td>
-                    {shipment.trackingId ||
-                      shipment.courierAwb ||
-                      '—'}
-                  </td>
-                  <td>
-                    {getStatus(shipment).replace(/_/g, ' ')}
-                  </td>
-                  <td>
-                    {records.length
-                      ? records.map((record) =>
-                          normalize(record.status).replace(/_/g, ' ')
-                        ).join(', ')
-                      : 'No RTO record'}
-                  </td>
-                  <td>{records.length}</td>
-                  <td>{formatDate(getDate(shipment))}</td>
-                </tr>
-              );
-            })}
-
-          {!filtered.some((shipment) => {
-            const city =
-              shipment.deliveryCity?.trim() ||
-              shipment.deliveryAddress?.trim() ||
-              'Location Not Available';
-
-            return (
-              city === selectedRtoCity &&
-              (
-                getRtoRecords(shipment).length > 0 ||
-                getStatus(shipment).includes('RTO')
-              )
-            );
-          }) && (
-            <tr>
-              <td colSpan="5">
-                No RTO shipments found for this location.
-              </td>
-            </tr>
+              <div className="ca-table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Tracking ID</th><th>Shipment Status</th>
+                      <th>RTO Record Status</th><th>RTO Records</th><th>Booking Date</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.filter((shipment) => {
+                      const city = shipment.deliveryCity?.trim() ||
+                        shipment.deliveryAddress?.trim() ||
+                        'Location Not Available';
+                      return city === selectedRtoCity &&
+                        (getRtoRecords(shipment).length > 0 || getStatus(shipment).includes('RTO'));
+                    }).map((shipment) => {
+                      const records = getRtoRecords(shipment);
+                      return (
+                        <tr key={shipment.id}>
+                          <td>{shipment.trackingId || shipment.courierAwb || '—'}</td>
+                          <td>{getStatus(shipment).replace(/_/g, ' ')}</td>
+                          <td>{records.length ? records.map((record) => normalize(record.status).replace(/_/g, ' ')).join(', ') : 'No RTO record'}</td>
+                          <td>{records.length}</td>
+                          <td>{formatDate(getDate(shipment))}</td>
+                        </tr>
+                      );
+                    })}
+                    {!filtered.some((shipment) => {
+                      const city = shipment.deliveryCity?.trim() ||
+                        shipment.deliveryAddress?.trim() ||
+                        'Location Not Available';
+                      return city === selectedRtoCity &&
+                        (getRtoRecords(shipment).length > 0 || getStatus(shipment).includes('RTO'));
+                    }) && (
+                      <tr><td colSpan="5">No RTO shipments found for this location.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </Section>
           )}
-        </tbody>
-      </table>
-    </div>
-  </Section>
-)}
-
         </>
       )}
 
@@ -1295,6 +1839,184 @@ const statusRows = [
               </table>
             </div>
           </Section>
+
+{/* IN TRANSIT ANALYTICS */}
+
+<div className="ca-metric-grid">
+  <MetricCard
+    label="In Transit"
+    value={stats.inTransit}
+    detail="Shipments moving through network"
+    color="cyan"
+  />
+
+  <MetricCard
+    label="Out for Delivery"
+    value={stats.ofd}
+    detail="Currently out for delivery"
+    color="purple"
+  />
+
+  <MetricCard
+    label="Delivered"
+    value={stats.delivered}
+    detail={`${stats.deliveryPercent} delivery rate`}
+    color="green"
+  />
+
+  <MetricCard
+    label="RTO Shipments"
+    value={stats.rtoShipments}
+    detail={`${stats.rtoPercent} of total shipments`}
+    color="red"
+  />
+</div>
+
+<Section title="Shipment Movement by Booking Date">
+  <div className="ca-chart">
+    <ResponsiveContainer width="100%" height={320}>
+      <BarChart data={pickupChart}>
+        <CartesianGrid strokeDasharray="3 3" />
+        <XAxis dataKey="date" />
+        <YAxis allowDecimals={false} />
+        <Tooltip />
+        <Legend />
+        <Bar dataKey="Manifested" fill="#2563eb" radius={[5, 5, 0, 0]} />
+        <Bar dataKey="Picked" fill="#16a34a" radius={[5, 5, 0, 0]} />
+        <Bar dataKey="Pending" fill="#f59e0b" radius={[5, 5, 0, 0]} />
+      </BarChart>
+    </ResponsiveContainer>
+  </div>
+</Section>
+
+{/* NDR / NPR ANALYTICS */}
+
+<div className="ca-metric-grid">
+  <MetricCard
+    label="Total NDR"
+    value={stats.ndrTotal}
+    detail="Forward delivery exceptions"
+    color="amber"
+  />
+
+  <MetricCard
+    label="Open / Action Required"
+    value={stats.ndrActionRequired}
+    detail="Pending customer or delivery action"
+    color="orange"
+  />
+
+  <MetricCard
+    label="Reverse NPR"
+    value="—"
+    detail="NPR records not available in this feed"
+    color="slate"
+  />
+</div>
+
+<Section title="NDR / NPR Information">
+  <div className="ca-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Metric</th>
+          <th>Records</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Forward NDR</td>
+          <td>{stats.ndrTotal}</td>
+          <td>Delivery exception records</td>
+        </tr>
+        <tr>
+          <td>Action Required</td>
+          <td>{stats.ndrActionRequired}</td>
+          <td>Requires attention</td>
+        </tr>
+        <tr>
+          <td>Reverse NPR</td>
+          <td>—</td>
+          <td>Data unavailable</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</Section>
+
+{/* RTO ANALYTICS */}
+
+<div className="ca-metric-grid">
+  <MetricCard
+    label="Total RTO"
+    value={stats.rtoShipments}
+    detail="Return shipments"
+    color="red"
+  />
+
+  <MetricCard
+    label="RTO Delivered"
+    value={stats.rtoDelivered}
+    detail="Returned to origin"
+    color="green"
+  />
+
+  <MetricCard
+    label="RTO In Transit"
+    value={stats.rtoInTransit}
+    detail="Returns in progress"
+    color="orange"
+  />
+
+  <MetricCard
+    label="RTO Rate"
+    value={stats.rtoPercent}
+    detail="Of total shipments"
+    color="purple"
+  />
+</div>
+
+<Section title="RTO Performance by Delivery City">
+  <div className="ca-table-wrap ca-rto-section">
+    <table className="ca-rto-table">
+      <thead>
+        <tr>
+          <th>Delivery City</th>
+          <th>Total Shipments</th>
+          <th>RTO Shipments</th>
+          <th>RTO %</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rtoCityData.length > 0 ? (
+          rtoCityData.map((item) => (
+            <tr key={item.city}>
+              <td>{item.city}</td>
+              <td>{item.totalShipments}</td>
+              <td>{item.rtoShipments}</td>
+              <td>{item.rtoPercentage.toFixed(2)}%</td>
+            </tr>
+          ))
+        ) : (
+          <tr>
+            <td colSpan="4">No RTO location data available.</td>
+          </tr>
+        )}
+      </tbody>
+    </table>
+  </div>
+</Section>
+
+<Section title="India RTO Performance Heatmap">
+  <RtoIndiaMap
+    stateData={rtoStateData}
+    selectedState={selectedRtoState}
+    onSelectState={setSelectedRtoState}
+  />
+</Section>
+
+
         </>
       )}
 
@@ -1515,51 +2237,97 @@ const statusRows = [
       </div>
     </Section>
 
+
+<div className="ca-rto-map-city-row">
+
+  {/* LEFT: CITY PERFORMANCE */}
   <Section title="RTO Performance by Delivery City">
-  <div className="ca-table-wrap ca-rto-section">
-    <table className="ca-rto-table">
-      <thead>
-        <tr>
-          <th>Delivery Location</th>
-          <th>Total Shipments</th>
-          <th>RTO Shipments</th>
-          <th>RTO %</th>
-        </tr>
-      </thead>
-
-      <tbody>
-        {rtoCityData.length > 0 ? (
-          rtoCityData.map((item) => (
-            <tr
-              key={item.city}
-              className={
-                selectedRtoCity === item.city ? 'ca-rto-selected' : ''
-              }
-            >
-              <td>
-                <button
-                  type="button"
-                  className="ca-rto-city-btn"
-                  onClick={() => setSelectedRtoCity(item.city)}
-                >
-                  {item.city}
-                </button>
-              </td>
-              <td>{item.totalShipments}</td>
-              <td>{item.rtoShipments}</td>
-              <td>{item.rtoPercentage.toFixed(2)}%</td>
-            </tr>
-          ))
-        ) : (
+    <div className="ca-table-wrap ca-rto-section">
+      <table className="ca-rto-table">
+        <thead>
           <tr>
-            <td colSpan="4">No delivery location data available.</td>
+            <th>Delivery Location</th>
+            <th>Total Shipments</th>
+            <th>RTO Shipments</th>
+            <th>RTO %</th>
           </tr>
-        )}
-      </tbody>
-    </table>
-  </div>
-</Section>
+        </thead>
+        <tbody>
+          {rtoCityData.length > 0 ? (
+            rtoCityData.map((item) => (
+              <tr
+                key={item.city}
+                className={
+                  selectedRtoCity === item.city ? 'ca-rto-selected' : ''
+                }
+              >
+                <td>
+                  <button
+                    type="button"
+                    className="ca-rto-city-btn"
+                    onClick={() => setSelectedRtoCity(item.city)}
+                  >
+                    {item.city}
+                  </button>
+                </td>
+                <td>{item.totalShipments}</td>
+                <td>{item.rtoShipments}</td>
+                <td>{item.rtoPercentage.toFixed(2)}%</td>
+              </tr>
+            ))
+          ) : (
+            <tr>
+              <td colSpan="4">No delivery location data available.</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  </Section>
 
+  {/* RIGHT: INDIA RTO HEATMAP */}
+  <Section title="India RTO Heatmap">
+    <RtoIndiaMap
+      stateData={rtoStateData}
+      selectedState={selectedRtoState}
+      onSelectState={setSelectedRtoState}
+    />
+
+    {selectedRtoState && (
+      <div className="ca-rto-state-details">
+        <h3>{selectedRtoState}</h3>
+
+        {(() => {
+          const item = rtoStateData.find(
+            (state) =>
+              normalizeLocation(state.state) ===
+              normalizeLocation(selectedRtoState)
+          );
+
+          return item ? (
+            <div>
+              <p>Total Shipments: {item.totalShipments}</p>
+              <p>RTO Shipments: {item.rtoShipments}</p>
+              <p>RTO Percentage: {item.rtoPercentage.toFixed(2)}%</p>
+            </div>
+          ) : (
+            <p>No shipment data matched this state.</p>
+          );
+        })()}
+
+        <button
+          type="button"
+          onClick={() => setSelectedRtoState('')}
+        >
+          Clear State Selection
+        </button>
+      </div>
+    )}
+  </Section>
+
+</div>
+
+{/* SELECTED CITY DETAILS — BELOW BOTH COLUMNS */}
 {selectedRtoCity && (
   <Section
     title={`RTO Shipment Details — ${selectedRtoCity}`}
@@ -1584,7 +2352,6 @@ const statusRows = [
             <th>Booking Date</th>
           </tr>
         </thead>
-
         <tbody>
           {filtered
             .filter((shipment) => {
@@ -1645,49 +2412,10 @@ const statusRows = [
           )}
         </tbody>
       </table>
-
     </div>
   </Section>
-  
 )}
-<Section title="India RTO Heatmap">
-  <RtoIndiaMap
-    stateData={rtoStateData}
-    selectedState={selectedRtoState}
-    onSelectState={setSelectedRtoState}
-  />
 
-  {selectedRtoState && (
-    <div className="ca-rto-state-details">
-      <h3>{selectedRtoState}</h3>
-
-      {(() => {
-        const item = rtoStateData.find(
-          (state) =>
-            normalizeLocation(state.state) ===
-            normalizeLocation(selectedRtoState)
-        );
-
-        return item ? (
-          <div>
-            <p>Total Shipments: {item.totalShipments}</p>
-            <p>RTO Shipments: {item.rtoShipments}</p>
-            <p>RTO Percentage: {item.rtoPercentage.toFixed(2)}%</p>
-          </div>
-        ) : (
-          <p>No shipment data matched this state.</p>
-        );
-      })()}
-
-      <button
-        type="button"
-        onClick={() => setSelectedRtoState('')}
-      >
-        Clear State Selection
-      </button>
-    </div>
-  )}
-</Section>
 
   </>
 )}
