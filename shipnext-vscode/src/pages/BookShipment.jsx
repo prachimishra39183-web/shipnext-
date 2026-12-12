@@ -1603,7 +1603,13 @@ return (
 {formData.paymentMode === 'COD' && (
   <div>
     <span>COD Charges</span>
-    <strong>₹{Number(rateResult.codCharge || 0).toFixed(2)}</strong>
+    <strong>
+      ₹{(
+        Number(formData.codAmount) <= 2000
+          ? 35
+          : Number(formData.codAmount) * 0.015
+      ).toFixed(2)}
+    </strong>
   </div>
 )}
 
