@@ -30,7 +30,7 @@ function AdminEnquiries() {
         throw new Error('Please log in with your admin account.');
       }
 
-      const response = await fetch(`${API_URL}/api/admin/enquiries`, {
+      const response = await fetch(`${API_URL}/api/enquiries`, {
         headers: { Authorization: `Bearer ${token}` },
       });
 
@@ -83,7 +83,7 @@ function AdminEnquiries() {
       const token = sessionStorage.getItem('shipnextToken');
 
       const response = await fetch(
-        `${API_URL}/api/admin/enquiries/${id}/resolve`,
+        `${API_URL}/api/enquiries/${id}/resolve`,
         {
           method: 'PATCH',
           headers: {

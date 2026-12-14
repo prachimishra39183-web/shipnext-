@@ -29,7 +29,19 @@ const {
 } = require('../services/refrensService');
 
 const router = express.Router();
+const getAdminBusinessType = (req, res) => {
+  const businessType = req.query.businessType || 'B2C';
 
+  if (!['B2B', 'B2C'].includes(businessType)) {
+    res.status(400).json({
+      success: false,
+      message: 'Invalid business type. Choose B2B or B2C.',
+    });
+    return null;
+  }
+
+  return businessType;
+};
 // ==========================================
 // REFRENS INVOICE CONNECTION TEST
 // ==========================================
@@ -60,17 +72,24 @@ router.get(
   }
 );
 
-
-// GET ALL REGISTERED CUSTOMERS
+// GET CUSTOMERS WITH SHIPMENTS IN SELECTED BUSINESS CATEGORY
 router.get(
   '/customers',
   authenticateToken,
   authorizeRole('ADMIN'),
   async (req, res) => {
     try {
+      const businessType = getAdminBusinessType(req, res);
+      if (!businessType) return;
+
       const customers = await prisma.user.findMany({
         where: {
           role: 'CUSTOMER',
+          shipments: {
+            some: {
+              businessType,
+            },
+          },
         },
         select: {
           id: true,
@@ -80,24 +99,24 @@ router.get(
           isActive: true,
           createdAt: true,
           deactivatedUntil: true,
-wallet: {
-  select: {
-    balance: true,
-  },
-},     
-customerDocuments: {
-  select: {
-    id: true,
-    documentType: true,
-    originalName: true,
-    mimeType: true,
-    fileSize: true,
-    verificationStatus: true,
-    reviewedAt: true,
-    rejectionReason: true,
-    createdAt: true,
-  }
-}
+          wallet: {
+            select: {
+              balance: true,
+            },
+          },
+          customerDocuments: {
+            select: {
+              id: true,
+              documentType: true,
+              originalName: true,
+              mimeType: true,
+              fileSize: true,
+              verificationStatus: true,
+              reviewedAt: true,
+              rejectionReason: true,
+              createdAt: true,
+            },
+          },
         },
         orderBy: {
           createdAt: 'desc',
@@ -106,6 +125,7 @@ customerDocuments: {
 
       return res.json({
         success: true,
+        businessType,
         totalCustomers: customers.length,
         customers,
       });
@@ -115,96 +135,6 @@ customerDocuments: {
       return res.status(500).json({
         success: false,
         message: 'Unable to retrieve customers.',
-      });
-    }
-  }
-);
-// ACTIVATE / DEACTIVATE / TEMPORARILY DEACTIVATE CUSTOMER
-router.patch(
-  '/customers/:customerId/status',
-  authenticateToken,
-  authorizeRole('ADMIN'),
-  async (req, res) => {
-    try {
-      const { action, durationHours } = req.body;
-      const { customerId } = req.params;
-
-      const customer = await prisma.user.findFirst({
-        where: {
-          id: customerId,
-          role: 'CUSTOMER',
-        },
-        select: {
-          id: true,
-        },
-      });
-
-      if (!customer) {
-        return res.status(404).json({
-          success: false,
-          message: 'Customer account not found.',
-        });
-      }
-
-      let data = {};
-
-      if (action === 'ACTIVATE') {
-        data = {
-          isActive: true,
-          deactivatedUntil: null,
-        };
-      } else if (action === 'DEACTIVATE') {
-        data = {
-          isActive: false,
-          deactivatedUntil: null,
-        };
-      } else if (action === 'TEMPORARY_DEACTIVATE') {
-        const allowedDurations = [24, 168, 720];
-
-        if (!allowedDurations.includes(Number(durationHours))) {
-          return res.status(400).json({
-            success: false,
-            message: 'Choose 24 hours, 7 days, or 30 days.',
-          });
-        }
-
-        const deactivatedUntil = new Date();
-        deactivatedUntil.setHours(
-          deactivatedUntil.getHours() + Number(durationHours)
-        );
-
-        data = {
-          isActive: false,
-          deactivatedUntil,
-        };
-      } else {
-        return res.status(400).json({
-          success: false,
-          message: 'Invalid account action.',
-        });
-      }
-
-      const updatedCustomer = await prisma.user.update({
-        where: { id: customerId },
-        data,
-        select: {
-          id: true,
-          isActive: true,
-          deactivatedUntil: true,
-        },
-      });
-
-      return res.json({
-        success: true,
-        message: 'Customer account updated successfully.',
-        customer: updatedCustomer,
-      });
-    } catch (error) {
-      console.error('Customer account control error:', error);
-
-      return res.status(500).json({
-        success: false,
-        message: 'Unable to update customer account.',
       });
     }
   }
@@ -392,28 +322,33 @@ router.get(
     }
   }
 );
-
-// GET ALL SHIPMENTS
+// GET SHIPMENTS FOR SELECTED BUSINESS CATEGORY
 router.get(
   '/shipments',
   authenticateToken,
   authorizeRole('ADMIN'),
   async (req, res) => {
     try {
+      const businessType = getAdminBusinessType(req, res);
+      if (!businessType) return;
+
       const shipments = await prisma.shipment.findMany({
+        where: {
+          businessType,
+        },
         include: {
           customer: {
             select: {
               id: true,
               name: true,
               email: true,
-              phone: true
-            }
-          }
+              phone: true,
+            },
+          },
         },
         orderBy: {
-          createdAt: 'desc'
-        }
+          createdAt: 'desc',
+        },
       });
 
       const stats = {
@@ -426,22 +361,22 @@ router.get(
         ).length,
         pending: shipments.filter(
           shipment => shipment.status === 'PENDING'
-        ).length
+        ).length,
       };
 
       return res.json({
         success: true,
+        businessType,
         stats,
         totalShipments: shipments.length,
-        shipments
+        shipments,
       });
-
     } catch (error) {
       console.error('Admin shipments error:', error);
 
       return res.status(500).json({
         success: false,
-        message: 'Unable to retrieve shipments.'
+        message: 'Unable to retrieve shipments.',
       });
     }
   }
@@ -454,31 +389,44 @@ router.get(
   authorizeRole('ADMIN'),
   async (req, res) => {
     try {
-      const [customers, walletTotals, transactionGroups, totalTransactions] =
-        await Promise.all([
-          prisma.user.findMany({
-            where: {
-              role: 'CUSTOMER',
-            },
+      const businessType = getAdminBusinessType(req, res);
+      if (!businessType) return;
+
+      // Find customers who have shipments in the selected category.
+      const customers = await prisma.user.findMany({
+        where: {
+          role: 'CUSTOMER',
+          shipments: {
+            some: { businessType },
+          },
+        },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true,
+          isActive: true,
+          wallet: {
             select: {
               id: true,
-              name: true,
-              email: true,
-              phone: true,
-              isActive: true,
-              wallet: {
-                select: {
-                  id: true,
-                  balance: true,
-                },
-              },
+              balance: true,
             },
-            orderBy: {
-              createdAt: 'desc',
-            },
-          }),
+          },
+        },
+        orderBy: {
+          createdAt: 'desc',
+        },
+      });
 
+      const customerIds = customers.map((customer) => customer.id);
+
+      // Calculate wallet statistics only for selected-category customers.
+      const [walletTotals, transactionGroups, totalTransactions] =
+        await Promise.all([
           prisma.wallet.aggregate({
+            where: {
+              userId: { in: customerIds },
+            },
             _sum: {
               balance: true,
             },
@@ -486,18 +434,26 @@ router.get(
 
           prisma.walletTransaction.groupBy({
             by: ['type'],
+            where: {
+              userId: { in: customerIds },
+            },
             _sum: {
               amount: true,
             },
           }),
 
-          prisma.walletTransaction.count(),
+          prisma.walletTransaction.count({
+            where: {
+              userId: { in: customerIds },
+            },
+          }),
         ]);
 
       const amounts = {};
 
       transactionGroups.forEach((group) => {
-        amounts[group.type] = group._sum.amount || new Prisma.Decimal(0);
+        amounts[group.type] =
+          group._sum.amount || new Prisma.Decimal(0);
       });
 
       const totalCredits = (amounts.CREDIT || new Prisma.Decimal(0))
@@ -520,6 +476,7 @@ router.get(
 
       return res.json({
         success: true,
+        businessType,
         stats: {
           totalCustomers: wallets.length,
           totalWalletBalance:
@@ -540,14 +497,35 @@ router.get(
     }
   }
 );
-// GET ALL WALLET TRANSACTIONS (ADMIN)
+
+
 router.get(
   '/wallet-transactions',
   authenticateToken,
   authorizeRole('ADMIN'),
   async (req, res) => {
     try {
+      const businessType = getAdminBusinessType(req, res);
+      if (!businessType) return;
+
+      const customerIds = await prisma.user.findMany({
+        where: {
+          role: 'CUSTOMER',
+          shipments: {
+            some: { businessType },
+          },
+        },
+        select: {
+          id: true,
+        },
+      });
+
       const transactions = await prisma.walletTransaction.findMany({
+        where: {
+          userId: {
+            in: customerIds.map((customer) => customer.id),
+          },
+        },
         include: {
           user: {
             select: {
@@ -566,6 +544,7 @@ router.get(
 
       return res.json({
         success: true,
+        businessType,
         transactions: transactions.map((transaction) => ({
           id: transaction.id,
           customer: transaction.user.name,
@@ -589,56 +568,6 @@ router.get(
   }
 );
 
-// GET ALL CUSTOMER ENQUIRIES (ADMIN)
-router.get(
-  '/enquiries',
-  authenticateToken,
-  authorizeRole('ADMIN'),
-  async (req, res) => {
-    try {
-      const search = req.query.search?.trim();
-
-      const where = search
-        ? {
-            OR: [
-              { name: { contains: search, mode: 'insensitive' } },
-              { email: { contains: search, mode: 'insensitive' } },
-              { phone: { contains: search } },
-              { message: { contains: search, mode: 'insensitive' } },
-            ],
-          }
-        : {};
-
-      const [enquiries, total, resolved, newCount] = await Promise.all([
-        prisma.enquiry.findMany({
-          where,
-          orderBy: { createdAt: 'desc' },
-        }),
-        prisma.enquiry.count(),
-        prisma.enquiry.count({ where: { isResolved: true } }),
-        prisma.enquiry.count({ where: { isResolved: false } }),
-      ]);
-
-      return res.json({
-        success: true,
-        stats: {
-          total,
-          new: newCount,
-          inProgress: 0,
-          resolved,
-        },
-        enquiries,
-      });
-    } catch (error) {
-      console.error('Admin enquiries error:', error);
-
-      return res.status(500).json({
-        success: false,
-        message: 'Unable to retrieve enquiries.',
-      });
-    }
-  }
-);
 
 // MARK ENQUIRY AS RESOLVED OR UNRESOLVED (ADMIN)
 router.patch(
@@ -1079,17 +1008,25 @@ if (
   }
 );
 
-
-// GET COMPLETED CUSTOMER WALLET RECHARGES — ADMIN VIEW ONLY
 router.get(
   '/wallet-recharge-requests',
   authenticateToken,
   authorizeRole('ADMIN'),
   async (req, res) => {
     try {
+      const businessType = getAdminBusinessType(req, res);
+      if (!businessType) return;
+
       const requests = await prisma.walletRechargeRequest.findMany({
         where: {
           status: 'COMPLETED',
+          user: {
+            shipments: {
+              some: {
+                businessType,
+              },
+            },
+          },
         },
         select: {
           id: true,
@@ -1115,6 +1052,7 @@ router.get(
 
       return res.json({
         success: true,
+        businessType,
         requests: requests.map((request) => ({
           id: request.id,
           customerId: request.userId,
@@ -1130,6 +1068,7 @@ router.get(
       });
     } catch (error) {
       console.error('Admin recharge requests error:', error);
+
       return res.status(500).json({
         success: false,
         message: 'Unable to retrieve completed payments.',
@@ -1137,7 +1076,6 @@ router.get(
     }
   }
 );
-
 
 // VIEW PAYMENT PROOF — ADMIN ONLY
 router.get(
@@ -1230,14 +1168,25 @@ router.get(
 // CHILD ACCOUNT MANAGEMENT — ADMIN ONLY
 // ==========================================
 
-// GET ALL CHILD ACCOUNTS
 router.get(
   '/child-accounts',
   authenticateToken,
   authorizeRole('ADMIN'),
   async (req, res) => {
     try {
+      const businessType = getAdminBusinessType(req, res);
+      if (!businessType) return;
+
       const children = await prisma.childAccount.findMany({
+        where: {
+          parent: {
+            shipments: {
+              some: {
+                businessType,
+              },
+            },
+          },
+        },
         include: {
           parent: {
             select: {
@@ -1248,16 +1197,20 @@ router.get(
             },
           },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: {
+          createdAt: 'desc',
+        },
       });
 
       return res.json({
         success: true,
+        businessType,
         total: children.length,
         children,
       });
     } catch (error) {
       console.error('Admin child accounts error:', error);
+
       return res.status(500).json({
         success: false,
         message: 'Unable to retrieve child accounts.',
@@ -1266,108 +1219,6 @@ router.get(
   }
 );
 
-// CREATE CHILD ACCOUNT
-router.post(
-  '/child-accounts',
-  authenticateToken,
-  authorizeRole('ADMIN'),
-  async (req, res) => {
-    try {
-      const {
-        parentId,
-        accountName,
-        branchName,
-        branchCode,
-        contactPerson,
-        email,
-        phone,
-        address,
-        city,
-        state,
-        pincode,
-        dailyShipmentLimit,
-        dailyWalletLimit,
-      } = req.body;
-
-      if (
-        !parentId ||
-        !accountName ||
-        !branchName ||
-        !branchCode ||
-        !contactPerson ||
-        !email ||
-        !phone ||
-        !address ||
-        !city ||
-        !state ||
-        !pincode
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: 'Please provide all required child account details.',
-        });
-      }
-
-      const parent = await prisma.user.findFirst({
-        where: {
-          id: parentId,
-          role: 'CUSTOMER',
-        },
-      });
-
-      if (!parent) {
-        return res.status(404).json({
-          success: false,
-          message: 'Parent customer account not found.',
-        });
-      }
-
-      const child = await prisma.childAccount.create({
-        data: {
-          parentId,
-          accountName: accountName.trim(),
-          branchName: branchName.trim(),
-          branchCode: branchCode.trim().toUpperCase(),
-          contactPerson: contactPerson.trim(),
-          email: email.trim().toLowerCase(),
-          phone: phone.trim(),
-          address: address.trim(),
-          city: city.trim(),
-          state: state.trim(),
-          pincode: pincode.trim(),
-          dailyShipmentLimit:
-            dailyShipmentLimit === '' || dailyShipmentLimit == null
-              ? null
-              : Number(dailyShipmentLimit),
-          dailyWalletLimit:
-            dailyWalletLimit === '' || dailyWalletLimit == null
-              ? null
-              : dailyWalletLimit,
-          status: 'INACTIVE',
-        },
-      });
-
-      return res.status(201).json({
-        success: true,
-        message: 'Child account created successfully. Activate it after setup.',
-        child,
-      });
-    } catch (error) {
-      if (error.code === 'P2002') {
-        return res.status(409).json({
-          success: false,
-          message: 'This branch code already exists for this parent account.',
-        });
-      }
-
-      console.error('Create child account error:', error);
-      return res.status(500).json({
-        success: false,
-        message: 'Unable to create child account.',
-      });
-    }
-  }
-);
 
 // UPDATE CHILD ACCOUNT DETAILS
 router.patch(
@@ -2088,16 +1939,21 @@ router.post(
   }
 );
 
-// ==========================================
-// ADMIN BILLING - FETCH ALL INVOICES
-// ==========================================
 router.get(
   '/billing',
   authenticateToken,
   authorizeRole('ADMIN'),
   async (req, res) => {
     try {
+      const businessType = getAdminBusinessType(req, res);
+      if (!businessType) return;
+
       const invoices = await prisma.shipmentInvoice.findMany({
+        where: {
+          shipment: {
+            businessType,
+          },
+        },
         orderBy: {
           invoiceDate: 'desc',
         },
@@ -2114,6 +1970,7 @@ router.get(
 
       return res.json({
         success: true,
+        businessType,
         total: invoices.length,
         invoices,
       });
@@ -2131,15 +1988,20 @@ router.get(
 // ==========================================
 // ADMIN RTO MANAGEMENT — FETCH RTO SHIPMENTS
 // ==========================================
+
 router.get(
   '/rto-management',
   authenticateToken,
   authorizeRole('ADMIN'),
   async (req, res) => {
     try {
+      const businessType = getAdminBusinessType(req, res);
+      if (!businessType) return;
+
       const shipments = await prisma.shipment.findMany({
         where: {
           status: 'RTO',
+          businessType,
         },
         include: {
           customer: {
@@ -2214,6 +2076,7 @@ router.get(
 
       return res.json({
         success: true,
+        businessType,
         summary: {
           totalRTO: records.length,
           totalCharges: totalCharges.toFixed(2),

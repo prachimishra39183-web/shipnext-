@@ -202,7 +202,14 @@ async function checkV3Serviceability({
 }) {
   const pickupPin = String(pickupPincode || '').trim();
   const dropPin = String(dropPincode || '').trim();
+const weightKg = Number(weight);
 
+if (!Number.isFinite(weightKg) || weightKg <= 0) {
+  throw new Error('Invalid shipment weight.');
+}
+
+const selectedAccountType =
+  weightKg > 5 ? 'B2B' : 'B2C';
   if (
     !/^\d{6}$/.test(pickupPin) ||
     !/^\d{6}$/.test(dropPin)
@@ -259,7 +266,10 @@ async function checkV3Serviceability({
     payload.codAmount = String(codAmount);
   }
 
-  console.log(`Ekart ${accountType} V3 serviceability request.`);
+  console.log(
+  `Ekart ${selectedAccountType} V3 serviceability request.`,
+  { weightKg }
+);
 
   return ekartRequest(
     '/data/v3/serviceability',
@@ -270,7 +280,7 @@ async function checkV3Serviceability({
       },
       body: JSON.stringify(payload),
     },
-    accountType
+    selectedAccountType
   );
 }
 

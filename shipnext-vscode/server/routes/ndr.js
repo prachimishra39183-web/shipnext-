@@ -163,21 +163,32 @@ router.get(
   }
 );
 
-// ADMIN: VIEW ALL MERCHANT NDR RECORDS
+
+// ADMIN: VIEW NDR RECORDS BY BUSINESS TYPE
 router.get(
   '/admin',
   authenticateToken,
   authorizeRole('ADMIN'),
   async (req, res) => {
     try {
+      const businessType = String(
+        req.query.businessType || 'B2C'
+      ).toUpperCase();
+
+      if (!['B2B', 'B2C'].includes(businessType)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid business type.',
+        });
+      }
+
       const dateFilter = getDateFilter(req.query.from, req.query.to);
 
       const records = await prisma.nDRRecord.findMany({
         where: {
+          shipment: { businessType },
           ...(dateFilter ? { reportedAt: dateFilter } : {}),
-          ...(req.query.status
-            ? { status: req.query.status }
-            : {}),
+          ...(req.query.status ? { status: req.query.status } : {}),
         },
         include: {
           shipment: {
@@ -191,13 +202,15 @@ router.get(
         },
       });
 
-      res.json({
+      return res.json({
         success: true,
+        businessType,
         total: records.length,
         records,
       });
     } catch (error) {
-      res.status(400).json({
+      console.error('Admin NDR fetch error:', error);
+      return res.status(400).json({
         success: false,
         message: error.message,
       });
@@ -205,21 +218,31 @@ router.get(
   }
 );
 
-// ADMIN: DOWNLOAD ALL NDR RECORDS
+// ADMIN: EXPORT NDR RECORDS BY BUSINESS TYPE
 router.get(
   '/admin/export',
   authenticateToken,
   authorizeRole('ADMIN'),
   async (req, res) => {
     try {
+      const businessType = String(
+        req.query.businessType || 'B2C'
+      ).toUpperCase();
+
+      if (!['B2B', 'B2C'].includes(businessType)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid business type.',
+        });
+      }
+
       const dateFilter = getDateFilter(req.query.from, req.query.to);
 
       const records = await prisma.nDRRecord.findMany({
         where: {
+          shipment: { businessType },
           ...(dateFilter ? { reportedAt: dateFilter } : {}),
-          ...(req.query.status
-            ? { status: req.query.status }
-            : {}),
+          ...(req.query.status ? { status: req.query.status } : {}),
         },
         include: {
           shipment: true,
@@ -235,9 +258,10 @@ router.get(
         'attachment; filename="shipnext-admin-ndr-report.csv"'
       );
 
-      res.send('\uFEFF' + makeCSV(records));
+      return res.send('\uFEFF' + makeCSV(records));
     } catch (error) {
-      res.status(400).json({
+      console.error('Admin NDR export error:', error);
+      return res.status(400).json({
         success: false,
         message: error.message,
       });

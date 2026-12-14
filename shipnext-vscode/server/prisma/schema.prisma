@@ -194,6 +194,8 @@ ekartAccountType        String?          @default("B2C")
 delhiveryAccountType   String?
   labelUrl               String?
   courierLabelQrUrl      String?
+    businessType        String?
+  courierServiceType  String?
   codCharge              Decimal?         @db.Decimal(12, 2)
   codNetAmount           Decimal?         @db.Decimal(12, 2)
   codRemittedAt          DateTime?
@@ -221,6 +223,8 @@ ownerRiskCharge        Decimal           @default(0) @db.Decimal(12, 2)
   @@index([status])
   @@index([codCollectionStatus])
   @@index([codRemittanceStatus])
+    @@index([businessType, createdAt])
+  @@index([courierPartner, businessType])
 }
 
 model Enquiry {

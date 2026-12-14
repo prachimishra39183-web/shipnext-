@@ -1,12 +1,13 @@
 
 import { useEffect, useMemo, useState } from 'react';
-import { Link , useNavigate} from 'react-router-dom';
+import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { ArrowLeft, Users } from 'lucide-react';
 import API_URL from '../config/api';
 import './AdminWallet.css';
 
 function AdminWallet() {
     const navigate = useNavigate();
+    const { pricingView } = useOutletContext();
   const [wallets, setWallets] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [stats, setStats] = useState({
@@ -52,9 +53,9 @@ const [refundActionLoading, setRefundActionLoading] = useState('');
   refundResponse,
 ] =
         await Promise.all([
-          fetch(`${API_URL}/api/admin/wallets`, { headers }),
-          fetch(`${API_URL}/api/admin/wallet-transactions`, { headers }),
-          fetch(`${API_URL}/api/admin/wallet-recharge-requests`, { headers }),
+         fetch(`${API_URL}/api/admin/wallets?businessType=${encodeURIComponent(pricingView)}`, { headers }),
+fetch(`${API_URL}/api/admin/wallet-transactions?businessType=${encodeURIComponent(pricingView)}`, { headers }),
+fetch(`${API_URL}/api/admin/wallet-recharge-requests?businessType=${encodeURIComponent(pricingView)}`, { headers }),
            fetch(`${API_URL}/api/refunds`, { headers }),
         ]);
         const refundData = await refundResponse.json();
@@ -112,14 +113,18 @@ setRefundLoading(false);
   };
 
   useEffect(() => {
-    if (!token) {
-      setError('Please log in as an administrator.');
-      setLoading(false);
-      setPaymentLoading(false);
-      return;
-    }
-    fetchWalletData();
-  }, []);
+  if (!token) {
+    setError('Please log in as an administrator.');
+    setLoading(false);
+    setPaymentLoading(false);
+    setRefundLoading(false);
+    return;
+  }
+
+  setLoading(true);
+  setPaymentLoading(true);
+  fetchWalletData();
+}, [pricingView]);
 
   const filteredWallets = useMemo(() => {
     const query = search.toLowerCase();

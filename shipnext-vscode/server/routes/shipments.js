@@ -3930,8 +3930,20 @@ if (requestedCourier === 'EKART') {
       result.shipment.trackingId
     );
 
-   const ekartAccountType =
-  String(result.shipment.ekartAccountType || 'B2C').toUpperCase();
+   const ekartWeightGrams = Number(result.shipment.weightGrams);
+
+if (!Number.isFinite(ekartWeightGrams) || ekartWeightGrams <= 0) {
+  throw new Error('Invalid shipment weight for Ekart booking.');
+}
+
+const ekartAccountType =
+  ekartWeightGrams > 5000 ? 'B2B' : 'B2C';
+
+if (result.shipment.ekartAccountType !== ekartAccountType) {
+  throw new Error(
+    `Ekart account mismatch. Expected ${ekartAccountType}, saved ${result.shipment.ekartAccountType}.`
+  );
+}
 
 if (!['B2C', 'B2B'].includes(ekartAccountType)) {
   throw new Error('Invalid Ekart account type.');

@@ -7,6 +7,21 @@ const {
 } = require('../middleware/auth');
 
 const router = express.Router();
+function getBusinessType(req, res) {
+  const businessType = String(
+    req.query.businessType || 'B2C'
+  ).toUpperCase();
+
+  if (!['B2B', 'B2C'].includes(businessType)) {
+    res.status(400).json({
+      success: false,
+      message: 'Invalid business type.',
+    });
+    return null;
+  }
+
+  return businessType;
+}
 
 router.use(authenticateToken, authorizeRole('ADMIN'));
 
@@ -38,11 +53,18 @@ function getDateFilter(query) {
 
 // SEARCH CUSTOMERS
 router.get('/customers', async (req, res) => {
+  const businessType = getBusinessType(req, res);
+if (!businessType) return;
   try {
     const search = String(req.query.search || '').trim();
 
     const customers = await prisma.user.findMany({
       where: {
+        shipments: {
+  some: {
+    businessType,
+  },
+},
         role: 'CUSTOMER',
         ...(search
           ? {
@@ -83,9 +105,10 @@ router.get('/customers', async (req, res) => {
     });
 
     return res.json({
-      success: true,
-      customers,
-    });
+  success: true,
+  businessType,
+  customers,
+});
   } catch (error) {
     console.error('Admin customer analytics search error:', error);
 
@@ -98,6 +121,8 @@ router.get('/customers', async (req, res) => {
 
 // CUSTOMER DELIVERY ANALYTICS AND COMPLETE HISTORY
 router.get('/:customerId', async (req, res) => {
+  const businessType = getBusinessType(req, res);
+if (!businessType) return;
   try {
     const { customerId } = req.params;
 
@@ -105,17 +130,14 @@ router.get('/:customerId', async (req, res) => {
 
     const customer = await prisma.user.findFirst({
       where: {
-        id: customerId,
-        role: 'CUSTOMER',
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        phone: true,
-        companyName: true,
-        createdAt: true,
-      },
+  id: customerId,
+  role: 'CUSTOMER',
+  shipments: {
+    some: {
+      businessType,
+    },
+  },
+},
     });
 
     if (!customer) {
@@ -128,6 +150,7 @@ router.get('/:customerId', async (req, res) => {
     const shipments = await prisma.shipment.findMany({
       where: {
         customerId,
+         businessType,
         ...(createdAt ? { createdAt } : {}),
       },
       include: {
@@ -328,6 +351,7 @@ router.get('/:customerId', async (req, res) => {
     return res.json({
       success: true,
       customer,
+       businessType,
       summary: {
         ...counts,
         deliveredPercentage: counts.manifested

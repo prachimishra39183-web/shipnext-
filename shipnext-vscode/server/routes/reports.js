@@ -52,13 +52,31 @@ function getDateRange(period, startDate, endDate) {
   return { gte: start, lte: end };
 }
 
-// GET /api/admin/reports
-// Example: /api/admin/reports?type=wallet&period=monthly
 router.get('/', async (req, res) => {
   try {
-    const { type, period = 'monthly', startDate, endDate } = req.query;
+    const {
+      type,
+      period = 'monthly',
+      startDate,
+      endDate,
+    } = req.query;
+
+    const businessType = String(req.query.businessType || 'B2C').toUpperCase();
+
+    if (!['B2B', 'B2C'].includes(businessType)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid business type. Choose B2B or B2C.',
+      });
+    }
 
     const dateRange = getDateRange(period, startDate, endDate);
+
+    const shipmentCustomerFilter = {
+      shipments: {
+        some: { businessType },
+      },
+    };
 
     let data;
 
@@ -67,6 +85,7 @@ router.get('/', async (req, res) => {
         data = await prisma.wallet.findMany({
           where: {
             createdAt: dateRange,
+            user: shipmentCustomerFilter,
           },
           select: {
             id: true,
@@ -91,6 +110,7 @@ router.get('/', async (req, res) => {
         const shipments = await prisma.shipment.findMany({
           where: {
             createdAt: dateRange,
+            businessType,
           },
           select: {
             id: true,
@@ -130,6 +150,7 @@ router.get('/', async (req, res) => {
           where: {
             role: 'CUSTOMER',
             createdAt: dateRange,
+            ...shipmentCustomerFilter,
           },
           select: {
             id: true,
@@ -148,6 +169,7 @@ router.get('/', async (req, res) => {
         data = await prisma.shipment.findMany({
           where: {
             createdAt: dateRange,
+            businessType,
           },
           select: {
             id: true,
@@ -176,6 +198,7 @@ router.get('/', async (req, res) => {
         data = await prisma.walletTransaction.findMany({
           where: {
             createdAt: dateRange,
+            user: shipmentCustomerFilter,
           },
           select: {
             id: true,
@@ -215,21 +238,23 @@ router.get('/', async (req, res) => {
         });
     }
 
-    res.json({
+    return res.json({
       success: true,
       type,
       period,
+      businessType,
       dateRange,
       data,
     });
   } catch (error) {
     console.error('Reports API error:', error);
 
-    res.status(400).json({
+    return res.status(400).json({
       success: false,
       message: error.message || 'Unable to generate report.',
     });
   }
 });
+
 
 module.exports = router;

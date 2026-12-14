@@ -163,51 +163,25 @@ const [walletOverview, setWalletOverview] = useState({
   totalDebits: '0.00',
 });
 
+
 // B2B / B2C shipment separation
-const b2bShipments = allShipments.filter((shipment) => {
-  const delhiveryType = String(
-    shipment.delhiveryAccountType || ''
-  ).trim().toUpperCase();
+const b2bShipments = allShipments.filter(
+  (shipment) =>
+    String(shipment.businessType || '').toUpperCase() === 'B2B'
+);
 
-  const ekartType = String(
-    shipment.ekartAccountType || ''
-  ).trim().toUpperCase();
+const b2cShipments = allShipments.filter(
+  (shipment) =>
+    String(shipment.businessType || '').toUpperCase() === 'B2C'
+);
 
-  const courier = String(
-    shipment.courierPartner || ''
-  ).trim().toUpperCase();
+// Shipments for the currently selected business category
+const activeShipments = allShipments.filter(
+  (shipment) =>
+    String(shipment.businessType || '').toUpperCase() === pricingView
+);
 
-  return (
-    delhiveryType === 'B2B' ||
-    ekartType === 'B2B' ||
-    courier === 'SHIPPINGXPRESS'
-  );
-});
 
-// All shipments not classified as B2B are counted as B2C
-const b2cShipments = allShipments.filter((shipment) => {
-  const delhiveryType = String(
-    shipment.delhiveryAccountType || ''
-  ).trim().toUpperCase();
-
-  const ekartType = String(
-    shipment.ekartAccountType || ''
-  ).trim().toUpperCase();
-
-  const courier = String(
-    shipment.courierPartner || ''
-  ).trim().toUpperCase();
-
-  const isB2B =
-    delhiveryType === 'B2B' ||
-    ekartType === 'B2B' ||
-    courier === 'SHIPPINGXPRESS';
-
-  return !isB2B;
-});
-// Selected dashboard data
-const activeShipments =
-  pricingView === 'B2C' ? b2cShipments : [];
 
 const activeShipmentCount = activeShipments.length;
 
@@ -271,77 +245,66 @@ const [selectedCustomer, setSelectedCustomer] = useState(null);
 const [customerSearchLoading, setCustomerSearchLoading] = useState(false);
 const [activeShipmentTab, setActiveShipmentTab] = useState('PICKUP');
 const [customerSearchFocused, setCustomerSearchFocused] = useState(false);
-  useEffect(() => {
-    const fetchStats = async () => {
-      try {
-        const token = sessionStorage.getItem('shipnextToken');
-        const headers = { Authorization: `Bearer ${token}` };
+ 
+useEffect(() => {
+  const fetchStats = async () => {
+    try {
+      setStatsLoading(true);
 
-        const [customersRes, shipmentsRes, enquiriesRes] =
-          await Promise.all([
-            fetch(`${API_URL}/api/admin/customers`, { headers }),
-            fetch(`${API_URL}/api/admin/shipments`, { headers }),
-            fetch(`${API_URL}/api/admin/enquiries`, { headers }),
-            fetch(`${API_URL}/api/cod-remittance/admin`, { headers }),
-          ]);
+      const token = sessionStorage.getItem('shipnextToken');
+      const headers = { Authorization: `Bearer ${token}` };
+      const businessType = encodeURIComponent(pricingView);
 
-        if (!customersRes.ok || !shipmentsRes.ok || !enquiriesRes.ok || !codRes.ok) {
-          throw new Error('Failed to fetch dashboard statistics');
-        }
+      const [customersRes, shipmentsRes, codRes] = await Promise.all([
+        fetch(`${API_URL}/api/admin/customers?businessType=${businessType}`, { headers }),
+        fetch(`${API_URL}/api/admin/shipments?businessType=${businessType}`, { headers }),
+        fetch(`${API_URL}/api/cod-remittance/admin?businessType=${businessType}`, { headers }),
+      ]);
 
-        const [customersData, shipmentsData, enquiriesData] =
-          await Promise.all([
-            customersRes.json(),
-            shipmentsRes.json(),
-            enquiriesRes.json(),
-                codRes.json(),
-          ]);
-
-        const customers = Array.isArray(customersData)
-          ? customersData
-          : customersData.customers || customersData.data || [];
-
-        const shipments = Array.isArray(shipmentsData)
-          ? shipmentsData
-          : shipmentsData.shipments || shipmentsData.data || [];
-
-        const enquiries = Array.isArray(enquiriesData)
-          ? enquiriesData
-          : enquiriesData.enquiries || enquiriesData.data || [];
-
-      console.table(
-  shipments.map((s) => ({
-    trackingId: s.trackingId,
-    courierPartner: s.courierPartner,
-    delhiveryAccountType: s.delhiveryAccountType,
-    ekartAccountType: s.ekartAccountType,
-    status: s.status,
-    weightGrams: s.weightGrams,
-  }))
-);
-// Store actual records for dashboard graphs
-setAllCustomers(customers);
-setAllShipments(shipments);
-       setDashboardStats({
-  totalCustomers: customers.length,
-  totalShipments: shipments.length,
-  pendingShipments: shipments.filter(
-    item => item.status === 'PENDING'
-  ).length,
-  totalEnquiries: enquiries.length,
-
-  // COD Remittance
-  codRemittance: Number(codData.summary?.totalCOD || 0),
-});
-      } catch (error) {
-        console.error('Dashboard stats error:', error);
-      } finally {
-        setStatsLoading(false);
+      if (!customersRes.ok || !shipmentsRes.ok || !codRes.ok) {
+        throw new Error('Failed to fetch dashboard statistics');
       }
-    };
 
-    fetchStats();
-  }, []);
+      const [customersData, shipmentsData, codData] = await Promise.all([
+        customersRes.json(),
+        shipmentsRes.json(),
+        codRes.json(),
+      ]);
+
+      console.log('CUSTOMERS API:', customersData);
+      console.log('SHIPMENTS API:', shipmentsData);
+      console.log('COD API:', codData);
+
+      const customers = customersData.customers || [];
+      const shipments = shipmentsData.shipments || [];
+
+      setAllCustomers(customers);
+      setAllShipments(shipments);
+
+      setDashboardStats({
+        totalCustomers: customers.length,
+        totalShipments: shipments.length,
+        pendingShipments: shipments.filter(
+          item =>
+            ['PENDING', 'CONFIRMED'].includes(
+              String(item.status || '').toUpperCase()
+            )
+        ).length,
+        totalEnquiries: 0,
+        codRemittance: Number(codData.summary?.totalCOD || 0),
+      });
+
+    } catch (error) {
+      console.error('Dashboard stats error:', error);
+    } finally {
+      setStatsLoading(false);
+    }
+  };
+
+  fetchStats();
+}, [pricingView]);
+
+
 
 // CUSTOMER SEARCH
 useEffect(() => {

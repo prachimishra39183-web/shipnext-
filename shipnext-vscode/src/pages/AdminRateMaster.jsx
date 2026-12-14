@@ -1,6 +1,6 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useOutletContext } from 'react-router-dom';
 import {
   ArrowLeft, LayoutDashboard, CreditCard, Users, Upload,
   History, Plus, Search, Copy, Pencil, Power, Trash2,
@@ -80,6 +80,7 @@ const money = value =>
   })}`;
 
 export default function AdminRateMaster() {
+  const { pricingView } = useOutletContext();
   const navigate = useNavigate();
   const fileRef = useRef(null);
 
@@ -129,13 +130,15 @@ const filteredCards = cards.filter(card => {
 useEffect(() => {
   loadCustomers();
   loadRateCards();
-}, []);
+}, [pricingView]);
 
   async function loadCustomers() {
     setLoadingCustomers(true);
     try {
       const token = sessionStorage.getItem('shipnextToken');
-      const response = await fetch(`${API_URL}/api/admin/customers`, {
+      const response = await fetch(
+  `${API_URL}/api/admin/customers?businessType=${encodeURIComponent(pricingView)}`,
+  {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
 

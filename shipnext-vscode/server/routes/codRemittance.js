@@ -59,15 +59,26 @@ router.get(
   }
 );
 
-// ADMIN: View all COD remittance records
 router.get(
   '/admin',
   authenticateToken,
   authorizeRole('ADMIN'),
   async (req, res) => {
     try {
+      const businessType = String(req.query.businessType || 'B2C').toUpperCase();
+
+      if (!['B2B', 'B2C'].includes(businessType)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid business type. Choose B2B or B2C.',
+        });
+      }
+
       const shipments = await prisma.shipment.findMany({
-        where: { recipientPaymentMode: 'COD' },
+        where: {
+          recipientPaymentMode: 'COD',
+          businessType,
+        },
         include: {
           customer: {
             select: {
@@ -77,7 +88,9 @@ router.get(
             },
           },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: {
+          createdAt: 'desc',
+        },
       });
 
       const totalCOD = shipments.reduce(
@@ -96,8 +109,9 @@ router.get(
         .filter(s => s.codRemittanceStatus !== 'REMITTED')
         .reduce((sum, s) => sum + Number(s.codNetAmount || 0), 0);
 
-      res.json({
+      return res.json({
         success: true,
+        businessType,
         summary: {
           totalCOD,
           totalCharges,
@@ -108,13 +122,15 @@ router.get(
       });
     } catch (error) {
       console.error('Admin COD remittance error:', error);
-      res.status(500).json({
+
+      return res.status(500).json({
         success: false,
         message: 'Unable to load COD remittance records.',
       });
     }
   }
 );
+
 
 // ADMIN: Mark courier COD remittance as received
 router.patch(

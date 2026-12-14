@@ -7,6 +7,21 @@ const {
 } = require('../middleware/auth');
 
 const router = express.Router();
+function getBusinessType(req, res) {
+  const businessType = String(
+    req.query.businessType || 'B2C'
+  ).toUpperCase();
+
+  if (!['B2B', 'B2C'].includes(businessType)) {
+    res.status(400).json({
+      success: false,
+      message: 'Invalid business type.',
+    });
+    return null;
+  }
+
+  return businessType;
+}
 
 // ADMIN: SEARCH CUSTOMERS
 router.get(
@@ -14,11 +29,18 @@ router.get(
   authenticateToken,
   authorizeRole('ADMIN'),
   async (req, res) => {
+    const businessType = getBusinessType(req, res);
+if (!businessType) return;
     try {
       const search = String(req.query.search || '').trim();
 
       const customers = await prisma.user.findMany({
         where: {
+          shipments: {
+  some: {
+    businessType,
+  },
+},
           role: 'CUSTOMER',
           ...(search
             ? {
@@ -39,10 +61,10 @@ router.get(
           companyName: true,
           createdAt: true,
           _count: {
-            select: {
-              shipments: true,
-            },
-          },
+  select: {
+    shipments: true,
+  },
+},
         },
         orderBy: {
           createdAt: 'desc',
@@ -71,22 +93,20 @@ router.get(
   authenticateToken,
   authorizeRole('ADMIN'),
   async (req, res) => {
+    const businessType = getBusinessType(req, res);
+if (!businessType) return;
     try {
       const { customerId } = req.params;
 
       const customer = await prisma.user.findFirst({
-        where: {
-          id: customerId,
-          role: 'CUSTOMER',
-        },
-        select: {
-  id: true,
-  name: true,
-  email: true,
-  phone: true,
-  companyName: true,
-  isActive: true,
-  createdAt: true,
+       where: {
+  id: customerId,
+  role: 'CUSTOMER',
+  shipments: {
+    some: {
+      businessType,
+    },
+  },
 },
         
       });
@@ -99,9 +119,10 @@ router.get(
       }
 
       const shipments = await prisma.shipment.findMany({
-        where: {
-          customerId,
-        },
+       where: {
+  customerId,
+  businessType,
+},
         include: {
           ndrRecords: {
             orderBy: {
@@ -162,6 +183,7 @@ router.get(
         success: true,
         customer,
         summary,
+          businessType,
         shipments,
       });
     } catch (error) {

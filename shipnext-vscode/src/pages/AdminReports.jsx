@@ -1,7 +1,7 @@
 
 import API_URL from '../config/api';
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useOutletContext } from 'react-router-dom';
 import './AdminReports.css';
 
 const reportTypes = [
@@ -45,7 +45,7 @@ function getReportDates(period, startDate, endDate) {
 }
 
 function AdminReports() {
-  
+  const { pricingView } = useOutletContext();
   const [period, setPeriod] = useState('monthly');
   const [selectedReport, setSelectedReport] = useState('wallet');
   const [startDate, setStartDate] = useState('');
@@ -190,16 +190,18 @@ const handleDownloadSingleRecord = (record, index) => {
         if (selectedReport === 'ndr') {
           const dates = getReportDates(period, startDate, endDate);
           const params = new URLSearchParams({
-            from: dates.from,
-            to: dates.to,
-          });
+  from: dates.from,
+  to: dates.to,
+  businessType: pricingView,
+});
 
           reportUrl = `${API_URL}/api/ndr/admin?${params.toString()}`;
         } else {
           const params = new URLSearchParams({
-            type: selectedReport,
-            period,
-          });
+  type: selectedReport,
+  period,
+  businessType: pricingView,
+});
 
           if (period === 'custom') {
             params.set('startDate', startDate);
@@ -231,7 +233,7 @@ const handleDownloadSingleRecord = (record, index) => {
     };
 
     fetchReport();
-  }, [selectedReport, period, startDate, endDate]);
+  }, [selectedReport, period, startDate, endDate, pricingView]);
 
   return (
     <div className="admin-layout sn-reports-page">

@@ -27,7 +27,7 @@ import {
 function CustomerLayout() {
   const navigate = useNavigate();
   const location = useLocation();
-
+const [businessType, setBusinessType] = useState('B2C');
   const [paymentsOpen, setPaymentsOpen] = useState(
     ['/wallet', '/settlement', '/billing', '/invoices'].includes(
       location.pathname
@@ -63,6 +63,27 @@ function CustomerLayout() {
         </div>
 
         <p className="sn-customer-sidebar-label">MAIN MENU</p>
+        <div className="sn-customer-business-selector">
+  <span>BUSINESS TYPE</span>
+
+  <div className="sn-customer-business-toggle">
+    <button
+      type="button"
+      className={businessType === 'B2C' ? 'active' : ''}
+      onClick={() => setBusinessType('B2C')}
+    >
+      B2C
+    </button>
+
+    <button
+      type="button"
+      className={businessType === 'B2B' ? 'active' : ''}
+      onClick={() => setBusinessType('B2B')}
+    >
+      B2B
+    </button>
+  </div>
+</div>
 
         <nav className="sn-customer-sidebar-nav">
 
@@ -201,7 +222,7 @@ function CustomerLayout() {
       </aside>
 
       {/* EVERY CUSTOMER MODULE RENDERS HERE */}
-      <Outlet />
+      <Outlet context={{ businessType, setBusinessType }} />
 
     </div>
   );

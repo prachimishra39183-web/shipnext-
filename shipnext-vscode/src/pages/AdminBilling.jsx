@@ -10,12 +10,13 @@ import {
   Truck,
   AlertCircle,
 } from 'lucide-react';
-
+import { useOutletContext } from 'react-router-dom';
 import './AdminBilling.css';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 function AdminBilling() {
+  const { pricingView } = useOutletContext();
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -29,7 +30,9 @@ function AdminBilling() {
 
       const token = sessionStorage.getItem('shipnextToken');
 
-      const response = await fetch(`${API_URL}/api/admin/billing`, {
+      const response = await fetch(
+  `${API_URL}/api/admin/billing?businessType=${encodeURIComponent(pricingView)}`,
+  {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -48,11 +51,9 @@ function AdminBilling() {
       setLoading(false);
     }
   };
-
-  useEffect(() => {
-    loadInvoices();
-  }, []);
-
+useEffect(() => {
+  loadInvoices();
+}, [pricingView]);
   const filteredInvoices = useMemo(() => {
     return invoices.filter((invoice) => {
       const term = search.toLowerCase();

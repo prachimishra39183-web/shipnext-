@@ -1,6 +1,6 @@
 
 import { useEffect, useMemo, useState } from 'react';
-import { Link , useNavigate} from 'react-router-dom';
+import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { ArrowLeft, Users } from 'lucide-react';
 import API_URL from '../config/api';
 import './AdminShipments.css';
@@ -17,6 +17,7 @@ const shipmentStatuses = [
 ];
 
 function AdminShipments() {
+  const { pricingView } = useOutletContext();
   const [shipments, setShipments] = useState([]);
   const navigate = useNavigate();
   const [stats, setStats] = useState({
@@ -41,33 +42,37 @@ function AdminShipments() {
   });
 
   const fetchShipments = async () => {
-    try {
-      const response = await fetch(`${API_URL}/api/admin/shipments`, {
+  try {
+    const response = await fetch(
+      `${API_URL}/api/admin/shipments?businessType=${encodeURIComponent(pricingView)}`,
+      {
         headers: {
           Authorization: `Bearer ${token}`,
         },
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || 'Unable to load shipments.');
       }
+    );
 
-      const items = data.shipments || [];
-      setShipments(items);
-      setStats(data.stats || calculateStats(items));
-      setError('');
-    } catch (err) {
-      setError(err.message || 'Something went wrong.');
-    } finally {
-      setLoading(false);
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || 'Unable to load shipments.');
     }
-  };
 
-  useEffect(() => {
-    fetchShipments();
-  }, []);
+    const items = data.shipments || [];
+
+    setShipments(items);
+    setStats(data.stats || calculateStats(items));
+    setError('');
+  } catch (err) {
+    setError(err.message || 'Something went wrong.');
+  } finally {
+    setLoading(false);
+  }
+};
+useEffect(() => {
+  setLoading(true);
+  fetchShipments();
+}, [pricingView]);
 
   const updateShipmentStatus = async (shipment, newStatus) => {
     if (shipment.status === newStatus) return;

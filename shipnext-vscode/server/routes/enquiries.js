@@ -2,6 +2,7 @@
 const express = require('express');
 const prisma = require('../prisma');
 
+
 const router = express.Router();
 
 // SUBMIT ENQUIRY
@@ -59,6 +60,39 @@ router.post('/', async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Unable to submit your enquiry.',
+    });
+  }
+});
+
+// GET ALL ENQUIRIES — ADMIN
+router.get('/', async (req, res) => {
+  try {
+    const enquiries = await prisma.enquiry.findMany({
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    const total = enquiries.length;
+    const resolved = enquiries.filter(item => item.isResolved).length;
+    const newCount = total - resolved;
+
+    return res.json({
+      success: true,
+      enquiries,
+      stats: {
+        total,
+        new: newCount,
+        inProgress: 0,
+        resolved,
+      },
+    });
+  } catch (error) {
+    console.error('Fetch enquiries error:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to load enquiries.',
     });
   }
 });

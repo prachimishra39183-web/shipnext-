@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import API_URL from '../config/api';
 import './AdminCodRemittance.css';
 import { ArrowLeft } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useOutletContext } from 'react-router-dom';
 const money = (value) =>
   `₹${Number(value || 0).toLocaleString('en-IN', {
     minimumFractionDigits: 2,
@@ -11,6 +11,7 @@ const money = (value) =>
   })}`;
 
 export default function AdminCodRemittance() {
+  const { pricingView } = useOutletContext();
   const [shipments, setShipments] = useState([]);
   const [summary, setSummary] = useState({});
   const [loading, setLoading] = useState(true);
@@ -26,7 +27,7 @@ export default function AdminCodRemittance() {
       setError('');
 
       const response = await fetch(
-        `${API_URL}/api/cod-remittance/admin`,
+        `${API_URL}/api/cod-remittance/admin?businessType=${encodeURIComponent(pricingView)}`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
 
@@ -45,9 +46,9 @@ export default function AdminCodRemittance() {
     }
   };
 
-  useEffect(() => {
-    fetchRecords();
-  }, []);
+ useEffect(() => {
+  fetchRecords();
+}, [pricingView]);
 
   const updateStatus = async (shipmentId, action) => {
     const isRemit = action === 'remit';

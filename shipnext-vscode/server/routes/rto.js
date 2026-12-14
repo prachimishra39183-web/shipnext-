@@ -52,14 +52,29 @@ router.get(
   }
 );
 
-// ADMIN: VIEW ALL RTO RECORDS
 router.get(
   '/admin',
   authenticateToken,
   authorizeRole('ADMIN'),
   async (req, res) => {
     try {
+      const businessType = String(
+        req.query.businessType || 'B2C'
+      ).toUpperCase();
+
+      if (!['B2B', 'B2C'].includes(businessType)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid business type. Choose B2B or B2C.',
+        });
+      }
+
       const records = await prisma.rTORecord.findMany({
+        where: {
+          shipment: {
+            businessType,
+          },
+        },
         include: {
           shipment: {
             include: {
@@ -72,20 +87,23 @@ router.get(
         },
       });
 
-      res.json({
+      return res.json({
         success: true,
+        businessType,
         total: records.length,
         records,
       });
     } catch (error) {
       console.error('Admin RTO error:', error);
-      res.status(500).json({
+
+      return res.status(500).json({
         success: false,
         message: 'Unable to fetch RTO records.',
       });
     }
   }
 );
+
 
 // ADMIN: INITIATE RTO
 router.post(
