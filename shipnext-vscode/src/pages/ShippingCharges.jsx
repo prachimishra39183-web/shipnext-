@@ -8,6 +8,8 @@ const MODE_LABELS = {
   AIR: 'Air',
   SURFACE: 'Surface',
 };
+const roundMoney = (amount) =>
+  Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
 
 function ShippingCharges() {
   const location = useLocation();
@@ -80,23 +82,75 @@ function ShippingCharges() {
 
 setShipment(draft);
 
-const savedCharge = Number(draft.quotedShippingCharge);
+if (draft.shippingMode && draft.selectedCourier) {
+  try {
+    setQuoteLoading(true);
 
-if (
-  Number.isFinite(savedCharge) &&
-  savedCharge > 0 &&
-  draft.shippingMode
-) {
-  setQuote({
-    shippingCharge: savedCharge,
-    shippingMode: draft.shippingMode,
-    courier: draft.selectedCourier || '',
-  });
+    const quoteResponse = await fetch(
+      `${API_URL}/api/shipments/drafts/${draftId}/prepare-rates`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          mode: draft.shippingMode,
+          courier: draft.selectedCourier,
+        }),
+      }
+    );
+
+    const quoteData = await quoteResponse.json();
+
+    if (!quoteResponse.ok || !quoteData.success) {
+      throw new Error(
+        quoteData.message || 'Unable to retrieve complete shipping charges.'
+      );
+    }
+
+    const shippingCharge = Number(quoteData.shippingCharge);
+    const totalPayable = Number(
+      quoteData.totalPayable ?? quoteData.total
+    );
+
+    if (
+      !Number.isFinite(shippingCharge) ||
+      shippingCharge <= 0 ||
+      !Number.isFinite(totalPayable)
+    ) {
+      throw new Error('Invalid shipping charge received.');
+    }
+
+    const ownerRiskCharge = Number(
+  quoteData.courierRiskCharge || 0
+);
+
+setQuote({
+  shippingCharge,
+  totalPayable: roundMoney(totalPayable),
+  gstAmount: Number(quoteData.gstAmount || 0),
+  codFee: Number(quoteData.codFee || 0),
+  ownerRiskCharge,
+  shippingMode: draft.shippingMode,
+  courier: draft.selectedCourier,
+});
+
+    setQuoteError('');
+  } catch (quoteErr) {
+    setQuote(null);
+    setQuoteError(
+      quoteErr.message || 'Unable to retrieve shipping charges.'
+    );
+  } finally {
+    setQuoteLoading(false);
+  }
 } else {
   setQuote(null);
-  setQuoteError('Saved shipping charge not found. Please return to the booking page and calculate the charge again.');
+  setQuoteError(
+    'Saved shipping mode or courier is missing. Please return to shipment booking.'
+  );
 }
-
 sessionStorage.setItem('shipnextDraftId', draftId);
       } catch (err) {
         setError(err.message || 'Unable to load shipment details.');
@@ -229,11 +283,15 @@ const calculateCharge = async () => {
       throw new Error('Invalid shipping charge received from server.');
     }
 
-    setQuote({
-      shippingCharge,
-      shippingMode: selectedMode,
-      courier: courierForMode,
-    });
+   setQuote({
+  shippingCharge,
+  totalPayable: Number(data.totalPayable ?? data.total ?? shippingCharge),
+  gstAmount: Number(data.gstAmount ?? data.totalTax ?? 0),
+ codFee: Number(data.codFee ?? 0),
+ownerRiskCharge: Number(data.courierRiskCharge ?? 0),
+  shippingMode: selectedMode,
+  courier: courierForMode,
+});
 
     setShipment((prev) => ({
       ...prev,
@@ -276,7 +334,7 @@ const confirmBooking = async () => {
       return;
     }
 
-    if (walletBalance < quote.shippingCharge) {
+    if (walletBalance < Number(quote.totalPayable ?? quote.shippingCharge)) {
       setBookingError('Insufficient wallet balance. Please recharge your wallet.');
       return;
     }
@@ -300,6 +358,10 @@ const confirmBooking = async () => {
     });
 
     const data = await response.json();
+    console.log('CONFIRM BOOKING RESPONSE:', {
+  status: response.status,
+  data,
+});
 
     if (!response.ok || !data.success) {
       throw new Error(data.message || 'Unable to confirm shipment.');
@@ -585,11 +647,37 @@ const eligibleCouriers = courierResults.filter(
       </div>
 
       <div className="charge-row">
-        <span>Shipping Charge</span>
-        <strong style={{ color: '#ff3b1f', fontSize: '24px' }}>
-          ₹{quote.shippingCharge.toFixed(2)}
-        </strong>
-      </div>
+  <span>Base Shipping Charge</span>
+  <strong>₹{quote.shippingCharge.toFixed(2)}</strong>
+</div>
+
+{quote.gstAmount > 0 && (
+  <div className="charge-row">
+    <span>GST</span>
+    <strong>₹{quote.gstAmount.toFixed(2)}</strong>
+  </div>
+)}
+
+{quote.codFee > 0 && (
+  <div className="charge-row">
+    <span>COD Charge</span>
+    <strong>₹{quote.codFee.toFixed(2)}</strong>
+  </div>
+)}
+
+{quote.ownerRiskCharge > 0 && (
+  <div className="charge-row">
+<span>Courier Risk Charge</span>
+    <strong>₹{quote.ownerRiskCharge.toFixed(2)}</strong>
+  </div>
+)}
+
+<div className="charge-row">
+  <span>Final Payable Amount</span>
+  <strong style={{ color: '#ff3b1f', fontSize: '24px' }}>
+    ₹{Number(quote.totalPayable ?? quote.shippingCharge).toFixed(2)}
+  </strong>
+</div>
 
       {!isCod ? (
         <>
@@ -622,23 +710,23 @@ const eligibleCouriers = courierResults.filter(
                 type="button"
                 className="booking-submit"
                 onClick={confirmBooking}
-                disabled={
-                  bookingLoading ||
-                  walletLoading ||
-                  walletBalance === null ||
-                  walletBalance < quote.shippingCharge
-                }
+               disabled={
+  bookingLoading ||
+  walletLoading ||
+  walletBalance === null ||
+  walletBalance < Number(quote.totalPayable ?? quote.shippingCharge)
+}
                 style={{ width: '100%', marginTop: '18px' }}
               >
                 {bookingLoading ? 'Processing Payment...' : 'Confirm & Pay'}
               </button>
 
               {walletBalance !== null &&
-                walletBalance < quote.shippingCharge && (
-                  <p style={{ color: '#b91c1c', marginTop: '12px' }}>
-                    Insufficient wallet balance. Please recharge to continue.
-                  </p>
-                )}
+  walletBalance < Number(quote.totalPayable ?? quote.shippingCharge) && (
+    <p style={{ color: '#b91c1c', marginTop: '12px' }}>
+      Insufficient wallet balance. Please recharge to continue.
+    </p>
+  )}
             </>
           )}
         </>

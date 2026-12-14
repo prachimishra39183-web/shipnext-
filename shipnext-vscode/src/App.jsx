@@ -55,7 +55,7 @@ const AdminPincodeBlockage = lazy(() => import('./pages/AdminPincodeBlockage.jsx
 const AdminCodRemittance = lazy(() => import('./pages/AdminCodRemittance.jsx'));
 const AdminPincodeRates = lazy(() => import('./pages/AdminPincodeRates.jsx'));
 const AdminRateApprovals = lazy(() => import('./pages/AdminRateApprovals.jsx'));
-
+const AdminRTO = lazy(() => import('./pages/AdminRTO.jsx'));
 const AdminRefunds = lazy(() => import('./pages/AdminRefunds.jsx'));
 const AdminCustomerDetails = lazy(() => import('./pages/AdminCustomerDetails'));
 const AdminSettings = lazy(() => import('./pages/AdminSettings.jsx'));
@@ -150,6 +150,7 @@ function App() {
                   />
                   <Route path="/admin/customers" element={<AdminCustomers />} />
                   <Route path="/admin/shipments" element={<AdminShipments />} />
+                  <Route path="/admin/rto" element={<AdminRTO />} />
                   <Route path="/admin/bookings" element={<AdminBookings />} />
                   <Route
                     path="/admin/rate-approvals"

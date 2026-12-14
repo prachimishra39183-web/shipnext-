@@ -14,6 +14,12 @@ import API_URL from '../config/api';
 import './AdminRateMaster.css';
 
 const ZONES = ['A', 'B', 'C', 'D', 'E'];
+const COURIER_OPTIONS = [
+  { value: 'DELHIVERY', label: 'Delhivery' },
+  { value: 'SKYKING', label: 'Skyking' },
+  { value: 'SHADOWFAX', label: 'Shadowfax' },
+  { value: 'EKART', label: 'Ekart' },
+];
 
 const DEFAULT_SLABS = [
   { id: crypto.randomUUID(), label: '0–500 g', from: 0, to: 500 },
@@ -81,6 +87,7 @@ export default function AdminRateMaster() {
   const [cards, setCards] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [assignments, setAssignments] = useState([]);
+  const [selectedCouriers, setSelectedCouriers] = useState([]);
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
 const [historyError, setHistoryError] = useState('');
@@ -684,12 +691,16 @@ async function toggleCard(card) {
     notify(error.message || 'Unable to delete rate card.', 'error');
   }
 }
-
 async function assignCard(event) {
   event.preventDefault();
 
   if (!selectedCustomer || !selectedCard) {
     notify('Select both a customer and a rate card.', 'error');
+    return;
+  }
+
+  if (selectedCouriers.length === 0) {
+    notify('Select at least one courier company.', 'error');
     return;
   }
 
@@ -706,7 +717,8 @@ async function assignCard(event) {
   }
 
   try {
-    const token = sessionStorage.getItem('shipnextToken')
+    const token = sessionStorage.getItem('shipnextToken');
+
     const response = await fetch(
       `${API_URL}/api/admin/rate-master/assignments`,
       {
@@ -718,6 +730,7 @@ async function assignCard(event) {
         body: JSON.stringify({
           customerId: selectedCustomer,
           rateMasterId: selectedCard,
+          courierPartners: selectedCouriers,
         }),
       }
     );
@@ -731,17 +744,18 @@ async function assignCard(event) {
     await loadRateCards();
 
     addHistory('Assigned rate card', card.name);
+
     setSelectedCustomer('');
     setSelectedCard('');
+    setSelectedCouriers([]);
 
-    notify('Rate card assigned successfully.');
+    notify('Rate card and courier companies assigned successfully.');
 
   } catch (error) {
     console.error('Rate card assignment error:', error);
     notify(error.message || 'Unable to assign rate card.', 'error');
   }
 }
-
 
 async function removeAssignment(assignment) {
   const confirmed = window.confirm(
@@ -1271,6 +1285,39 @@ async function importCSV() {
                 ))}
               </select>
             </label>
+             
+<div className="rm-courier-selection">
+  <label className="rm-courier-heading">
+    Select Courier Companies
+  </label>
+
+  <div className="rm-courier-options">
+    {COURIER_OPTIONS.map(courier => (
+      <label
+        key={courier.value}
+        className={`rm-courier-option ${
+          selectedCouriers.includes(courier.value)
+            ? 'selected'
+            : ''
+        }`}
+      >
+        <input
+          type="checkbox"
+          checked={selectedCouriers.includes(courier.value)}
+          onChange={e => {
+            setSelectedCouriers(previous =>
+              e.target.checked
+                ? [...previous, courier.value]
+                : previous.filter(value => value !== courier.value)
+            );
+          }}
+        />
+
+        <span>{courier.label}</span>
+      </label>
+    ))}
+  </div>
+</div>
 
             <button className="rm-primary-btn" type="submit">
               <Users size={17} /> Assign Rate Card
@@ -1298,28 +1345,64 @@ async function importCSV() {
                     <th>Customer</th>
                     <th>Email</th>
                     <th>Assigned Rate Card</th>
-                    <th>Assigned On</th>
+<th>Courier Companies</th>
+<th>Assigned On</th>
                     <th>Action</th>
                   </tr>
                 </thead>
               
+
 <tbody>
   {assignments.map(item => (
     <tr key={item.id}>
+      {/* Customer */}
       <td>
         <strong>
-          {item.customer?.companyName || item.customer?.name || 'N/A'}
+          {item.customer?.companyName ||
+            item.customer?.name ||
+            'N/A'}
         </strong>
       </td>
-      <td>{item.customer?.email || 'N/A'}</td>
-      <td>{item.rateMaster?.name || 'N/A'}</td>
+
+      {/* Email */}
+      <td>
+        {item.customer?.email || 'N/A'}
+      </td>
+
+      {/* Assigned Rate Card */}
+      <td>
+        <span className="rm-rate-card-name">
+          {item.rateMaster?.name || 'N/A'}
+        </span>
+      </td>
+
+      {/* Courier Companies */}
+      <td>
+        <div className="rm-assigned-couriers">
+          {(item.couriers || []).map(courier => (
+            <span
+              key={courier.id}
+              className="rm-courier-tag"
+            >
+              {COURIER_OPTIONS.find(
+                option => option.value === courier.courierPartner
+              )?.label || courier.courierPartner}
+            </span>
+          ))}
+        </div>
+      </td>
+
+      {/* Assigned On */}
       <td>
         {item.assignedAt
           ? new Date(item.assignedAt).toLocaleString('en-IN')
           : 'N/A'}
       </td>
+
+      {/* Action */}
       <td>
         <button
+          type="button"
           className="rm-icon-btn danger"
           onClick={() => removeAssignment(item)}
           title="Remove assignment"
@@ -1330,6 +1413,7 @@ async function importCSV() {
     </tr>
   ))}
 </tbody>
+
 
               </table>
             </div>

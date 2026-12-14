@@ -100,11 +100,11 @@ function AdminShipments() {
         throw new Error(data.message || 'Unable to update shipment.');
       }
 
-      setSuccessMessage(
-        data.notificationCreated
-          ? `Shipment ${shipment.trackingId} updated. Customer notification created successfully.`
-          : data.message
-      );
+     setSuccessMessage(
+  data.rtoChargeIssued
+    ? `RTO processed successfully. ${formatCurrency(data.rtoChargeAmount)} deducted from customer wallet and credited to ShipNext company wallet.`
+    : data.message
+);
 
       await fetchShipments();
     } catch (err) {

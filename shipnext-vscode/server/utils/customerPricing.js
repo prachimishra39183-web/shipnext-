@@ -2,19 +2,27 @@
 const roundMoney = (amount) =>
   Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
 
+
+
 function calculateCustomerCharges({
   shippingCharge,
   paymentMode,
   codAmount = 0,
   courier,
+  courierRiskCharge = 0,
 }) {
   const shipping = Number(shippingCharge);
   const mode = String(paymentMode || '').toUpperCase();
   const selectedCourier = String(courier || '').toUpperCase();
   const cod = Number(codAmount);
+  const riskCharge = Number(courierRiskCharge);
 
   if (!Number.isFinite(shipping) || shipping <= 0) {
     throw new Error('Invalid shipping charge.');
+  }
+
+  if (!Number.isFinite(riskCharge) || riskCharge < 0) {
+    throw new Error('Invalid courier risk charge.');
   }
 
   if (!['PREPAID', 'COD'].includes(mode)) {
@@ -28,16 +36,18 @@ function calculateCustomerCharges({
   }
 
   if (mode === 'PREPAID') {
-    const gstAmount = roundMoney(shipping * 0.18);
+    const taxableAmount = shipping + riskCharge;
+    const gstAmount = roundMoney(taxableAmount * 0.18);
 
     return {
       paymentMode: 'PREPAID',
       shippingCharge: roundMoney(shipping),
+      courierRiskCharge: roundMoney(riskCharge),
       gstRate: 18,
       gstAmount,
       codFee: 0,
       codAmount: 0,
-      totalPayable: roundMoney(shipping + gstAmount),
+      totalPayable: roundMoney(taxableAmount + gstAmount),
     };
   }
 
@@ -50,27 +60,30 @@ function calculateCustomerCharges({
     : roundMoney(cod * 0.015);
 
   const roundedCodFee = roundMoney(codFee);
-  const taxableAmount = shipping + roundedCodFee;
+
+  const taxableAmount =
+    shipping + riskCharge + roundedCodFee;
+
   const gstAmount = roundMoney(taxableAmount * 0.18);
 
   return {
     paymentMode: 'COD',
     shippingCharge: roundMoney(shipping),
+    courierRiskCharge: roundMoney(riskCharge),
     gstRate: 18,
     gstAmount,
     codFee: roundedCodFee,
     codAmount: roundMoney(cod),
     totalPayable: roundMoney(
-      shipping + roundedCodFee + gstAmount
+      taxableAmount + gstAmount
     ),
   };
 }
 
 module.exports = {
   calculateCustomerCharges,
+  roundMoney,
 };
 
 
-module.exports = {
-  calculateCustomerCharges,
-};
+

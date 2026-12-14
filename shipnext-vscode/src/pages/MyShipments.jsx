@@ -432,7 +432,7 @@ const handleCancelShipment = async (event) => {
                 />
 
                 <div className="sn-filter-group">
-                  {['ALL', 'IN_TRANSIT', 'DELIVERED', 'PENDING'].map((filter) => (
+                 {['ALL', 'IN_TRANSIT', 'DELIVERED', 'PENDING', 'RTO'].map((filter) => (
                     <button
                       key={filter}
                       type="button"
@@ -498,63 +498,64 @@ const handleCancelShipment = async (event) => {
                     )}
                   </div>
                 ) : (
-                  <div className="sn-shipment-grid">
-                    {filteredDrafts.map((draft) => (
-                      <article
-                        className="sn-shipment-card sn-draft-card"
-                        key={draft.id}
-                      >
-                        <div className="sn-shipment-card-top">
-                          <span className="sn-record-label">SAVED BOOKING</span>
-                          <span className="sn-status-pill draft">DRAFT</span>
-                        </div>
+                  <div className="sn-table-wrapper">
+  <table className="sn-shipment-table">
+    <thead>
+      <tr>
+        <th>Sender</th>
+        <th>Receiver</th>
+        <th>Shipment Route</th>
+        <th>Weight</th>
+        <th>Payment</th>
+        <th>COD Amount</th>
+        <th>Saved Date</th>
+        <th>Status</th>
+      </tr>
+    </thead>
 
-                        <div className="sn-route">
-                          <div>
-                            <span>ORIGIN PIN</span>
-                            <strong>{draft.pickupPincode}</strong>
-                          </div>
-                          <div className="sn-route-connector"><span /></div>
-                          <div>
-                            <span>DESTINATION PIN</span>
-                            <strong>{draft.deliveryPincode}</strong>
-                          </div>
-                        </div>
+    <tbody>
+      {filteredDrafts.map((draft) => (
+        <tr key={draft.id}>
+          <td>
+            <strong>{draft.pickupName || 'Not provided'}</strong>
+            <small>Pickup: {draft.pickupPincode || '—'}</small>
+          </td>
 
-                        <div className="sn-card-details">
-                          <div>
-                            <span>Sender</span>
-                            <strong>{draft.pickupName || 'Not provided'}</strong>
-                          </div>
-                          <div>
-                            <span>Receiver</span>
-                            <strong>{draft.deliveryName || 'Not provided'}</strong>
-                          </div>
-                          <div>
-                            <span>Parcel weight</span>
-                            <strong>
-                              {(Number(draft.weightGrams || 0) / 1000).toFixed(2)} kg
-                            </strong>
-                          </div>
-                          <div>
-                            <span>Last saved</span>
-                            <strong>{formatDate(draft.createdAt)}</strong>
-                          </div>
-                          <div>
-                            <span>Recipient payment</span>
-                            <strong>{draft.paymentMode || 'PREPAID'}</strong>
-                          </div>
-                          {draft.paymentMode === 'COD' && (
-                            <div>
-                              <span>COD amount</span>
-                              <strong>{formatMoney(draft.codAmount)}</strong>
-                            </div>
-                          )}
-                        </div>
+          <td>
+            <strong>{draft.deliveryName || 'Not provided'}</strong>
+            <small>Delivery: {draft.deliveryPincode || '—'}</small>
+          </td>
 
-                               </article>
-                    ))}
-                  </div>
+          <td>
+            <strong>{draft.pickupPincode || '—'}</strong>
+            <span className="sn-table-route-arrow">→</span>
+            <strong>{draft.deliveryPincode || '—'}</strong>
+          </td>
+
+          <td>
+            {(
+              Number(draft.weightGrams || 0) / 1000
+            ).toFixed(2)} kg
+          </td>
+
+          <td>{draft.paymentMode || 'PREPAID'}</td>
+
+          <td>
+            {draft.paymentMode === 'COD'
+              ? formatMoney(draft.codAmount)
+              : '—'}
+          </td>
+
+          <td>{formatDate(draft.createdAt)}</td>
+
+          <td>
+            <span className="sn-table-status draft">DRAFT</span>
+          </td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
                 )}
              </section>
 )}          
@@ -590,119 +591,110 @@ const handleCancelShipment = async (event) => {
                     )}
                   </div>
                 ) : (
-                  <div className="sn-shipment-grid">
-                    {filteredShipments.map((shipment) => (
-                      <article className="sn-shipment-card" key={shipment.id}>
-                        <div className="sn-shipment-card-top">
-                          <div>
-                            <span className="sn-record-label">TRACKING REFERENCE</span>
-                            <strong className="sn-tracking-id">
-                              {shipment.trackingId || 'Reference unavailable'}
-                            </strong>
-                          </div>
+                  
+<div className="sn-table-wrapper">
+  <table className="sn-shipment-table">
+    <thead>
+      <tr>
+        <th>Shipment Details</th>
+        <th>Shipping Route</th>
+        <th>Payment Details</th>
+        <th>COD Amount</th>
+        <th>RTO Charge</th>
+        <th>Shipment Status</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
 
-                          <span className={`sn-status-pill ${getStatusClass(shipment.status)}`}>
-                            {formatLabel(shipment.status)}
-                          </span>
-                        </div>
+    <tbody>
+      {filteredShipments.map((shipment) => (
+        <tr key={shipment.id}>
+          <td>
+            <strong>
+              {shipment.trackingId || 'Reference unavailable'}
+            </strong>
+            <small>Booked: {formatDate(shipment.createdAt)}</small>
+          </td>
 
-                        <div className="sn-route">
-                          <div>
-                            <span>ORIGIN PIN</span>
-                            <strong>{shipment.pickupPincode || '—'}</strong>
-                          </div>
-                          <div className="sn-route-connector"><span /></div>
-                          <div>
-                            <span>DESTINATION PIN</span>
-                            <strong>{shipment.deliveryPincode || '—'}</strong>
-                          </div>
-                        </div>
+          <td>
+            <div className="sn-table-route">
+              <strong>{shipment.pickupPincode || '—'}</strong>
+              <span>→</span>
+              <strong>{shipment.deliveryPincode || '—'}</strong>
+            </div>
+          </td>
 
-                        
-                        <div className="sn-cod-panel">
-                          <div className="sn-cod-heading">
-                            <div>
-                              <span className="sn-section-kicker">RECIPIENT PAYMENT</span>
-                              <h4>
-                                {shipment.recipientPaymentMode === 'COD'
-                                  ? 'Cash on Delivery'
-                                  : 'Prepaid Shipment'}
-                              </h4>
-                            </div>
-                            <span className={`sn-cod-type ${
-                              shipment.recipientPaymentMode === 'COD' ? 'cod' : 'prepaid'
-                            }`}>
-                              {shipment.recipientPaymentMode || 'PREPAID'}
-                            </span>
-                          </div>
+          <td>
+            <span className={`sn-table-payment ${
+              shipment.recipientPaymentMode === 'COD' ? 'cod' : 'prepaid'
+            }`}>
+              {shipment.recipientPaymentMode || 'PREPAID'}
+            </span>
+            {shipment.codCollectedAt && (
+              <small>Collected: {formatDate(shipment.codCollectedAt)}</small>
+            )}
+          </td>
 
-                          {shipment.recipientPaymentMode === 'COD' && (
-                            <>
-                              <div className="sn-cod-amount">
-                                <span>COD amount</span>
-                                <strong>{formatMoney(shipment.codAmount)}</strong>
-                              </div>
+          <td>
+            {shipment.recipientPaymentMode === 'COD'
+              ? formatMoney(shipment.codAmount)
+              : '—'}
+          </td>
 
-                             
+          <td>
+            {String(shipment.status || '').toUpperCase() === 'RTO'
+              ? formatMoney(shipment.shippingCharge)
+              : '—'}
+          </td>
 
-                              {shipment.codCollectedAt && (
-                                <div className="sn-cod-extra">
-                                  <span>Collected on</span>
-                                  <strong>{formatDate(shipment.codCollectedAt)}</strong>
-                                </div>
-                              )}
+          <td>
+            <span className={`sn-table-status ${getStatusClass(shipment.status)}`}>
+              {formatLabel(shipment.status)}
+            </span>
+            {shipment.cancellationStatus === 'PENDING' && (
+              <small>Cancellation under review</small>
+            )}
+          </td>
 
-                              {shipment.codRemittanceReference && (
-                                <div className="sn-cod-extra">
-                                  <span>Remittance reference</span>
-                                  <strong>{shipment.codRemittanceReference}</strong>
-                                </div>
-                              )}
+          <td>
+            <div className="sn-table-actions">
+              {['PENDING', 'CONFIRMED'].includes(
+                String(shipment.status || '').toUpperCase()
+              ) && !['PENDING', 'APPROVED'].includes(
+                String(shipment.cancellationStatus || '').toUpperCase()
+              ) && (
+                <button
+                  type="button"
+                  className="sn-table-action cancel"
+                  onClick={() => {
+                    setCancelShipment(shipment);
+                    setCancelReason('');
+                    setCancelNote('');
+                    setCancelError('');
+                  }}
+                >
+                  Cancel
+                </button>
+              )}
 
-                             
-                            </>
-                          )}
-                        </div>
-                          {['PENDING', 'CONFIRMED'].includes(
-  String(shipment.status || '').toUpperCase()
-) && !['PENDING', 'APPROVED'].includes(
-  String(shipment.cancellationStatus || '').toUpperCase()
-) && (
-  <button
-    type="button"
-    className="sn-card-action sn-cancel-shipment-button"
-    onClick={() => {
-      setCancelShipment(shipment);
-      setCancelReason('');
-      setCancelNote('');
-      setCancelError('');
-    }}
-  >
-    Cancel Shipment
-  </button>
-)}
+              <button
+                type="button"
+                className="sn-table-action download"
+                onClick={() => {
+                  setLabelDocumentType('label');
+                  setLabelShipment(shipment);
+                }}
+              >
+                Shipping Label ↓
+              </button>
+            </div>
+          </td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
 
-{shipment.cancellationStatus === 'PENDING' && (
-  <p className="sn-cancellation-pending">
-    Cancellation request under review
-  </p>
-)}
-                        <button
-  type="button"
-  className="sn-card-action sn-download-label-button"
-  onClick={() => {
-  setLabelDocumentType('label');
-  setLabelShipment(shipment);
-}}
->
-  Download Shipping Label <span>↓</span>
-</button>
-
-
-
-                      </article>
-                    ))}
-                  </div>
                 )}
                 {labelShipment && (
         <div className="sn-document-modal-backdrop">

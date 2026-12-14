@@ -139,6 +139,31 @@ async function createShipment(payload) {
 
   return result.data;
 }
+async function createShipment(payload) {
+  const result = await shadowfaxRequest(
+    '/v3/clients/orders/',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+
+  // TEMPORARY DEBUG LOG
+  console.log(
+    'SHADOWFAX FULL BOOKING RESPONSE:',
+    JSON.stringify(result, null, 2)
+  );
+
+  if (result.message !== 'Success' || !result.data?.awb_number) {
+    throw new Error(
+      result.errors?.message ||
+      result.message ||
+      'Shadowfax rejected the shipment.'
+    );
+  }
+
+  return result.data;
+}
 async function generateShadowfaxLabel(awbNumber) {
   if (!awbNumber) {
     throw new Error('Shadowfax AWB number is required');

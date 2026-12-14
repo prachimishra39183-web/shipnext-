@@ -131,6 +131,33 @@ model RefundRequest {
   @@index([status])
 }
 
+model CompanyWallet {
+  id           String                    @id @default(uuid())
+  companyName  String                    @default("ShipNext")
+  balance      Decimal                   @default(0) @db.Decimal(12, 2)
+  createdAt    DateTime                  @default(now())
+  updatedAt    DateTime                  @updatedAt
+  transactions CompanyWalletTransaction[]
+}
+
+model CompanyWalletTransaction {
+  id          String       @id @default(uuid())
+  walletId    String
+  type        TransactionType
+  amount      Decimal      @db.Decimal(12, 2)
+  description String?
+  reference   String       @unique
+  balanceBefore Decimal    @db.Decimal(12, 2)
+  balanceAfter  Decimal    @db.Decimal(12, 2)
+  reason      String?
+  createdAt   DateTime     @default(now())
+
+  wallet      CompanyWallet @relation(fields: [walletId], references: [id])
+
+  @@index([walletId, createdAt])
+  @@index([type, createdAt])
+}
+
 model Shipment {
   id                     String           @id @default(uuid())
   trackingId             String           @unique
@@ -674,6 +701,7 @@ model RateMasterCharge {
   @@index([rateMasterId])
 }
 
+
 model CustomerRateAssignment {
   id           String   @id @default(uuid())
   customerId   String   @unique
@@ -683,8 +711,21 @@ model CustomerRateAssignment {
 
   customer     User       @relation(fields: [customerId], references: [id], onDelete: Cascade)
   rateMaster   RateMaster @relation(fields: [rateMasterId], references: [id], onDelete: Cascade)
+  couriers     CustomerRateAssignmentCourier[]
 
   @@index([rateMasterId])
+}
+
+model CustomerRateAssignmentCourier {
+  id              String   @id @default(uuid())
+  assignmentId    String
+  courierPartner  String
+  createdAt       DateTime @default(now())
+
+  assignment CustomerRateAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  @@unique([assignmentId, courierPartner])
+  @@index([courierPartner])
 }
 
 model RateMasterHistory {

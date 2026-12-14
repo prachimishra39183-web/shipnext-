@@ -233,15 +233,35 @@ function Wallet() {
     (item) => String(item.status || '').toUpperCase() === 'COMPLETED'
   ).length;
 
-  const getChargeType = (transaction) => {
-    const description = String(transaction.description || '').toLowerCase();
+const getChargeType = (transaction) => {
+  if (
+    transaction.transactionCategory === 'RTO_CHARGE' ||
+    transaction.reference?.startsWith('RTO-DEBIT-')
+  ) {
+    return 'RTO Charge';
+  }
 
-    if (description.includes('refund')) return 'Refund';
-    if (description.includes('recharge')) return 'Wallet Recharge';
-    if (description.includes('admin')) return 'Wallet Adjustment';
+  if (
+    transaction.transactionCategory === 'CANCELLATION_REFUND' ||
+    transaction.description?.toLowerCase().includes('refund')
+  ) {
+    return 'Cancellation Refund';
+  }
 
-    return 'Wallet Transaction';
-  };
+  if (
+    transaction.transactionCategory === 'SHIPMENT_CHARGE' ||
+    transaction.reference?.startsWith('SHIPMENT-')
+  ) {
+    return 'Shipment Charge';
+  }
+
+  const description = String(transaction.description || '').toLowerCase();
+
+  if (description.includes('recharge')) return 'Wallet Recharge';
+  if (description.includes('admin')) return 'Wallet Adjustment';
+
+  return 'Wallet Transaction';
+};
 
   const filteredTransactions = useMemo(() => {
     let list = [...transactions];
@@ -259,7 +279,12 @@ function Wallet() {
         String(item.description || '').toLowerCase().includes('refund')
       );
     }
-
+    if (filter === 'RTO') {
+  list = list.filter((item) => getChargeType(item) === 'RTO Charge');
+}
+   if (filter === 'RTO') {
+  list = list.filter((item) => getChargeType(item) === 'RTO Charge');
+}
     if (search.trim()) {
       const query = search.toLowerCase();
 
@@ -455,6 +480,7 @@ function Wallet() {
                 { label: 'Credit', value: 'CREDIT' },
                 { label: 'Debit', value: 'DEBIT' },
                 { label: 'Refund', value: 'REFUND' },
+                { label: 'RTO Charges', value: 'RTO' },
               ].map((item) => (
                 <button
                   type="button"

@@ -190,16 +190,20 @@ async function createDelhiveryShipment(shipment) {
     body: body.toString(),
   });
 }
-
+console.log('HEAVY API CONFIG CHECK:', {
+  warehouse: process.env.DELHIVERY_HEAVY_PICKUP_WAREHOUSE,
+  tokenConfigured: Boolean(process.env.DELHIVERY_HEAVY_API_TOKEN),
+  baseUrl: DELHIVERY_HEAVY_BASE_URL,
+});
 
 async function createDelhiveryHeavyShipment(shipment) {
   const payload = {
     shipments: [shipment],
     pickup_location: {
-      name: 'SHIPNEXT C2C',
+      name: 'SHIPNEXTHEAVY C2C',
     },
   };
-
+  
   const body = new URLSearchParams({
     format: 'json',
     data: JSON.stringify(payload),

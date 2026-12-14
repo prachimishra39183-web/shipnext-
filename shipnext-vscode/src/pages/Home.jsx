@@ -559,14 +559,24 @@ D2C & B2B Logistics // 19,300+ PIN Codes · AI Carrier Core · Smart NDR.
 
     {/* TRACK SHIPMENT */}
     <div className="sn-premium-track-card">
-      <div className="sn-premium-track-top">
-        <div className="sn-premium-icon sn-premium-track-icon">↗</div>
-        <span className="sn-premium-tag">SHIPMENT UPDATES</span>
-      </div>
+      
+<div className="sn-premium-track-top">
+  <br></br>
+  <br></br>
+  
+  <div className="sn-premium-icon sn-premium-track-icon">↗</div>
+  <div>
+    <h2>Track Your Shipment</h2>
+    <span className="sn-premium-track-subtitle">
+      SHIPMENT TRACKING
+    </span>
+  </div>
+</div>
+
 
       <div className="sn-premium-track-content">
-        <span className="sn-premium-overline">STAY INFORMED</span>
-        <h2>Every shipment.<br />Every update.</h2>
+       
+       
         <p>Track your parcel and stay connected with its delivery journey.</p>
 
         <form onSubmit={handleTrackShipment} className="sn-premium-track-form">
@@ -577,6 +587,9 @@ D2C & B2B Logistics // 19,300+ PIN Codes · AI Carrier Core · Smart NDR.
             onChange={(e) => setTrackingId(e.target.value)}
             required
           />
+          <br></br>
+                 <br></br>
+                        <br></br>
           <button type="submit">
             Track shipment <span>→</span>
           </button>
@@ -584,7 +597,7 @@ D2C & B2B Logistics // 19,300+ PIN Codes · AI Carrier Core · Smart NDR.
       </div>
 
       <div className="sn-premium-track-decoration">
-        <span>SHIPNEXT</span>
+        
         <div className="sn-premium-track-line"></div>
       </div>
     </div>
@@ -593,12 +606,11 @@ D2C & B2B Logistics // 19,300+ PIN Codes · AI Carrier Core · Smart NDR.
     <div className="sn-premium-calculator-card">
       <div className="sn-premium-calculator-header">
         <div>
-          <span className="sn-premium-overline">SMART SHIPPING TOOLS</span>
+          
           <h2>Shipping Calculator</h2>
-          <p>Know your delivery options and estimated shipping charges.</p>
+      
         </div>
 
-        <div className="sn-premium-icon sn-premium-rupee-icon">₹</div>
       </div>
 
       <div className="sn-premium-divider"></div>
@@ -606,9 +618,9 @@ D2C & B2B Logistics // 19,300+ PIN Codes · AI Carrier Core · Smart NDR.
       {/* PIN CODE CHECK */}
       <form onSubmit={handleServiceabilityCheck} className="sn-premium-pin-form">
         <div className="sn-premium-section-heading">
-          <span className="sn-premium-step">01</span>
+      
           <div>
-            <h3>Delivery route</h3>
+            <h3></h3>
             <p>Enter your pickup and destination PIN codes.</p>
           </div>
         </div>
@@ -666,7 +678,8 @@ D2C & B2B Logistics // 19,300+ PIN Codes · AI Carrier Core · Smart NDR.
             </div>
           </div>
         </div>
-
+       <br></br>
+              <br></br>
         <button
           type="submit"
           className="sn-premium-primary-btn"

@@ -7,6 +7,7 @@
   font-family: inherit;
 }
 
+
 .sn-rto-page-inner {
   max-width: 1240px;
   margin: 0 auto;
@@ -776,4 +777,22 @@
     align-items: flex-start;
     flex-wrap: wrap;
   }
+}
+.sn-rto-page {
+  width: 100%;
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+
+.sn-rto-page-inner {
+  width: 100%;
+  max-width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+.sn-rto-page * {
+  box-sizing: border-box;
 }

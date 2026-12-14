@@ -30,8 +30,14 @@ const {
 } = require('../utils/customerPricing');
 
 const {
+  calculateAssignedCustomerRate,
+} = require('../utils/customerRateMaster');
+
+const {
   checkServiceability: checkShadowfaxServiceability,
+  getAvailableServices,
 } = require('../integrations/shadowfax');
+
 const {
   checkServiceability: checkDelhiveryServiceability,
 } = require('../integrations/delhivery');
@@ -184,11 +190,59 @@ function hasShadowfaxTier(response, pin, tier) {
   return result?.services?.includes(tier) || false;
 }
 
+async function checkShadowfaxMode(
+  pickupPincode,
+  deliveryPincode,
+  mode
+) {
+  const isAir = mode === 'AIR' || mode === 'EXPRESS_AIR';
+
+  const checks = isAir
+    ? [
+        [pickupPincode, 'seller_pickup', 'Marketplace'],
+        [pickupPincode, 'seller_delivery', 'RTS'],
+        [deliveryPincode, 'customer_delivery', 'Regular'],
+      ]
+    : [
+        [pickupPincode, 'seller_pickup', 'Surface_Mkt'],
+        [deliveryPincode, 'customer_delivery', 'Surface'],
+      ];
+
+  for (const [pincode, service, requiredTier] of checks) {
+    const response = await checkShadowfaxServiceability(
+      pincode,
+      service
+    );
+
+    const result = getAvailableServices(response, pincode);
+
+    console.log('SHADOWFAX MODE CHECK:', {
+      pincode,
+      service,
+      requiredTier,
+      returnedServices: result.services,
+      serviceable: result.serviceable,
+    });
+
+    if (
+      !result.serviceable ||
+      !result.services.includes(requiredTier)
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
 // =====================================================
 // PUBLIC: Check PIN-code availability for all couriers
 // =====================================================
 
-router.post('/couriers/check', async (req, res) => {
+router.post(
+  '/couriers/check',
+  authenticateToken,
+  authorizeRole('CUSTOMER'),
+  async (req, res) => {
   try {
     const pickupPincode = String(
       req.body.pickupPincode || ''
@@ -208,6 +262,68 @@ router.post('/couriers/check', async (req, res) => {
       });
     }
 
+  
+const assignment = await prisma.customerRateAssignment.findUnique({
+  where: {
+    customerId: req.user.userId,
+  },
+  include: {
+    rateMaster: {
+      select: {
+        id: true,
+        name: true,
+        isActive: true,
+        effectiveFrom: true,
+        effectiveTo: true,
+      },
+    },
+    couriers: {
+      select: {
+        courierPartner: true,
+      },
+    },
+  },
+});
+
+// No special Rate Master assignment:
+// This is a normal customer.
+if (!assignment) {
+  // null means no special courier restriction.
+} else {
+  // An existing assignment must have a valid Rate Master.
+  const rateMaster = assignment.rateMaster;
+  const now = new Date();
+
+  if (
+    !rateMaster ||
+    !rateMaster.isActive ||
+    (rateMaster.effectiveFrom &&
+      new Date(rateMaster.effectiveFrom) > now) ||
+    (rateMaster.effectiveTo &&
+      new Date(rateMaster.effectiveTo) < now)
+  ) {
+    return res.status(403).json({
+      success: false,
+      message: 'Your assigned Rate Master is inactive or outside its validity period. Please contact ShipNext Admin.',
+    });
+  }
+
+  if (!assignment.couriers || assignment.couriers.length === 0) {
+    return res.status(403).json({
+      success: false,
+      message: 'No courier companies have been assigned to your special Rate Master. Please contact ShipNext Admin.',
+    });
+  }
+}
+
+const assignedCouriers = assignment
+  ? new Set(
+      assignment.couriers.map(item =>
+        String(item.courierPartner).trim().toUpperCase()
+      )
+    )
+  : null;
+
     const { pickupLocation, deliveryLocation } =
       await getPincodeLocations([
         pickupPincode,
@@ -220,11 +336,15 @@ router.post('/couriers/check', async (req, res) => {
     ]);
 
     const records = await prisma.courierPincodeServiceability.findMany({
-      where: {
-        courier: { in: COURIERS },
-        pincode: { in: [pickupPincode, deliveryPincode] },
-      },
-    });
+  where: {
+    courier: {
+      in: ['SKYKING'],
+    },
+    pincode: {
+      in: [pickupPincode, deliveryPincode],
+    },
+  },
+});
 
     const recordMap = new Map(
       records.map((record) => [
@@ -534,11 +654,15 @@ try {
     checkStatus: 'UNAVAILABLE',
   });
 }
+const visibleCourierResults = courierResults.filter((item) =>
+  !assignedCouriers || assignedCouriers.has(item.courier)
+);
+
     return res.json({
       success: true,
       pickupPincode,
       deliveryPincode,
-      courierResults,
+     courierResults: visibleCourierResults,
       pickupLocation,
       deliveryLocation,
       message: 'Courier PIN-code check completed.',
@@ -590,14 +714,12 @@ router.post('/check', async (req, res) => {
 
     const records = await prisma.courierPincodeServiceability.findMany({
       where: {
-        courier: { in: COURIERS },
+      courier: { in: ['SKYKING'] },
         pincode: { in: [pickupPincode, deliveryPincode] },
       },
     });
 
-    const courierResults = COURIERS
-  .filter((courier) => courier !== 'DELHIVERY')
-  .map((courier) => {
+    const courierResults = ['SKYKING'].map((courier) => {
       const pickup = records.find(
         (item) =>
           item.courier === courier &&
@@ -852,7 +974,11 @@ try {
 // PUBLIC: Calculate shipping charge for selected courier
 // =====================================================
 
-router.post('/quote', async (req, res) => {
+router.post(
+  '/quote',
+  authenticateToken,
+  authorizeRole('CUSTOMER'),
+  async (req, res) => {
   try {
     const pickupPincode = String(
       req.body.pickupPincode || ''
@@ -943,7 +1069,36 @@ if (courier === 'SKYKING' && paymentMode === 'COD') {
     message: 'Skyking shipments are available only with Prepaid payment.',
   });
 }
+// Check whether this customer has an individually assigned Rate Master.
+const customerAssignment =
+  await prisma.customerRateAssignment.findUnique({
+    where: {
+      customerId: req.user.userId,
+    },
+    include: {
+      couriers: {
+        select: {
+          courierPartner: true,
+        },
+      },
+    },
+  });
 
+// Special customers can use only their Admin-assigned couriers.
+if (customerAssignment) {
+  const assignedCouriers =
+    customerAssignment.couriers.map(
+      (item) => item.courierPartner
+    );
+
+  if (!assignedCouriers.includes(courier)) {
+    return res.status(403).json({
+      success: false,
+      unavailable: true,
+      message: 'This courier partner is not assigned to your account.',
+    });
+  }
+}
 // =====================================================
 // EKART: LIVE V3 SHIPPING QUOTE
 // =====================================================
@@ -1082,29 +1237,41 @@ if (!deliveryZone) {
     message: 'Unable to determine the delivery rate zone.',
   });
 }
+let shippingCharge;
+let pricingBasis = 'NEW_PRICING';
 
-// Automatically select Ekart B2C (up to 5 kg)
-// or Ekart B2B (above 5 kg).
-const rateResult = calculateCourierRate({
-  courier: 'EKART',
-  weight: Number(weight),
-  deliveryZone,
-  shipmentType: req.body.shipmentType || 'NON_DOCUMENT',
-  mode,
-});
-
-if (rateResult == null) {
-  return res.status(400).json({
-    success: false,
-    unavailable: true,
-    message: 'No applicable Ekart rate card is available for this weight.',
+if (customerAssignment) {
+  const assignedRate = await calculateAssignedCustomerRate({
+    db: prisma,
+    customerId: req.user.userId,
+    weightGrams: Math.round(Number(weight) * 1000),
+    deliveryZone,
   });
-}
 
-const shippingCharge =
-  typeof rateResult === 'number'
-    ? rateResult
-    : rateResult.total ?? rateResult.shippingCharge;
+  shippingCharge = assignedRate.shippingCharge;
+  pricingBasis = assignedRate.pricingBasis;
+} else {
+  const rateResult = calculateCourierRate({
+    courier: 'EKART',
+    weight: Number(weight),
+    deliveryZone,
+    shipmentType: req.body.shipmentType || 'NON_DOCUMENT',
+    mode,
+  });
+
+  if (rateResult == null) {
+    return res.status(400).json({
+      success: false,
+      unavailable: true,
+      message: 'No applicable Ekart rate card is available for this weight.',
+    });
+  }
+
+  shippingCharge =
+    typeof rateResult === 'number'
+      ? rateResult
+      : Number(rateResult.total ?? rateResult.shippingCharge);
+}
 
 const selectedQuote = validQuotes[0];
 
@@ -1117,7 +1284,7 @@ return res.json({
 base: shippingCharge,
 additionalSlabs: 0,
 additionalCharge: 0,
-pricingBasis: 'NEW_PRICING',
+pricingBasis,
 rateZone: deliveryZone,
   tat: selectedQuote.partner?.tat || null,
   message: 'Ekart shipping charge calculated successfully.',
@@ -1333,6 +1500,22 @@ try {
   }
 
   // Calculate using the selected courier's own rate card.
+  let shippingCharge;
+let pricingBasis = 'NEW_PRICING';
+
+if (customerAssignment) {
+  // Use the customer's individually assigned Rate Master.
+  const assignedRate = await calculateAssignedCustomerRate({
+    db: prisma,
+    customerId: req.user.userId,
+    weightGrams: Math.round(parcelWeight * 1000),
+    deliveryZone,
+  });
+
+  shippingCharge = assignedRate.shippingCharge;
+  pricingBasis = assignedRate.pricingBasis;
+} else {
+  // Normal customers continue using the existing courier rate cards.
   const rateResult = calculateCourierRate({
     courier,
     weight: parcelWeight,
@@ -1354,12 +1537,14 @@ try {
     });
   }
 
-  const shippingCharge =
+  shippingCharge =
     typeof rateResult === 'number'
       ? rateResult
       : Number(
           rateResult.total ?? rateResult.shippingCharge
         );
+}
+ 
 
   if (!Number.isFinite(shippingCharge) || shippingCharge <= 0) {
     return res.status(400).json({
@@ -1394,7 +1579,7 @@ return res.json({
 
   additionalSlabs: 0,
   additionalCharge: 0,
-  pricingBasis: 'NEW_PRICING',
+    additionalCharge: 0,
   pickupZone,
   deliveryZone,
   message: 'Shipping charge calculated successfully.',
@@ -1472,15 +1657,17 @@ const weightKg = Number(req.body.weight);
           message: 'Invalid shipping mode.',
         });
       }
+      
 
       // This endpoint handles the existing Delhivery
       // and Skyking quote flow.
-      if (!COURIERS.includes(courier)) {
-        return res.status(400).json({
-          success: false,
-          message: 'Select Delhivery or Skyking.',
-        });
-      }
+    if (!ALLOWED_COURIERS.includes(courier)) {
+  return res.status(400).json({
+    success: false,
+    message: 'Select a valid courier company.',
+  });
+}
+
 // Validate payment mode.
 if (!['PREPAID', 'COD'].includes(paymentMode)) {
   return res.status(400).json({
@@ -1550,34 +1737,51 @@ if (
       }
 
       // Verify courier PIN coverage.
-      const locationRecords =
-        await prisma.courierPincodeServiceability.findMany({
-          where: {
-            courier,
-            pincode: {
-              in: [pickupPincode, deliveryPincode],
-            },
-          },
-        });
 
-      const pickup = locationRecords.find(
-        item => item.pincode === pickupPincode
-      );
+if (courier === 'SHADOWFAX') {
+  // Check Shadowfax using its live serviceability API.
+  const serviceable = await checkShadowfaxMode(
+    pickupPincode,
+    deliveryPincode,
+    mode
+  );
 
-      const delivery = locationRecords.find(
-        item => item.pincode === deliveryPincode
-      );
+  if (!serviceable) {
+    return res.status(404).json({
+      success: false,
+      message: 'Shadowfax Surface service is not available for this PIN combination.',
+    });
+  }
+} else {
+  // Other couriers continue using local PIN records.
+  const locationRecords =
+    await prisma.courierPincodeServiceability.findMany({
+      where: {
+        courier,
+        pincode: {
+          in: [pickupPincode, deliveryPincode],
+        },
+      },
+    });
 
-      if (
-        !isCourierPinUsable(pickup, courier) ||
-        !isCourierPinUsable(delivery, courier)
-      ) {
-        return res.status(404).json({
-          success: false,
-          message: `${courier} does not serve both PIN codes.`,
-        });
-      }
+  const pickup = locationRecords.find(
+    item => item.pincode === pickupPincode
+  );
 
+  const delivery = locationRecords.find(
+    item => item.pincode === deliveryPincode
+  );
+
+  if (
+    !isCourierPinUsable(pickup, courier) ||
+    !isCourierPinUsable(delivery, courier)
+  ) {
+    return res.status(404).json({
+      success: false,
+      message: `${courier} does not serve both PIN codes.`,
+    });
+  }
+}
       // Skyking Air requires First Mile pickup
       // and Last Mile delivery.
       if (
@@ -1628,219 +1832,256 @@ if (
           message: 'Unable to determine the shipping zones.',
         });
       }
+// ================================================
+// VERIFY COURIER ASSIGNMENT AND LOAD RATE MASTER
+// ================================================
 
-      // Find this customer's assigned Rate Master.
-      const customerRateAssignment =
-        await prisma.customerRateAssignment.findUnique({
-          where: { customerId },
-          include: {
-            rateMaster: {
-              include: {
-                slabs: {
-                  include: {
-                    zoneRates: true,
-                  },
-                  orderBy: {
-                    startsAfterWeightGrams: 'asc',
-                  },
-                },
-                charges: true,
-              },
+// ================================================
+// VERIFY COURIER ASSIGNMENT AND LOAD RATE MASTER
+// ================================================
+
+const customerRateAssignment =
+  await prisma.customerRateAssignment.findUnique({
+    where: { customerId },
+    include: {
+      couriers: {
+        select: {
+          courierPartner: true,
+        },
+      },
+      rateMaster: {
+        include: {
+          slabs: {
+            include: {
+              zoneRates: true,
+            },
+            orderBy: {
+              startsAfterWeightGrams: 'asc',
             },
           },
-        });
+          charges: true,
+        },
+      },
+    },
+  });
 
-      // =================================================
-      // APPLY ASSIGNED CUSTOMER RATE MASTER
-      // =================================================
+// Normal customers have no special Rate Master.
+// They continue to the existing normal pricing calculation.
+if (!customerRateAssignment) {
 
-      if (customerRateAssignment) {
-        const rateMaster =
-          customerRateAssignment.rateMaster;
+  // ================================================
+  // APPLY EXISTING NORMAL BOOKING PAGE PRICING
+  // ================================================
 
-        const now = new Date();
+  const shipmentType = String(
+    req.body.shipmentType || 'NON_DOCUMENT'
+  ).trim().toUpperCase();
 
-        if (
-          !rateMaster ||
-          !rateMaster.isActive ||
-          new Date(rateMaster.effectiveFrom) > now ||
-          (
-            rateMaster.effectiveTo &&
-            new Date(rateMaster.effectiveTo) < now
-          )
-        ) {
-          return res.status(409).json({
-            success: false,
-            message: 'Your assigned Rate Master is inactive or expired. Please contact ShipNext Admin.',
-          });
-        }
+  const length = Number(req.body.length || 0);
+  const breadth = Number(req.body.breadth || 0);
+  const height = Number(req.body.height || 0);
 
-        const weightGrams = weightKg * 1000;
-
-        // Find the applicable weight slab.
-        const applicableSlab =
-          rateMaster.slabs.find(
-            slab =>
-              weightGrams >
-                Number(slab.startsAfterWeightGrams) &&
-              weightGrams <=
-                Number(slab.endsAtWeightGrams)
-          );
-
-        if (!applicableSlab) {
-          return res.status(400).json({
-            success: false,
-            message: 'No matching weight slab exists in your assigned Rate Master.',
-          });
-        }
-
-        // Find the rate for the actual delivery zone.
-        const applicableZoneRate =
-          applicableSlab.zoneRates.find(
-            item => item.zone === deliveryZone
-          );
-
-        if (!applicableZoneRate) {
-          return res.status(400).json({
-            success: false,
-            message: `No rate is configured for delivery Zone ${deliveryZone}.`,
-          });
-        }
-
-        let shippingCharge = 0;
-
-        // Cumulative slab calculation.
-        if (
-          rateMaster.slabCalculationMethod === 'CUMULATIVE'
-        ) {
-          const slabsToCharge =
-            rateMaster.slabs.filter(
-              slab =>
-                Number(slab.endsAtWeightGrams) <=
-                Number(applicableSlab.endsAtWeightGrams)
-            );
-
-          for (const slab of slabsToCharge) {
-            const zoneRate = slab.zoneRates.find(
-              item => item.zone === deliveryZone
-            );
-
-            if (!zoneRate) {
-              return res.status(400).json({
-                success: false,
-                message: `Zone ${deliveryZone} rate is missing in a cumulative weight slab.`,
-              });
-            }
-
-            shippingCharge += Number(zoneRate.rate);
-          }
-        } else {
-          // Matching slab calculation.
-          shippingCharge = Number(
-            applicableZoneRate.rate
-          );
-        }
-
-        if (
-          !Number.isFinite(shippingCharge) ||
-          shippingCharge <= 0
-        ) {
-          return res.status(400).json({
-            success: false,
-            message: 'The assigned Rate Master has an invalid shipping rate.',
-          });
-        }
-
-        const customerCharges = calculateCustomerCharges({
-  shippingCharge,
-paymentMode,
-codAmount,
+  // Use the existing normal courier pricing engine.
+ 
+const rateResult = calculateCourierRate({
   courier,
-});
-
-return res.json({
-  success: true,
-  courier,
-  mode,
   weight: weightKg,
-
-  total: customerCharges.totalPayable,
-  base: customerCharges.shippingCharge,
-
-  ...customerCharges,
-
-  additionalSlabs: 0,
-  additionalCharge: 0,
-  pricingBasis: 'RATE_MASTER',
-  rateMasterName: rateMaster.name,
-  deliveryZone,
-  slabCalculationMethod:
-    rateMaster.slabCalculationMethod,
-  message: 'Your assigned shipping rate was calculated successfully.',
-});
-      }
-
-      // =================================================
-      // NO ASSIGNED RATE MASTER — EXISTING COURIER RATE
-      // =================================================
-
-      const rateResult = calculateCourierRate({
-        courier,
-        weight: weightKg,
-        pickupZone,
-        deliveryZone,
-        shipmentType:
-          req.body.shipmentType || 'NON_DOCUMENT',
-        mode,
-        length: Number(req.body.length || 0),
-        breadth: Number(
-          req.body.width || req.body.breadth || 0
-        ),
-        height: Number(req.body.height || 0),
-      });
-
-      const shippingCharge =
-        typeof rateResult === 'number'
-          ? rateResult
-          : Number(
-              rateResult?.total ??
-              rateResult?.shippingCharge
-            );
-
-      if (
-        !Number.isFinite(shippingCharge) ||
-        shippingCharge <= 0
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: `No applicable ${courier} rate is available.`,
-        });
-      }
-const customerCharges = calculateCustomerCharges({
-  shippingCharge,
-paymentMode,
-codAmount,
-  courier,
-});
-
-return res.json({
-  success: true,
-  courier,
-  mode,
-weight: weightKg,
-
-  total: customerCharges.totalPayable,
-  base: customerCharges.shippingCharge,
-  ...customerCharges,
-
-  additionalSlabs: 0,
-  additionalCharge: 0,
-  pricingBasis: 'NEW_PRICING',
+  zone: deliveryZone,
   pickupZone,
   deliveryZone,
-  message: 'Shipping charge calculated successfully.',
+  shipmentType,
+  mode,
+  length,
+  breadth,
+  height,
 });
 
+// Support both numeric and object-based rate results.
+const shippingCharge =
+  typeof rateResult === 'number'
+    ? rateResult
+    : Number(
+        rateResult?.total ??
+        rateResult?.shippingCharge ??
+        0
+      );
+
+if (
+  !Number.isFinite(shippingCharge) ||
+  shippingCharge <= 0
+) {
+  console.error('Courier pricing calculation failed:', {
+    courier,
+    weightKg,
+    pickupZone,
+    deliveryZone,
+    rateResult,
+  });
+
+  return res.status(400).json({
+    success: false,
+    message: `Unable to calculate a valid shipping rate for ${courier}.`,
+  });
+}
+
+  // Apply existing GST and COD calculations.
+  const customerCharges = calculateCustomerCharges({
+    shippingCharge,
+    paymentMode,
+    codAmount,
+    courier,
+  });
+
+  return res.json({
+    success: true,
+    courier,
+    mode,
+    weight: weightKg,
+    total: customerCharges.totalPayable,
+    base: customerCharges.shippingCharge,
+    ...customerCharges,
+    additionalSlabs: 0,
+    additionalCharge: 0,
+    pricingBasis: 'NORMAL_PRICING',
+    pickupZone,
+    deliveryZone,
+    message: 'Your shipping rate was calculated successfully.',
+  });
+
+} else {
+  const assignedCouriers = new Set(
+    customerRateAssignment.couriers.map(item =>
+      String(item.courierPartner).trim().toUpperCase()
+    )
+  );
+
+  if (assignedCouriers.size === 0) {
+    return res.status(403).json({
+      success: false,
+      message: 'No courier companies have been assigned to your special Rate Master. Please contact ShipNext Admin.',
+    });
+  }
+
+  if (!assignedCouriers.has(courier)) {
+    return res.status(403).json({
+      success: false,
+      message: 'This courier company is not assigned to your account.',
+    });
+  }
+
+  // ================================================
+  // APPLY ASSIGNED CUSTOMER RATE MASTER
+  // ================================================
+
+  const rateMaster = customerRateAssignment.rateMaster;
+  const now = new Date();
+
+  if (
+    !rateMaster ||
+    !rateMaster.isActive ||
+    (rateMaster.effectiveFrom &&
+      new Date(rateMaster.effectiveFrom) > now) ||
+    (rateMaster.effectiveTo &&
+      new Date(rateMaster.effectiveTo) < now)
+  ) {
+    return res.status(409).json({
+      success: false,
+      message: 'Your assigned Rate Master is inactive or expired. Please contact ShipNext Admin.',
+    });
+  }
+
+  const weightGrams = weightKg * 1000;
+
+  const applicableSlab = rateMaster.slabs.find(
+    slab =>
+      weightGrams > Number(slab.startsAfterWeightGrams) &&
+      weightGrams <= Number(slab.endsAtWeightGrams)
+  );
+
+  if (!applicableSlab) {
+    return res.status(400).json({
+      success: false,
+      message: 'No matching weight slab exists in your assigned Rate Master.',
+    });
+  }
+
+  const applicableZoneRate =
+    applicableSlab.zoneRates.find(
+      item => item.zone === deliveryZone
+    );
+
+  if (!applicableZoneRate) {
+    return res.status(400).json({
+      success: false,
+      message: `No rate is configured for delivery Zone ${deliveryZone}.`,
+    });
+  }
+
+  let shippingCharge = 0;
+
+  if (rateMaster.slabCalculationMethod === 'CUMULATIVE') {
+    const slabsToCharge = rateMaster.slabs.filter(
+      slab =>
+        Number(slab.endsAtWeightGrams) <=
+        Number(applicableSlab.endsAtWeightGrams)
+    );
+
+    for (const slab of slabsToCharge) {
+      const zoneRate = slab.zoneRates.find(
+        item => item.zone === deliveryZone
+      );
+
+      if (!zoneRate) {
+        return res.status(400).json({
+          success: false,
+          message: `Zone ${deliveryZone} rate is missing in a cumulative weight slab.`,
+        });
+      }
+
+      shippingCharge += Number(zoneRate.rate);
+    }
+  } else {
+    shippingCharge = Number(applicableZoneRate.rate);
+  }
+
+  if (
+    !Number.isFinite(shippingCharge) ||
+    shippingCharge <= 0
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'The assigned Rate Master has an invalid shipping rate.',
+    });
+  }
+
+  const customerCharges = calculateCustomerCharges({
+    shippingCharge,
+    paymentMode,
+    codAmount,
+    courier,
+  });
+
+  return res.json({
+    success: true,
+    courier,
+    mode,
+    weight: weightKg,
+    total: customerCharges.totalPayable,
+    base: customerCharges.shippingCharge,
+    ...customerCharges,
+    additionalSlabs: 0,
+    additionalCharge: 0,
+    pricingBasis: 'RATE_MASTER',
+    rateMasterName: rateMaster.name,
+    deliveryZone,
+    slabCalculationMethod:
+      rateMaster.slabCalculationMethod,
+    message: 'Your assigned shipping rate was calculated successfully.',
+  });
+}
+
+
+     
     } catch (error) {
       console.error(
         'Customer shipping quote error:',
@@ -1878,6 +2119,64 @@ router.post(
 } = req.body;
 
 const weightKg = Number(weight);
+const assignment = await prisma.customerRateAssignment.findUnique({
+  where: {
+    customerId: req.user.userId,
+  },
+  include: {
+    rateMaster: {
+      select: {
+        isActive: true,
+        effectiveFrom: true,
+        effectiveTo: true,
+      },
+    },
+    couriers: {
+      select: {
+        courierPartner: true,
+      },
+    },
+  },
+});
+
+// No special Rate Master means normal customer.
+const assignedCouriers = assignment
+  ? new Set(
+      assignment.couriers.map((item) =>
+        String(item.courierPartner).trim().toUpperCase()
+      )
+    )
+  : null;
+
+// An existing but inactive or expired Rate Master must not
+// silently fall back to normal pricing.
+if (assignment) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const rateMaster = assignment.rateMaster;
+
+  if (
+    !rateMaster ||
+    !rateMaster.isActive ||
+    (rateMaster.effectiveFrom &&
+      new Date(rateMaster.effectiveFrom) > today) ||
+    (rateMaster.effectiveTo &&
+      new Date(rateMaster.effectiveTo) < today)
+  ) {
+    return res.status(403).json({
+      success: false,
+      message: 'Your assigned Rate Master is inactive or expired. Please contact ShipNext Admin.',
+    });
+  }
+
+  if (assignedCouriers.size === 0) {
+    return res.status(403).json({
+      success: false,
+      message: 'No courier companies have been assigned to your special Rate Master. Please contact ShipNext Admin.',
+    });
+  }
+}
 
 if (!Number.isFinite(weightKg) || weightKg <= 0) {
   return res.status(400).json({

@@ -45,7 +45,8 @@ import {
    FileBarChart,
    Calculator,
    ChartNoAxesCombined,
-   History
+   History,
+   RotateCcw
 } from 'lucide-react';
 
 import './AdminDashboard.css';
@@ -123,6 +124,15 @@ const statCards = [
     icon: Wallet,
     path: '/admin/wallet',
   },
+  {
+  label: 'RTO Management',
+  key: 'rtoShipments',
+  note: 'Returned shipments & RTO charges',
+  index: '05',
+  tone: 'red',
+  icon: RotateCcw,
+  path: '/admin/rto',
+},
 ];
 function AdminDashboard() {
   const [reportsOpen, setReportsOpen] = useState(false);
@@ -243,8 +253,10 @@ const activeDashboardStats = {
   totalCustomers: activeCustomerCount,
 
   totalShipments: activeShipmentCount,
-
-codRemittance: dashboardStats.codRemittance ?? '—',
+codRemittance: `₹${Number(dashboardStats.codRemittance || 0).toLocaleString('en-IN', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})}`,
 
  walletBalance:
   activeShipmentCount > 0
@@ -269,10 +281,11 @@ const [customerSearchFocused, setCustomerSearchFocused] = useState(false);
           await Promise.all([
             fetch(`${API_URL}/api/admin/customers`, { headers }),
             fetch(`${API_URL}/api/admin/shipments`, { headers }),
-            fetch(`${API_URL}/api/admin/enquiries`, { headers })
+            fetch(`${API_URL}/api/admin/enquiries`, { headers }),
+            fetch(`${API_URL}/api/cod-remittance/admin`, { headers }),
           ]);
 
-        if (!customersRes.ok || !shipmentsRes.ok || !enquiriesRes.ok) {
+        if (!customersRes.ok || !shipmentsRes.ok || !enquiriesRes.ok || !codRes.ok) {
           throw new Error('Failed to fetch dashboard statistics');
         }
 
@@ -280,7 +293,8 @@ const [customerSearchFocused, setCustomerSearchFocused] = useState(false);
           await Promise.all([
             customersRes.json(),
             shipmentsRes.json(),
-            enquiriesRes.json()
+            enquiriesRes.json(),
+                codRes.json(),
           ]);
 
         const customers = Array.isArray(customersData)
@@ -308,14 +322,17 @@ const [customerSearchFocused, setCustomerSearchFocused] = useState(false);
 // Store actual records for dashboard graphs
 setAllCustomers(customers);
 setAllShipments(shipments);
-        setDashboardStats({
-          totalCustomers: customers.length,
-          totalShipments: shipments.length,
-          pendingShipments: shipments.filter(
-            item => item.status === 'PENDING'
-          ).length,
-          totalEnquiries: enquiries.length
-        });
+       setDashboardStats({
+  totalCustomers: customers.length,
+  totalShipments: shipments.length,
+  pendingShipments: shipments.filter(
+    item => item.status === 'PENDING'
+  ).length,
+  totalEnquiries: enquiries.length,
+
+  // COD Remittance
+  codRemittance: Number(codData.summary?.totalCOD || 0),
+});
       } catch (error) {
         console.error('Dashboard stats error:', error);
       } finally {

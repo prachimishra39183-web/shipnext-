@@ -65,6 +65,7 @@ const {
 
 const {
   calculateCustomerCharges,
+  roundMoney,
 } = require('../utils/customerPricing');
 
 const {
@@ -84,8 +85,10 @@ const COURIERS = [
   'EKART',
     'SHIPPINGXPRESS',
 ];
+
+
 async function checkShadowfaxMode(pickupPincode, deliveryPincode, mode) {
-  const isAir = mode.endsWith('_AIR');
+  const isAir = mode === 'AIR' || mode === 'EXPRESS_AIR';
 
   const checks = isAir
     ? [
@@ -94,12 +97,17 @@ async function checkShadowfaxMode(pickupPincode, deliveryPincode, mode) {
         [deliveryPincode, 'customer_delivery', 'Regular'],
       ]
     : [
-        [pickupPincode, 'seller_pickup', null],
+        [pickupPincode, 'seller_pickup', 'Surface_Mkt'],
         [deliveryPincode, 'customer_delivery', 'Surface'],
       ];
 
   for (const [pincode, service, requiredTier] of checks) {
-    const response = await checkShadowfaxServiceability(pincode, service);
+    
+    const response = await checkShadowfaxServiceability(
+      pincode,
+      service
+    );
+
     const result = getAvailableServices(response, pincode);
 
     console.log('SHADOWFAX MODE CHECK:', {
@@ -110,17 +118,17 @@ async function checkShadowfaxMode(pickupPincode, deliveryPincode, mode) {
       serviceable: result.serviceable,
     });
 
-    if (!result.serviceable) {
-      return false;
-    }
-
-    if (requiredTier && !result.services.includes(requiredTier)) {
+    if (
+      !result.serviceable ||
+      !result.services.includes(requiredTier)
+    ) {
       return false;
     }
   }
 
   return true;
 }
+
 function validPincode(pin) {
   return /^[0-9]{6}$/.test(String(pin || '').trim());
 }
@@ -231,8 +239,7 @@ router.post(
           message: 'Invalid shipping mode.',
         });
       }
-
-      if (!COURIERS.includes(courier)) {
+       if (!COURIERS.includes(courier)) {
         return res.status(400).json({
           success: false,
           message: 'Select a valid courier partner.',
@@ -337,69 +344,89 @@ if (courier === 'SKYKING' && paymentMode === 'COD') {
         }
       }
 
-      // Verify courier PIN coverage.
-      const locationRecords =
-        await prisma.courierPincodeServiceability.findMany({
-          where: {
-            courier: courier,
-            pincode: {
-              in: [pickupPincode, deliveryPincode],
-            },
-          },
-        });
+     
+// ================================================
+// VERIFY COURIER PIN SERVICEABILITY
+// ================================================
 
-      const pickup = locationRecords.find(
-        item => item.pincode === pickupPincode
-      );
+if (courier === 'SHADOWFAX') {
+  // Shadowfax uses live API serviceability, not local PIN records.
+  const serviceable = await checkShadowfaxMode(
+    pickupPincode,
+    deliveryPincode,
+    mode
+  );
 
-      const delivery = locationRecords.find(
-        item => item.pincode === deliveryPincode
-      );
+  if (!serviceable) {
+    return res.status(404).json({
+      success: false,
+      message: 'Shadowfax Surface service is not available for this PIN combination.',
+    });
+  }
+} else {
+  // Other couriers continue using their existing PIN records.
+  const locationRecords =
+    await prisma.courierPincodeServiceability.findMany({
+      where: {
+        courier,
+        pincode: {
+          in: [pickupPincode, deliveryPincode],
+        },
+      },
+    });
 
-      if (
-        courier !== 'SHADOWFAX' &&
-        (
-          !isCourierPinUsable(pickup, courier) ||
-          !isCourierPinUsable(delivery, courier)
-        )
-      ) {
-        return res.status(404).json({
-          success: false,
-          message: `${courier} does not serve both PIN codes.`,
-        });
-      }
+  const pickup = locationRecords.find(
+    item => item.pincode === pickupPincode
+  );
 
-      if (
-        isAirMode &&
-        (
-          pickup?.firstMile !== true ||
-          delivery?.lastMile !== true
-        )
-      ) {
-        return res.status(404).json({
-          success: false,
-          message: 'Skyking Air requires First Mile pickup and Last Mile delivery.',
-        });
-      }
+  const delivery = locationRecords.find(
+    item => item.pincode === deliveryPincode
+  );
 
-      // Verify Delhivery PIN codes using its live API.
-      if (courier === 'DELHIVERY') {
-        const [pickupStatus, deliveryStatus] = await Promise.all([
-          getDelhiveryPinStatus(pickupPincode),
-          getDelhiveryPinStatus(deliveryPincode),
-        ]);
+  if (
+    !isCourierPinUsable(pickup, courier) ||
+    !isCourierPinUsable(delivery, courier)
+  ) {
+    return res.status(404).json({
+      success: false,
+      message: `${courier} does not serve both PIN codes.`,
+    });
+  }
 
-        if (
-          !pickupStatus.available ||
-          !deliveryStatus.available ||
-          !pickupStatus.pickup
-        ) {
-          return res.status(404).json({
-            success: false,
-            message: 'Delhivery does not support this pickup and delivery route.',
-          });
-        }
-      }
+  // Skyking Air requires First Mile pickup and Last Mile delivery.
+  if (
+    isAirMode &&
+    (
+      pickup?.firstMile !== true ||
+      delivery?.lastMile !== true
+    )
+  ) {
+    return res.status(404).json({
+      success: false,
+      message: 'Skyking Air requires First Mile pickup and Last Mile delivery.',
+    });
+  }
+
+  // Delhivery live serviceability check.
+  if (courier === 'DELHIVERY') {
+    const [pickupStatus, deliveryStatus] =
+      await Promise.all([
+        getDelhiveryPinStatus(pickupPincode),
+        getDelhiveryPinStatus(deliveryPincode),
+      ]);
+
+    if (
+      !pickupStatus.available ||
+      !deliveryStatus.available ||
+      !pickupStatus.pickup
+    ) {
+      return res.status(404).json({
+        success: false,
+        message: 'Delhivery does not support this pickup and delivery route.',
+      });
+    }
+  }
+}
 
       // Resolve the existing ShipNext A-E pricing zones.
       const { pickupZone, deliveryZone } =
@@ -416,25 +443,56 @@ if (courier === 'SKYKING' && paymentMode === 'COD') {
       }
 
       // Find this customer's assigned Rate Master.
-      const customerRateAssignment =
-        await prisma.customerRateAssignment.findUnique({
-          where: { customerId },
-          include: {
-            rateMaster: {
-              include: {
-                slabs: {
-                  include: {
-                    zoneRates: true,
-                  },
-                  orderBy: {
-                    startsAfterWeightGrams: 'asc',
-                  },
-                },
-                charges: true,
-              },
+      // ================================================
+// VERIFY CUSTOMER COURIER ASSIGNMENT + RATE MASTER
+// ================================================
+
+const customerRateAssignment =
+  await prisma.customerRateAssignment.findUnique({
+    where: { customerId },
+    include: {
+      couriers: {
+        select: {
+          courierPartner: true,
+        },
+      },
+      rateMaster: {
+        include: {
+          slabs: {
+            include: {
+              zoneRates: true,
+            },
+            orderBy: {
+              startsAfterWeightGrams: 'asc',
             },
           },
-        });
+          charges: true,
+        },
+      },
+    },
+  });
+
+if (
+  !customerRateAssignment ||
+  customerRateAssignment.couriers.length === 0
+) {
+  return res.status(403).json({
+    success: false,
+    message: 'No courier companies have been assigned to your account. Please contact ShipNext Admin.',
+  });
+}
+
+const isCourierAssigned =
+  customerRateAssignment.couriers.some(
+    item => item.courierPartner === courier
+  );
+
+if (!isCourierAssigned) {
+  return res.status(403).json({
+    success: false,
+    message: 'This courier company is not assigned to your account.',
+  });
+}
 
       // Apply assigned Rate Master when one exists.
       if (customerRateAssignment) {
@@ -646,7 +704,13 @@ const paymentMode = String(
   draft.paymentMode || ''
 ).toUpperCase();
 
+const riskType = String(draft.riskType || 'OWNER_RISK').toUpperCase();
 
+const courierRiskCharge =
+  riskType === 'COURIER_RISK' &&
+  Number(draft.productValue) > 500
+    ? roundMoney(Number(draft.productValue) * 0.02)
+    : 0;
 if (!['PREPAID', 'COD'].includes(paymentMode)) {
   return res.status(400).json({
     success: false,
@@ -833,6 +897,11 @@ if (
             customerId,
           },
           include: {
+             couriers: {
+    select: {
+      courierPartner: true,
+    },
+  },
             rateMaster: {
               include: {
                 slabs: {
@@ -848,7 +917,24 @@ if (
             },
           },
         });
+        const assignedCouriers =
+  customerRateAssignment?.couriers.map(
+    (item) => item.courierPartner
+  ) || [];
 
+// Restrict couriers only when the customer has a Rate Master assignment.
+if (
+  customerRateAssignment &&
+  !assignedCouriers.some(
+    (assignedCourier) =>
+      String(assignedCourier).toUpperCase() === requestedCourier
+  )
+) {
+  return res.status(403).json({
+    success: false,
+    message: 'This courier company is not assigned to your account. Please contact ShipNext Admin.',
+  });
+}
       // IF ASSIGNED, USE ONLY THAT CUSTOMER'S RATE MASTER
       if (customerRateAssignment) {
         const rateMaster = customerRateAssignment.rateMaster;
@@ -937,11 +1023,12 @@ if (
             message: 'The assigned Rate Master has an invalid shipping rate.',
           });
         }
-         const customerCharges = calculateCustomerCharges({
+     const customerCharges = calculateCustomerCharges({
   shippingCharge: rateMasterShippingCharge,
   paymentMode,
   codAmount: draft.codAmount,
   courier: requestedCourier,
+  courierRiskCharge,
 });
         // Save the customer's assigned Rate Master price
         await prisma.shipmentDraft.update({
@@ -1058,8 +1145,8 @@ if (
   paymentMode,
   codAmount: draft.codAmount,
   courier: requestedCourier,
+  courierRiskCharge,
 });
-
 return res.json({
   success: true,
   message: 'Shipping charge calculated successfully.',
@@ -2826,6 +2913,11 @@ const customerRateAssignment =
       customerId,
     },
     include: {
+        couriers: {
+        select: {
+          courierPartner: true,
+        },
+      },
       rateMaster: {
         include: {
           slabs: {
@@ -3024,7 +3116,7 @@ if (!Number.isFinite(grossCharge) || grossCharge <= 0) {
 }
 // Recalculate Owner Risk from the saved draft.
 const normalizedRiskType = String(
-  draft.riskType || 'COURIER_RISK'
+  draft.riskType || 'OWNER_RISK'
 ).toUpperCase();
 
 if (!['COURIER_RISK', 'OWNER_RISK'].includes(normalizedRiskType)) {
@@ -3065,33 +3157,33 @@ const codNetAmount = isCod
 
 // Prepaid: shipping + 18% GST.
 // COD: shipping + COD service fee, without GST.
-const taxableAmount = Number(grossCharge.toFixed(2));
+// Both PREPAID and COD: charge 18% GST.
+// GST applies to shipping + courier risk + COD fee.
 
-const gstRate = isCod ? 0 : 18;
+const taxableAmount = Number(
+  (grossCharge + ownerRiskCharge + codCharge).toFixed(2)
+);
 
-const totalTax = isCod
+const gstRate = 18;
+
+const totalTax = Number(
+  (taxableAmount * gstRate / 100).toFixed(2)
+);
+
+const cgstAmount = isIntraState
+  ? Number((totalTax / 2).toFixed(2))
+  : 0;
+
+const sgstAmount = isIntraState
+  ? Number((totalTax - cgstAmount).toFixed(2))
+  : 0;
+
+const igstAmount = isIntraState
   ? 0
-  : Number((taxableAmount * gstRate / 100).toFixed(2));
-
-const cgstAmount = isCod
-  ? 0
-  : (isIntraState ? Number((totalTax / 2).toFixed(2)) : 0);
-
-const sgstAmount = isCod
-  ? 0
-  : (isIntraState ? Number((totalTax - cgstAmount).toFixed(2)) : 0);
-
-const igstAmount = isCod
-  ? 0
-  : (isIntraState ? 0 : totalTax);
+  : totalTax;
 
 const amount = Number(
-  (
-    taxableAmount +
-    codCharge +
-    totalTax +
-    ownerRiskCharge
-  ).toFixed(2)
+  (taxableAmount + totalTax).toFixed(2)
 );
 // Generate shipment identifiers before creating wallet transactions.
 const trackingId = generateTrackingId();
@@ -3148,8 +3240,7 @@ if (requestedCourier === 'SKYKING') {
     shipmentType: draft.shipmentType,
   });
 }
-
-
+              
 let wallet = null;
 
 if (!isCod) {
@@ -3162,17 +3253,9 @@ if (!isCod) {
     update: {},
   });
 
-  const debit = await tx.wallet.updateMany({
-    where: {
-      id: wallet.id,
-      balance: { gte: amount },
-    },
-    data: {
-      balance: { decrement: amount },
-    },
-  });
-
-  if (debit.count !== 1) {
+  // Check available balance only.
+  // Do NOT deduct money before courier confirmation.
+  if (Number(wallet.balance) < amount) {
     const error = new Error(
       'Insufficient wallet balance. Please recharge your wallet.'
     );
@@ -3181,19 +3264,6 @@ if (!isCod) {
   }
 }
 
-
-          if (!isCod) {
-  await tx.walletTransaction.create({
-    data: {
-      userId: customerId,
-      walletId: wallet.id,
-      type: 'DEBIT',
-      amount,
-      description: `Shipment booking payment - ${trackingId}`,
-      reference: `SHIPMENT-${trackingId}`,
-    },
-  });
-}
 
           // Store selected mode in the draft.
          await tx.shipmentDraft.update({
@@ -3230,9 +3300,12 @@ awbAssignedAt:
               courierPartner: selectedCourier,
               ekartAccountType: ekartAccountTypeForShipment,
               delhiveryAccountType: delhiveryAccountTypeForShipment,
-                processingDate: getProcessingDate(),
-              status: 'CONFIRMED',
-              shippingMode: mode,
+               processingDate: getProcessingDate(),
+status:
+  requestedCourier === 'SKYKING'
+    ? 'CONFIRMED'
+    : 'PENDING',
+shippingMode: mode,
 
               pickupName: draft.pickupName,
               pickupPhone: draft.pickupPhone,
@@ -3317,7 +3390,7 @@ igstAmount,
 totalTax,
 totalAmount: amount,
 
-    paymentStatus: isCod ? 'PENDING' : 'PAID',
+    paymentStatus: 'PENDING',
   },
 });
 bookingStage = 'Creating admin notification';
@@ -3390,7 +3463,7 @@ console.log('LIVE COURIER BOOKING CHECK:', {
       product_value: Number(draft.productValue),
       payment_mode: isCod ? 'cod' : 'prepaid',
       cod_amount: isCod ? Number(draft.codAmount) : 0,
-      order_service: 'Regular',
+     order_service: mode === 'SURFACE' ? 'Surface' : 'Regular',
       order_identifier: mode.startsWith('EXPRESS')
         ? 'express'
         : 'regular',
@@ -3433,13 +3506,14 @@ console.log('LIVE COURIER BOOKING CHECK:', {
       shadowfaxPayload
     );
 
-    result.shipment = await prisma.shipment.update({
-      where: { id: result.shipment.id },
-      data: {
-        courierAwb: shadowfaxResult.awb_number,
-        awbAssignedAt: new Date(),
-      },
-    });
+   result.shipment = await prisma.shipment.update({
+  where: { id: result.shipment.id },
+  data: {
+    courierAwb: String(shadowfaxResult.awb_number),
+    awbAssignedAt: new Date(),
+    status: 'CONFIRMED',
+  },
+});
     try {
   const shadowfaxLabel = await generateShadowfaxLabel(
     String(shadowfaxResult.awb_number)
@@ -3599,6 +3673,15 @@ const accountType =
   result.shipment.delhiveryAccountType ||
   draft.delhiveryAccountType;
 
+console.log('DELHIVERY ACCOUNT TYPE DEBUG:', {
+  weightGrams: result.shipment.weightGrams,
+  weightKg: Number(result.shipment.weightGrams) / 1000,
+  shipmentAccountType: result.shipment.delhiveryAccountType,
+  draftAccountType: draft.delhiveryAccountType,
+  selectedAccountType:
+    result.shipment.delhiveryAccountType ||
+    draft.delhiveryAccountType,
+});
 let delhiveryResult;
 
 if (accountType === 'B2C') {
@@ -3663,6 +3746,7 @@ result.shipment = await prisma.shipment.update({
   data: {
     courierAwb: String(delhiveryAwb),
     awbAssignedAt: new Date(),
+    status: 'CONFIRMED',
   },
 });
 // Generate official Delhivery shipping label
@@ -3880,14 +3964,14 @@ if (
 }
  
 
-    // Save Ekart's tracking ID in the ShipNext courier AWB field.
-    result.shipment = await prisma.shipment.update({
-      where: { id: result.shipment.id },
-      data: {
-  courierAwb: String(ekartResult.barcodes.wbn),
-  awbAssignedAt: new Date(),
-},
-    });
+ result.shipment = await prisma.shipment.update({
+  where: { id: result.shipment.id },
+  data: {
+    courierAwb: String(ekartResult.barcodes.wbn),
+    awbAssignedAt: new Date(),
+    status: 'CONFIRMED',
+  },
+});
 try {
   const ekartLabel = await generateEkartLabel(
     [String(ekartAwb)],
@@ -3926,6 +4010,90 @@ try {
   }
 }
 
+
+// ==========================================
+// FINALIZE WALLET PAYMENT AFTER COURIER BOOKING
+// ==========================================
+
+if (!result.isCod) {
+  bookingStage = 'Finalizing wallet payment';
+
+  const finalPayment = await prisma.$transaction(
+    async (tx) => {
+      const wallet = await tx.wallet.findUnique({
+        where: { userId: customerId },
+      });
+
+      if (!wallet) {
+        const error = new Error(
+          'Customer wallet not found.'
+        );
+        error.code = 'INSUFFICIENT_BALANCE';
+        throw error;
+      }
+
+      const amountToDebit = Number(
+        result.shipment.shippingCharge
+      );
+
+      // Atomically debit only if sufficient balance remains.
+      const debit = await tx.wallet.updateMany({
+        where: {
+          id: wallet.id,
+          balance: { gte: amountToDebit },
+        },
+        data: {
+          balance: { decrement: amountToDebit },
+        },
+      });
+
+      if (debit.count !== 1) {
+        const error = new Error(
+          'Insufficient wallet balance to complete payment.'
+        );
+        error.code = 'INSUFFICIENT_BALANCE';
+        throw error;
+      }
+
+      const updatedWallet = await tx.wallet.findUnique({
+        where: { userId: customerId },
+      });
+
+      await tx.walletTransaction.create({
+        data: {
+          userId: customerId,
+          walletId: wallet.id,
+          type: 'DEBIT',
+          amount: amountToDebit,
+          description: `Shipment booking payment - ${result.shipment.trackingId}`,
+          reference: `SHIPMENT-${result.shipment.trackingId}`,
+          balanceBefore: wallet.balance,
+          balanceAfter: updatedWallet.balance,
+        },
+      });
+
+      const updatedInvoice = await tx.shipmentInvoice.update({
+        where: { shipmentId: result.shipment.id },
+        data: {
+          paymentStatus: 'PAID',
+        },
+      });
+
+      return {
+        walletBalance: updatedWallet.balance,
+        invoice: updatedInvoice,
+      };
+    },
+    {
+      isolationLevel: 'Serializable',
+      maxWait: 10000,
+      timeout: 20000,
+    }
+  );
+
+  result.walletBalance = finalPayment.walletBalance;
+  result.invoice = finalPayment.invoice;
+}
 
 // ==========================================
 // AUTOMATIC REFRENS INVOICE SYNC
@@ -4091,6 +4259,7 @@ return res.status(201).json({
     }
   }
 );
+
 router.post(
   '/shippingxpress/track',
   authenticateToken,

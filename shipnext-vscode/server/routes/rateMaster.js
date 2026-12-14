@@ -566,14 +566,13 @@ router.delete(
   }
 );
 
-// ASSIGN RATE CARD TO CUSTOMER
 router.post(
   '/assignments',
   authenticateToken,
   authorizeRole('ADMIN'),
   async (req, res) => {
     try {
-      const { customerId, rateMasterId } = req.body;
+      const { customerId, rateMasterId, courierPartners } = req.body;
 
       if (!customerId || !rateMasterId) {
         return res.status(400).json({
@@ -582,10 +581,27 @@ router.post(
         });
       }
 
+      if (
+        !Array.isArray(courierPartners) ||
+        courierPartners.length === 0 ||
+        courierPartners.some(
+          courier => typeof courier !== 'string' || !courier.trim()
+        )
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Select at least one valid courier company.'
+        });
+      }
+
+      const selectedCouriers = [
+        ...new Set(courierPartners.map(c => c.trim()))
+      ];
+
       const [customer, rateCard] = await Promise.all([
         prisma.user.findUnique({
           where: { id: customerId },
-          select: { id: true, role: true }
+          select: { id: true, name: true, email: true, companyName: true, role: true }
         }),
         prisma.rateMaster.findUnique({
           where: { id: rateMasterId }
@@ -609,8 +625,24 @@ router.post(
       const assignment = await prisma.$transaction(async tx => {
         const saved = await tx.customerRateAssignment.upsert({
           where: { customerId },
-          update: { rateMasterId },
-          create: { customerId, rateMasterId },
+          update: {
+            rateMasterId,
+            couriers: {
+              deleteMany: {},
+              create: selectedCouriers.map(courierPartner => ({
+                courierPartner
+              }))
+            }
+          },
+          create: {
+            customerId,
+            rateMasterId,
+            couriers: {
+              create: selectedCouriers.map(courierPartner => ({
+                courierPartner
+              }))
+            }
+          },
           include: {
             customer: {
               select: {
@@ -625,7 +657,8 @@ router.post(
                 id: true,
                 name: true
               }
-            }
+            },
+            couriers: true
           }
         });
 
@@ -636,7 +669,11 @@ router.post(
           'ASSIGNED',
           {
             customerId,
-            customerName: saved.customer.companyName || saved.customer.name || saved.customer.email
+            customerName:
+              saved.customer.companyName ||
+              saved.customer.name ||
+              saved.customer.email,
+            courierPartners: selectedCouriers
           }
         );
 
@@ -645,9 +682,10 @@ router.post(
 
       res.json({
         success: true,
-        message: 'Rate card assigned successfully.',
+        message: 'Rate card and courier companies assigned successfully.',
         assignment
       });
+
     } catch (error) {
       console.error('Rate Master assignment error:', error);
       res.status(500).json({
@@ -657,6 +695,7 @@ router.post(
     }
   }
 );
+
 
 // GET ALL RATE MASTER CUSTOMER ASSIGNMENTS
 router.get(
@@ -673,6 +712,7 @@ router.get(
               name: true,
               email: true,
               companyName: true,
+              
             },
           },
           rateMaster: {
@@ -682,6 +722,7 @@ router.get(
               isActive: true,
             },
           },
+           couriers: true
         },
         orderBy: {
           assignedAt: 'desc',
@@ -702,6 +743,64 @@ router.get(
     }
   }
 );
+
+// GET LOGGED-IN CUSTOMER'S RATE CARD AND COURIER ASSIGNMENT
+router.get(
+  '/my-assignment',
+  authenticateToken,
+  authorizeRole('CUSTOMER'),
+  async (req, res) => {
+    try {
+      const assignment =
+        await prisma.customerRateAssignment.findUnique({
+          where: {
+            customerId: req.user.userId,
+          },
+          include: {
+            rateMaster: {
+              select: {
+                id: true,
+                name: true,
+                isActive: true,
+                effectiveFrom: true,
+                effectiveTo: true,
+              },
+            },
+            couriers: {
+              select: {
+                courierPartner: true,
+              },
+            },
+          },
+        });
+
+      if (!assignment) {
+        return res.status(404).json({
+          success: false,
+          message: 'No rate card has been assigned to your account.',
+        });
+      }
+
+      return res.json({
+        success: true,
+        assignment: {
+          rateMaster: assignment.rateMaster,
+          couriers: assignment.couriers.map(
+            item => item.courierPartner
+          ),
+        },
+      });
+    } catch (error) {
+      console.error('Customer rate assignment error:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to load your courier assignment.',
+      });
+    }
+  }
+);
+
 
 
 // REMOVE CUSTOMER RATE CARD ASSIGNMENT

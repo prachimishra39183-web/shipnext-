@@ -48,7 +48,18 @@ router.get(
         success: true,
         wallet: {
           balance: wallet.balance.toString(),
-          transactions: wallet.transactions,
+          transactions: wallet.transactions.map((transaction) => ({
+  ...transaction,
+  amount: transaction.amount.toString(),
+  transactionCategory:
+    transaction.reference?.startsWith('RTO-DEBIT-')
+      ? 'RTO_CHARGE'
+      : transaction.reference?.startsWith('REFUND-SHIPMENT-')
+        ? 'CANCELLATION_REFUND'
+        : transaction.reference?.startsWith('SHIPMENT-')
+          ? 'SHIPMENT_CHARGE'
+          : transaction.type,
+})),
         },
       });
     } catch (error) {

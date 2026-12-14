@@ -848,3 +848,20 @@
     flex-wrap: wrap;
   }
 }
+.sn-ndr-page {
+  width: 100%;
+  min-height: 100vh;
+  padding: 32px 24px 55px;
+  box-sizing: border-box;
+}
+
+.sn-ndr-page-inner {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  box-sizing: border-box;
+}
+
+.sn-ndr-page-inner * {
+  box-sizing: border-box;
+}

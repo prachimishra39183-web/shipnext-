@@ -808,6 +808,7 @@ const deletePickup = async (id) => {
     setError(err.message);
   }
 };
+
 const connectShopify = async (e) => {
   e.preventDefault();
 

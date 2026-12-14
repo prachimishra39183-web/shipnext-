@@ -101,7 +101,7 @@ function ShippingRateCalculator() {
   const [packageWidth, setPackageWidth] = useState('15');
   const [packageHeight, setPackageHeight] = useState('10');
   const [shipmentValue, setShipmentValue] = useState('500');
-
+const [riskType, setRiskType] = useState('OWNER_RISK');
   const [availableModes, setAvailableModes] = useState([]);
   const [assignedMode, setAssignedMode] = useState('');
 
@@ -164,6 +164,12 @@ function ShippingRateCalculator() {
     if (checkingServiceability || calculatingRate) return;
 
     const pickup = pickupPincode.trim();
+    const token = sessionStorage.getItem('shipnextToken');
+
+if (!token) {
+  setServiceabilityError('Please log in to calculate customer-specific shipping rates.');
+  return;
+}
     const delivery = deliveryPincode.trim();
 
     if (!/^\d{6}$/.test(pickup) || !/^\d{6}$/.test(delivery)) {
@@ -182,6 +188,7 @@ function ShippingRateCalculator() {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
             pickupPincode: pickup,
@@ -213,6 +220,7 @@ function ShippingRateCalculator() {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
             pickupPincode: pickup,
@@ -288,10 +296,19 @@ function ShippingRateCalculator() {
   };
 
   // CALCULATE ALL SERVICEABLE COURIER RATES
-  const calculateRate = async (e) => {
-    e.preventDefault();
+const calculateRate = async (e) => {
+  e.preventDefault();
 
-    if (calculatingRate || checkingServiceability) return;
+  if (calculatingRate || checkingServiceability) return;
+
+  const token =
+    sessionStorage.getItem('shipnextToken') ||
+    localStorage.getItem('shipnextToken');
+
+  if (!token) {
+    setRateError('Please log in to calculate shipping rates.');
+    return;
+  }
 
     setRateError('');
     setRateResults([]);
@@ -369,6 +386,7 @@ if (quoteRequests.length === 0) {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
               },
               body: JSON.stringify({
                 pickupPincode: pickupPincode.trim(),
@@ -443,6 +461,10 @@ if (quoteRequests.length === 0) {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     })}`;
+    const courierRiskCharge =
+  riskType === 'COURIER_RISK' && Number(shipmentValue) > 500
+    ? roundMoney(Number(shipmentValue) * 0.02)
+    : 0;
 
   const getCourierName = (courier) =>
     courierNames[courier] || courier || 'Not available';
@@ -597,8 +619,36 @@ if (quoteRequests.length === 0) {
                   />
                 </div>
               </div>
+             {/* COMPACT SHIPMENT RISK */}
 
 
+                    {/* COMPACT SHIPMENT RISK DROPDOWN */}
+<div className="sn-risk-compact">
+  <label htmlFor="calc-risk-type" className="sn-risk-label">
+    Risk Protection
+  </label>
+
+  <select
+    id="calc-risk-type"
+    value={riskType}
+    onChange={(e) => {
+      setRiskType(e.target.value);
+      setRateResults([]);
+      setRateError('');
+    }}
+  >
+    <option value="OWNER_RISK">Owner Risk</option>
+    <option value="COURIER_RISK">Courier Risk</option>
+  </select>
+
+  {riskType === 'COURIER_RISK' && (
+    <small className="sn-risk-charge">
+      {Number(shipmentValue) > 500
+        ? `2% Risk Charge: ${formatMoney(courierRiskCharge)}`
+        : 'No additional charge up to ₹500'}
+    </small>
+  )}
+</div>
               {/* PAYMENT METHOD */}
               <div className="sn-calc-payment">
                 <span className="sn-calc-payment-label">Payment Mode</span>
@@ -743,43 +793,33 @@ if (quoteRequests.length === 0) {
                       </div>
                     </div>
 
- 
-<div className="sn-rate-option-price">
-  {paymentMode === 'COD' ? (
-    <>
-      <span>
-        Shipping Charge: {formatMoney(rate.shippingCharge ?? rate.base)}
-      </span>
+                     <div className="sn-rate-option-price">
+  <span>
+    Shipping Charge: {formatMoney(rate.shippingCharge ?? rate.base)}
+  </span>
 
-      <span>
-        GST (18%): {formatMoney(rate.gstAmount)}
-      </span>
+  <span>
+    GST (18%): {formatMoney(rate.gstAmount)}
+  </span>
 
-      <span>
-        COD Charge: {formatMoney(rate.codFee)}
-      </span>
-
-      <strong>
-        Total: {formatMoney(rate.totalPayable ?? rate.total)}
-      </strong>
-    </>
-  ) : (
-    <>
-      <span>
-        Shipping Charge: {formatMoney(rate.shippingCharge ?? rate.base)}
-      </span>
-
-      <span>
-        GST (18%): {formatMoney(rate.gstAmount)}
-      </span>
-
-      <strong>
-        Total: {formatMoney(rate.totalPayable ?? rate.total)}
-      </strong>
-    </>
+  {paymentMode === 'COD' && (
+    <span>
+      COD Charge: {formatMoney(rate.codFee)}
+    </span>
   )}
-</div>
 
+  {riskType === 'COURIER_RISK' && Number(shipmentValue) > 500 && (
+    <span className="sn-courier-risk-line">
+      Courier Risk Charge (2%): {formatMoney(courierRiskCharge)}
+    </span>
+  )}
+
+  <strong>
+    Total: {formatMoney(
+      Number(rate.totalPayable ?? rate.total) + courierRiskCharge
+    )}
+  </strong>
+</div>
 
                     <div className="sn-rate-option-action">
                       <Link
@@ -792,8 +832,13 @@ if (quoteRequests.length === 0) {
                           shipmentValue,
                           selectedCourier: rate.courier,
                           selectedMode: rate.mode,
-                          estimatedRate: rate.total,
-                          paymentMode,
+                          estimatedRate: roundMoney(
+  Number(rate.total) + courierRiskCharge
+),
+baseEstimatedRate: Number(rate.total),
+riskType,
+ownerRiskCharge: courierRiskCharge,
+paymentMode,
                           codAmount:
                             paymentMode === 'COD' ? Number(codAmount) : 0,
                         }}
@@ -838,6 +883,8 @@ if (quoteRequests.length === 0) {
                           deliveryPincode,
                           weight: shipmentWeight,
                           shipmentValue,
+                          riskType,
+ownerRiskCharge: courierRiskCharge,
                           selectedCourier: 'EKART',
                          selectedMode: 'SURFACE',
                           paymentMode,

@@ -141,6 +141,7 @@ const fromRateCalculator =
 
 const [formData, setFormData] = useState(() => ({
   ...initialData,
+  riskType: calculatorData.riskType || 'OWNER_RISK',
   pickupPincode: calculatorData.pickupPincode || '',
   deliveryPincode: calculatorData.deliveryPincode || '',
   weight: calculatorData.weight || '',
@@ -165,6 +166,10 @@ const [pickupError, setPickupError] = useState('');
 
   // PIN CODE SERVICEABILITY
   const [courierResults, setCourierResults] = useState([]);
+  const [assignedCouriers, setAssignedCouriers] = useState([]);
+const [assignedRateMaster, setAssignedRateMaster] = useState(null);
+const [loadingAssignment, setLoadingAssignment] = useState(true);
+const [assignmentError, setAssignmentError] = useState('');
   const [checkingServiceability, setCheckingServiceability] = useState(false);
   const [serviceabilityError, setServiceabilityError] = useState('');
   const [hasCheckedServiceability, setHasCheckedServiceability] = useState(false);
@@ -194,6 +199,61 @@ const [shipmentWeight, setShipmentWeight] = useState(
 const [ekartAccountType, setEkartAccountType] = useState(
   calculatorData.ekartAccountType || 'B2C'
 );
+
+const fetchCustomerAssignment = async () => {
+  try {
+    setLoadingAssignment(true);
+    setAssignmentError('');
+
+    const token =
+      sessionStorage.getItem('shipnextToken') ||
+      localStorage.getItem('shipnextToken');
+
+    const response = await fetch(
+      `${API_URL}/api/admin/rate-master/my-assignment`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    const data = await response.json();
+
+    // Customer has no special Rate Master:
+    // Allow normal booking-page pricing.
+    if (response.status === 404) {
+      setAssignedCouriers([]);
+      setAssignedRateMaster(null);
+      setAssignmentError('');
+      return;
+    }
+
+    if (!response.ok || !data.success) {
+      throw new Error(
+        data.message || 'Unable to load your courier assignment.'
+      );
+    }
+
+    setAssignedCouriers(data.assignment.couriers || []);
+    setAssignedRateMaster(data.assignment.rateMaster || null);
+
+  } catch (error) {
+    console.error('Customer assignment error:', error);
+
+    setAssignedCouriers([]);
+    setAssignedRateMaster(null);
+    setAssignmentError(error.message);
+
+  } finally {
+    setLoadingAssignment(false);
+  }
+};
+
+useEffect(() => {
+  fetchCustomerAssignment();
+}, []);
+
 
 // Automatically select Ekart account type based on shipment weight.
 useEffect(() => {
@@ -278,25 +338,43 @@ useEffect(() => {
   const [rateError, setRateError] = useState('');
 const [bookingTab, setBookingTab] = useState('single');
   // COURIER OPTIONS
+
+// COURIER OPTIONS
+
 const serviceableSurfaceCouriers = courierResults
-  .filter((item) =>
-    item.serviceable ||
-    (
-      item.courier === 'EKART' &&
+  .filter((item) => {
+    const courier = String(item.courier || '')
+      .trim()
+      .toUpperCase();
+
+    const isAllowedCourier = [
+      'DELHIVERY',
+      'SHADOWFAX',
+      'EKART',
+      'SKYKING',
+    ].includes(courier);
+
+    if (!isAllowedCourier) return false;
+
+    // Ekart is selectable when both PINs are available.
+    // Router verification will happen later.
+    const isEkartPinEligible =
+      courier === 'EKART' &&
       item.pickup?.available === true &&
-      item.delivery?.available === true
-    )
+      item.delivery?.available === true;
+
+    const isNormallyServiceable = item.serviceable === true;
+
+    return isNormallyServiceable || isEkartPinEligible;
+  })
+  .map((item) =>
+    String(item.courier).trim().toUpperCase()
   )
-  .map((item) => item.courier)
- .filter((courier) =>
-  [
-    'DELHIVERY',
-    'SHADOWFAX',
-    'EKART',
-    'SKYKING',
-    'SHIPPINGEXPRESS',
-  ].includes(courier)
-);
+  .filter((courier) =>
+    !assignedRateMaster ||
+    assignedCouriers.includes(courier)
+  );
+
 
   // PACKAGE WEIGHT CALCULATIONS
   const deadWeight = Number(formData.weight) || 0;
@@ -433,7 +511,23 @@ useEffect(() => {
   
 const handleServiceabilityCheck = async (e) => {
   e?.preventDefault?.();
+if (loadingAssignment) {
+  setServiceabilityError('Please wait while your courier assignment loads.');
+  return;
+}
 
+if (assignmentError) {
+  setServiceabilityError(assignmentError);
+  return;
+}
+
+// Only special-rate customers need assigned courier validation.
+if (assignedRateMaster && assignedCouriers.length === 0) {
+  setServiceabilityError(
+    'No courier companies have been assigned to your special Rate Master. Please contact ShipNext Admin.'
+  );
+  return;
+}
   const pickup = formData.pickupPincode.trim();
   const delivery = formData.deliveryPincode.trim();
 
@@ -460,7 +554,13 @@ const handleServiceabilityCheck = async (e) => {
       `${API_URL}/api/serviceability/couriers/check`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+       headers: {
+  'Content-Type': 'application/json',
+  Authorization: `Bearer ${
+    sessionStorage.getItem('shipnextToken') ||
+    localStorage.getItem('shipnextToken')
+  }`,
+},
         body: JSON.stringify({
           pickupPincode: pickup,
           deliveryPincode: delivery,
@@ -479,10 +579,33 @@ const handleServiceabilityCheck = async (e) => {
     setPickupLocation(data.pickupLocation || null);
     setDeliveryLocation(data.deliveryLocation || null);
 
-    const results = (data.courierResults || []).map((item) => ({
-      ...item,
-      courier: String(item.courier || '').trim().toUpperCase(),
-    }));
+  
+const results = (data.courierResults || [])
+  .map((item) => ({
+    ...item,
+    courier: String(item.courier || '').trim().toUpperCase(),
+  }))
+  .filter((item) =>
+    !assignedRateMaster ||
+    assignedCouriers.includes(item.courier)
+  );
+ console.log('FULL API RESPONSE:', data);
+
+console.log(
+  'RAW COURIER RESULTS:',
+  data.courierResults
+);
+
+console.log(
+  'EKART RAW RESULT:',
+  (data.courierResults || []).find(
+    item => String(item.courier || '').trim().toUpperCase() === 'EKART'
+  )
+);
+
+console.log('FILTERED COURIER RESULTS:', results);
+console.log('ASSIGNED COURIERS:', assignedCouriers);
+console.log('RATE MASTER:', assignedRateMaster);
 
     setCourierResults(results);
 
@@ -549,13 +672,12 @@ const defaultMode =
     // Preserve EKART if it was selected from the calculator
     // and is available for both pickup and delivery.
     const ekartAvailable =
-      courierResults.some(
-        (item) =>
-          item.courier === 'EKART' &&
-          item.pickup?.available === true &&
-          item.delivery?.available === true
-      );
-
+  results.some(
+    (item) =>
+      item.courier === 'EKART' &&
+      item.pickup?.available === true &&
+      item.delivery?.available === true
+  );
     if (
       calculatorData.selectedCourier === 'EKART' &&
       ekartAvailable
@@ -831,7 +953,7 @@ const response = await fetch(
 
   shipmentType: formData.shipmentType,
   length: Number(formData.length || 0),
-  width: Number(formData.width || 0),
+ breadth: Number(formData.width || 0),
   height: Number(formData.height || 0),
 }),
   }

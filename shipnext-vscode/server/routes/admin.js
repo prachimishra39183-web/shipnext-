@@ -768,6 +768,116 @@ router.patch(
 
           let refundIssued = false;
           let refundAmount = '0.00';
+ 
+
+let rtoChargeIssued = false;
+let rtoChargeAmount = '0.00';
+let companyCreditIssued = false;
+
+// AUTOMATIC RTO WALLET SETTLEMENT
+if (status === 'RTO' && shipment.status !== 'RTO') {
+  const rtoDebitReference = `RTO-DEBIT-${shipment.id}`;
+  const rtoCreditReference = `RTO-CREDIT-${shipment.id}`;
+
+  // Check whether RTO settlement was already completed.
+  const existingRtoDebit = await tx.walletTransaction.findUnique({
+    where: { reference: rtoDebitReference },
+  });
+
+  const existingCompanyCredit =
+    await tx.companyWalletTransaction.findUnique({
+      where: { reference: rtoCreditReference },
+    });
+
+  if (Boolean(existingRtoDebit) !== Boolean(existingCompanyCredit)) {
+    throw new Error('RTO_SETTLEMENT_INCONSISTENT');
+  }
+
+  if (!existingRtoDebit) {
+    {
+  const amount = shipment.shippingCharge;
+
+      if (amount.lessThanOrEqualTo(0)) {
+        throw new Error('INVALID_RTO_CHARGE');
+      }
+
+      const customerWallet = await tx.wallet.findUnique({
+        where: { userId: shipment.customerId },
+      });
+
+      if (!customerWallet) {
+        throw new Error('CUSTOMER_WALLET_NOT_FOUND');
+      }
+
+      if (customerWallet.balance.lessThan(amount)) {
+        throw new Error('INSUFFICIENT_RTO_BALANCE');
+      }
+
+      // Find or create the dedicated ShipNext company wallet.
+      const companyWallet = await tx.companyWallet.upsert({
+  where: {
+    id: 'SHIPNEXT_MAIN_WALLET',
+  },
+  update: {},
+  create: {
+    id: 'SHIPNEXT_MAIN_WALLET',
+    companyName: 'ShipNext',
+    balance: 0,
+  },
+});
+
+      const customerBefore = customerWallet.balance;
+      const customerAfter = customerBefore.minus(amount);
+
+      const companyBefore = companyWallet.balance;
+      const companyAfter = companyBefore.plus(amount);
+
+      // Debit customer wallet.
+      await tx.wallet.update({
+        where: { id: customerWallet.id },
+        data: { balance: customerAfter },
+      });
+
+      await tx.walletTransaction.create({
+        data: {
+          userId: shipment.customerId,
+          walletId: customerWallet.id,
+          type: 'DEBIT',
+          amount,
+          description: `RTO Charge - ${shipment.trackingId}`,
+          reference: rtoDebitReference,
+          balanceBefore: customerBefore,
+          balanceAfter: customerAfter,
+          reason: 'RTO charge equal to forward shipping charge',
+          performedByAdminId: req.user.userId,
+        },
+      });
+
+      // Credit ShipNext company wallet.
+      await tx.companyWallet.update({
+        where: { id: companyWallet.id },
+        data: { balance: companyAfter },
+      });
+
+      await tx.companyWalletTransaction.create({
+        data: {
+          walletId: companyWallet.id,
+          type: 'CREDIT',
+          amount,
+          description: `RTO Settlement - ${shipment.trackingId}`,
+          reference: rtoCreditReference,
+          balanceBefore: companyBefore,
+          balanceAfter: companyAfter,
+          reason: 'RTO charge received from customer',
+        },
+      });
+
+      rtoChargeIssued = true;
+      companyCreditIssued = true;
+      rtoChargeAmount = amount.toString();
+    }
+  }
+}
 
           // AUTOMATIC WALLET REFUND ON CANCELLATION
           if (status === 'CANCELLED') {
@@ -885,29 +995,39 @@ router.patch(
           }
 
           return {
-            shipment: updatedShipment,
-            refundIssued,
-            refundAmount,
-            notificationCreated,
-          };
+  shipment: updatedShipment,
+  refundIssued,
+  refundAmount,
+  rtoChargeIssued,
+  rtoChargeAmount,
+  companyCreditIssued,
+  notificationCreated,
+};
         },
         {
           isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
         }
       );
 
-      return res.json({
-        success: true,
-        message: result.refundIssued
-          ? `Shipment cancelled. ₹${result.refundAmount} refunded to customer wallet.`
-          : status === 'CANCELLED'
-            ? 'Shipment cancelled. No new wallet refund was required.'
-            : 'Shipment status updated successfully.',
-        shipment: result.shipment,
-        refundIssued: result.refundIssued,
-        refundAmount: result.refundAmount,
-        notificationCreated: result.notificationCreated,
-      });
+      
+return res.json({
+  success: true,
+  message: result.rtoChargeIssued
+    ? `Shipment marked RTO. ₹${result.rtoChargeAmount} deducted from customer wallet and credited to ShipNext wallet.`
+    : result.refundIssued
+      ? `Shipment cancelled. ₹${result.refundAmount} refunded to customer wallet.`
+      : status === 'CANCELLED'
+        ? 'Shipment cancelled. No new wallet refund was required.'
+        : 'Shipment status updated successfully.',
+  shipment: result.shipment,
+  refundIssued: result.refundIssued,
+  refundAmount: result.refundAmount,
+  rtoChargeIssued: result.rtoChargeIssued,
+  rtoChargeAmount: result.rtoChargeAmount,
+  companyCreditIssued: result.companyCreditIssued,
+  notificationCreated: result.notificationCreated,
+});
+
 
     } catch (error) {
       if (error.message === 'SHIPMENT_NOT_FOUND') {
@@ -933,7 +1053,22 @@ router.patch(
           message: 'Original shipment payment is invalid. Refund was not processed.',
         });
       }
+     if (error.message === 'INSUFFICIENT_RTO_BALANCE') {
+  return res.status(400).json({
+    success: false,
+    message: 'Insufficient wallet balance. Please recharge your wallet before marking this shipment as RTO.',
+  });
+}
 
+if (
+  error.message === 'INVALID_RTO_CHARGE' ||
+  error.message === 'RTO_SETTLEMENT_INCONSISTENT'
+) {
+  return res.status(400).json({
+    success: false,
+    message: 'RTO settlement could not be completed. Please contact support.',
+  });
+}
       console.error('Update shipment status and refund error:', error);
 
       return res.status(500).json({
@@ -1988,6 +2123,111 @@ router.get(
       return res.status(500).json({
         success: false,
         message: 'Unable to fetch billing records.',
+      });
+    }
+  }
+);
+
+// ==========================================
+// ADMIN RTO MANAGEMENT — FETCH RTO SHIPMENTS
+// ==========================================
+router.get(
+  '/rto-management',
+  authenticateToken,
+  authorizeRole('ADMIN'),
+  async (req, res) => {
+    try {
+      const shipments = await prisma.shipment.findMany({
+        where: {
+          status: 'RTO',
+        },
+        include: {
+          customer: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              phone: true,
+            },
+          },
+        },
+        orderBy: {
+          updatedAt: 'desc',
+        },
+      });
+
+      const references = shipments.map((shipment) => ({
+        debit: `RTO-DEBIT-${shipment.id}`,
+        credit: `RTO-CREDIT-${shipment.id}`,
+      }));
+
+      const debitReferences = references.map((item) => item.debit);
+      const creditReferences = references.map((item) => item.credit);
+
+      const [debitTransactions, creditTransactions] = await Promise.all([
+        debitReferences.length
+          ? prisma.walletTransaction.findMany({
+              where: { reference: { in: debitReferences } },
+              select: { reference: true, amount: true, createdAt: true },
+            })
+          : [],
+        creditReferences.length
+          ? prisma.companyWalletTransaction.findMany({
+              where: { reference: { in: creditReferences } },
+              select: { reference: true, amount: true, createdAt: true },
+            })
+          : [],
+      ]);
+
+      const debitMap = new Map(
+        debitTransactions.map((item) => [item.reference, item])
+      );
+
+      const creditMap = new Map(
+        creditTransactions.map((item) => [item.reference, item])
+      );
+
+      const records = shipments.map((shipment) => {
+        const debit = debitMap.get(`RTO-DEBIT-${shipment.id}`);
+        const credit = creditMap.get(`RTO-CREDIT-${shipment.id}`);
+
+        return {
+          ...shipment,
+          rtoCharge: shipment.shippingCharge?.toString() || '0.00',
+          rtoDebitStatus: debit ? 'DEDUCTED' : 'NOT_DEDUCTED',
+          companyCreditStatus: credit ? 'CREDITED' : 'NOT_CREDITED',
+          rtoDebitDate: debit?.createdAt || null,
+          companyCreditDate: credit?.createdAt || null,
+        };
+      });
+
+      const totalCharges = records.reduce(
+        (total, item) => total + Number(item.rtoCharge || 0),
+        0
+      );
+
+      const successfulSettlements = records.filter(
+        (item) =>
+          item.rtoDebitStatus === 'DEDUCTED' &&
+          item.companyCreditStatus === 'CREDITED'
+      ).length;
+
+      return res.json({
+        success: true,
+        summary: {
+          totalRTO: records.length,
+          totalCharges: totalCharges.toFixed(2),
+          successfulSettlements,
+          pendingSettlements: records.length - successfulSettlements,
+        },
+        shipments: records,
+      });
+    } catch (error) {
+      console.error('Admin RTO management error:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to retrieve RTO management records.',
       });
     }
   }

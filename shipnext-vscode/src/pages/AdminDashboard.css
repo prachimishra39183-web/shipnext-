@@ -1178,34 +1178,6 @@
    STAT CARDS
 ========================================= */
 
-.sn-admin-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 17px;
-}
-
-.sn-admin-stat-card {
-  position: relative;
-  min-width: 0;
-  padding: 20px 20px 17px;
-  overflow: hidden;
-  background: #ffffff;
-  border: 1px solid var(--admin-border);
-  border-radius: 17px;
-  box-shadow: var(--admin-shadow);
-  transition: transform .22s ease, box-shadow .22s ease;
-}
-
-.sn-admin-stat-card:hover {
-  transform: translateY(-4px);
-  box-shadow: var(--admin-shadow-hover);
-}
-
-.sn-admin-stat-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
 
 .sn-admin-stat-icon {
   display: grid;
@@ -3836,5 +3808,30 @@
   .sn-admin-stat-card .sn-stat-card-content h3,
   .sn-admin-stat-card h3 {
     font-size: 23px;
+  }
+}
+/* FORCE FIVE ADMIN STAT CARDS IN ONE ROW */
+section.sn-admin-stats {
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  width: 100%;
+  gap: 17px;
+}
+
+section.sn-admin-stats > .sn-admin-stat-card {
+  width: 100%;
+  min-width: 0;
+  grid-column: auto !important;
+}
+
+@media (max-width: 1100px) {
+  section.sn-admin-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 700px) {
+  section.sn-admin-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 }
