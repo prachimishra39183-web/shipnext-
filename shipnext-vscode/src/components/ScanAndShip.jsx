@@ -338,7 +338,13 @@ useEffect(() => {
         (result) => {
           if (!active || !result) return;
 
-          const parsed = parseScannedData(result.getText());
+          const qrText = result.getText();
+
+console.log('SHIPNEXT QR CONTENT:', qrText);
+
+const parsed = parseScannedData(qrText);
+
+console.log('SHIPNEXT QR PARSED DATA:', parsed);
 
           if (Object.values(parsed).some(Boolean)) {
             active = false;
@@ -430,12 +436,20 @@ const handleImage = async (event) => {
       (value) => String(value || '').trim()
     );
 
-    if (!hasDetails) {
-      setError(
-        'We could not identify shipment details. Try a sharper, closer photo with better lighting.'
-      );
-      return;
-    }
+   if (!hasDetails) {
+  setMessage(
+    `OCR detected text:\n${rawText || 'NO TEXT DETECTED'}`
+  );
+
+  setError(
+    'Text was detected, but shipment details could not be identified.'
+  );
+
+  console.log('RAW OCR TEXT:', rawText);
+  console.log('PARSED RESULT:', parsed);
+
+  return;
+}
 
     setExtractedData(parsed);
     setMessage(
