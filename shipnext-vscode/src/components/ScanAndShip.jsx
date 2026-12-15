@@ -281,55 +281,113 @@ export default function ScanAndShip({ onExtract, onClose }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 const [extractedData, setExtractedData] = useState(null);
-  useEffect(() => {
-    if (mode !== 'camera') return;
+ 
+useEffect(() => {
+  if (mode !== 'camera') return;
 
-    let active = true;
-    const reader = new BrowserMultiFormatReader();
+  let active = true;
+  let stream = null;
+  let reader = null;
 
-    const startCamera = async () => {
-      try {
-        controlsRef.current =
-          await reader.decodeFromConstraints(
-  {
-    audio: false,
-    video: {
-      facingMode: { ideal: 'environment' },
-    },
-  },
-  videoRef.current,
-            (result) => {
-              if (!active || !result) return;
+  const startCamera = async () => {
+    try {
+      setError('');
+      setMessage('Requesting camera permission...');
 
-              const parsed = parseScannedData(result.getText());
-
-              if (Object.values(parsed).some(Boolean)) {
-  active = false;
-  controlsRef.current?.stop();
-  setExtractedData(parsed);
-  setMessage('Label scanned successfully. Review the extracted details below.');
-} else {
-
-                setMessage(
-                  'Code scanned, but it does not contain recognizable address details.'
-                );
-              }
-            }
-          );
-      } catch (err) {
-        setError(
-          'Unable to access the camera. Please allow camera permission or upload a parcel-label photo.'
+      if (!window.isSecureContext) {
+        throw new Error(
+          'Camera access requires HTTPS. Please open ShipNext using its secure website URL.'
         );
       }
-    };
 
-    startCamera();
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error(
+          'Your browser does not support live camera access. Please use an updated Chrome or Safari browser.'
+        );
+      }
 
-    return () => {
-      active = false;
-      controlsRef.current?.stop();
-    };
-  }, [mode]);
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: { ideal: 'environment' }
+        }
+      });
+
+      if (!active) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+
+      const video = videoRef.current;
+
+      if (!video) {
+        throw new Error('Camera preview could not be initialized.');
+      }
+
+      video.srcObject = stream;
+      await video.play();
+
+      if (!active) return;
+
+      setMessage('Camera ready. Point it at the parcel barcode.');
+
+      reader = new BrowserMultiFormatReader();
+
+      controlsRef.current = await reader.decodeFromVideoElement(
+        video,
+        (result) => {
+          if (!active || !result) return;
+
+          const parsed = parseScannedData(result.getText());
+
+          if (Object.values(parsed).some(Boolean)) {
+            active = false;
+
+            controlsRef.current?.stop();
+            stream?.getTracks().forEach(track => track.stop());
+
+            setExtractedData(parsed);
+            setMessage(
+              'Label scanned successfully. Review the extracted details below.'
+            );
+          } else {
+            setMessage(
+              'Barcode detected, but no shipment details were found.'
+            );
+          }
+        }
+      );
+
+    } catch (err) {
+      console.error('ShipNext camera error:', err);
+
+      if (active) {
+        setError(
+          err.message ||
+          'Unable to open camera. Please check camera permission.'
+        );
+      }
+
+      stream?.getTracks().forEach(track => track.stop());
+    }
+  };
+
+  startCamera();
+
+  return () => {
+    active = false;
+
+    controlsRef.current?.stop();
+    controlsRef.current = null;
+
+    stream?.getTracks().forEach(track => track.stop());
+
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+  };
+}, [mode]);
+
 const handleImage = async (event) => {
   const file = event.target.files?.[0];
   if (!file) return;
@@ -447,19 +505,34 @@ const handleImage = async (event) => {
             <p>Position the QR code or barcode inside the camera view.</p>
           </div>
         ) : (
-          <div className="sn-scan-upload">
-            <label>
-              <span>📷</span>
-              <strong>Take or upload parcel label photo</strong>
-              <small>Keep the sender and receiver addresses clearly visible.</small>
-             <input
-  type="file"
-  accept="image/*"
-  onChange={handleImage}
-  disabled={loading}
-/>
-            </label>
-          </div>
+         <div className="sn-scan-upload">
+  <label>
+    <span>📁</span>
+    <strong>Upload Existing Parcel Label</strong>
+    <small>Select a parcel label photo from your gallery.</small>
+
+    <input
+      type="file"
+      accept="image/*"
+      onChange={handleImage}
+      disabled={loading}
+    />
+  </label>
+
+  <label className="sn-scan-camera-upload">
+    <span>📷</span>
+    <strong>Take Parcel Label Photo</strong>
+    <small>Open your phone camera and capture a new label.</small>
+
+    <input
+      type="file"
+      accept="image/*"
+      capture="environment"
+      onChange={handleImage}
+      disabled={loading}
+    />
+  </label>
+</div>
         )}
 
 
