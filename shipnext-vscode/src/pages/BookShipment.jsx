@@ -181,6 +181,7 @@ const [assignmentError, setAssignmentError] = useState('');
   const [pickupLocation, setPickupLocation] = useState(null);
   const [deliveryLocation, setDeliveryLocation] = useState(null);
 const [assignedCodRules, setAssignedCodRules] = useState([]);
+const [assignedRiskRules, setAssignedRiskRules] = useState([]);
   // SHIPPING RATE CALCULATOR
 const [rateMode, setRateMode] = useState(
   ['AIR', 'SURFACE'].includes(calculatorData.selectedMode)
@@ -228,6 +229,7 @@ const fetchCustomerAssignment = async () => {
     if (response.status === 404) {
       setAssignedCouriers([]);
       setAssignedRateMaster(null);
+setAssignedRiskRules([]);
       setAssignedCodRules([]);
       setAssignmentError('');
       
@@ -240,10 +242,15 @@ const fetchCustomerAssignment = async () => {
       );
     }
 
-    setAssignedCouriers(data.assignment.couriers || []);
+   setAssignedCouriers(data.assignment.couriers || []);
 setAssignedRateMaster(data.assignment.rateMaster || null);
+
 setAssignedCodRules(
   data.assignment.rateMaster?.codRules || []
+);
+
+setAssignedRiskRules(
+  data.assignment.rateMaster?.riskRules || []
 );
 
   } catch (error) {
@@ -252,6 +259,7 @@ setAssignedCodRules(
     setAssignedCouriers([]);
     setAssignedRateMaster(null);
     setAssignedCodRules([]);
+    setAssignedRiskRules([]);
     setAssignmentError(error.message);
 
   } finally {
@@ -1022,7 +1030,12 @@ const codCharge = formData.paymentMode === 'COD'
   : 0;
 
 const finalTotal = Number(
-  (baseTotal + ownerRiskCharge).toFixed(2)
+  (
+    shippingCharge +
+    gstAmount +
+    (formData.paymentMode === 'COD' ? estimatedCodCharge : 0) +
+    ownerRiskCharge
+  ).toFixed(2)
 );
 setRateResult({
   ...data,
@@ -1336,11 +1349,48 @@ const estimatedCodNet = Number(
   (codAmountValue - estimatedCodCharge).toFixed(2)
 );
  
-const ownerRiskCharge =
-  formData.riskType === 'COURIER_RISK' &&
-  Number(formData.productValue) > 500
-    ? Number((Number(formData.productValue) * 0.02).toFixed(2))
-    : 0;
+const productValueAmount = Number(formData.productValue || 0);
+
+const selectedRiskType =
+  formData.riskType === 'COURIER_RISK'
+    ? 'COURIER'
+    : 'OWNER';
+
+const matchingRiskRule = assignedRiskRules.find(rule =>
+  rule.enabled !== false &&
+  rule.riskType === selectedRiskType &&
+  productValueAmount >= Number(rule.minOrderValue ?? 0)
+);
+
+const ownerRiskCharge = matchingRiskRule
+  ? Number(
+    
+      (
+        matchingRiskRule.type === 'FIXED'
+          ? Number(matchingRiskRule.value || 0)
+          : (
+              productValueAmount *
+              Number(matchingRiskRule.value || 0)
+            ) / 100
+      ).toFixed(2)
+    )
+    
+  : assignedRateMaster
+    ? 0
+    : (
+        formData.riskType === 'COURIER_RISK' &&
+        productValueAmount > 500
+          ? Number((productValueAmount * 0.02).toFixed(2))
+          : 0
+      );
+      console.log('RATE MASTER RISK CHECK:', {
+  assignedRateMaster,
+  assignedRiskRules,
+  productValueAmount,
+  selectedRiskType,
+  matchingRiskRule,
+  calculatedRiskCharge: ownerRiskCharge,
+});
 return (
   <div className="sn-wizard-page">
     <main className="sn-wizard-container">
@@ -1547,16 +1597,26 @@ return (
                 type="number"
                 min="1"
                 step="0.01"
-              />{formData.riskType === 'COURIER_RISK' &&
-  Number(formData.productValue) > 500 && (
+              />
+             {formData.riskType === 'COURIER_RISK' &&
+  matchingRiskRule && (
     <div className="risk-charge-notice">
-      <strong>Courier Risk Charge (2%)</strong>
+      <strong>
+        Courier Risk Charge
+        {matchingRiskRule.type === 'PERCENTAGE'
+          ? ` (${Number(matchingRiskRule.value)}%)`
+          : ''}
+      </strong>
+
       <p>
-        A 2% Courier Risk charge is applicable on shipment value
-        above ₹500.
+        {matchingRiskRule.type === 'PERCENTAGE'
+          ? `${Number(matchingRiskRule.value)}%`
+          : `₹${Number(matchingRiskRule.value).toFixed(2)}`}
+        {' '}applies when shipment value exceeds
+        {' '}₹{Number(matchingRiskRule.minOrderValue || 0).toFixed(2)}.
       </p>
     </div>
-  )}
+)}
              <Select {...fieldProps} label="Risk Type" name="riskType">
   <option value="COURIER_RISK">Courier Risk</option>
   <option value="OWNER_RISK">Owner Risk</option>
@@ -1566,7 +1626,12 @@ return (
   Number(formData.productValue) > 500 &&
   Number(rateResult?.ownerRiskCharge || 0) > 0 && (
     <div>
-      <span>Courier Risk Charge (2%)</span>
+      <span>
+  Courier Risk Charge
+  {matchingRiskRule?.type === 'PERCENTAGE'
+    ? ` (${Number(matchingRiskRule.value)}%)`
+    : ''}
+</span>
       <strong>
         ₹{Number(rateResult?.ownerRiskCharge || 0).toFixed(2)}
       </strong>
@@ -1804,36 +1869,50 @@ return (
       <strong>₹{Number(rateResult.shippingCharge || 0).toFixed(2)}</strong>
     </div>
 
-    <div>
+   
+<div>
   <span>GST (18% on Shipping Charge)</span>
-  <strong>₹{Number(rateResult.gstAmount || 0).toFixed(2)}</strong>
+  <strong>
+    ₹{Number(rateResult.gstAmount || 0).toFixed(2)}
+  </strong>
 </div>
 
 {formData.paymentMode === 'COD' && (
   <div>
-    <span>COD Charges</span>
+    <span>COD Charges (No GST)</span>
     <strong>
-      ₹{estimatedCodCharge.toFixed(2)}
+     ₹{Number(estimatedCodCharge || 0).toFixed(2)}
     </strong>
   </div>
 )}
 
-{formData.riskType === 'COURIER_RISK' &&
-  Number(formData.productValue) > 500 &&
-  Number(rateResult.ownerRiskCharge || 0) > 0 && (
-    <div>
-      <span>Courier Risk Charge (2%)</span>
-      <strong>
-        ₹{Number(rateResult.ownerRiskCharge).toFixed(2)}
-      </strong>
-    </div>
-  )}
-    <div className="sn-booking-total">
-      <span>Total Payable</span>
-      <strong>
-        ₹{Number(rateResult.totalPayable ?? rateResult.total ?? 0).toFixed(2)}
-      </strong>
-    </div>
+<div>
+  <span>
+    {formData.riskType === 'COURIER_RISK'
+      ? 'Courier Risk Protection'
+      : 'Owner Risk Protection'}
+    {matchingRiskRule?.type === 'PERCENTAGE'
+      ? ` (${Number(matchingRiskRule.value)}%)`
+      : matchingRiskRule?.type === 'FIXED'
+        ? ' (Fixed)'
+        : ''}
+    {' — No GST'}
+  </span>
+
+  <strong>
+    ₹{Number(ownerRiskCharge || 0).toFixed(2)}
+  </strong>
+</div>
+
+<div className="sn-booking-total">
+  <span>Total Payable</span>
+  <strong>
+    ₹{Number(
+      rateResult.totalPayable ?? rateResult.total ?? 0
+    ).toFixed(2)}
+  </strong>
+</div>
+
   </div>
 )}
 

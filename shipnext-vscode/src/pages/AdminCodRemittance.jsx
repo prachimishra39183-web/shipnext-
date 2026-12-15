@@ -13,6 +13,7 @@ const money = (value) =>
 export default function AdminCodRemittance() {
   const { pricingView } = useOutletContext();
   const [shipments, setShipments] = useState([]);
+  const [activeFilter, setActiveFilter] = useState('ALL');
   const [summary, setSummary] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -49,7 +50,21 @@ export default function AdminCodRemittance() {
  useEffect(() => {
   fetchRecords();
 }, [pricingView]);
+const filteredShipments = shipments.filter((shipment) => {
+  switch (activeFilter) {
+    case 'CHARGES':
+      return Number(shipment.codCharge || 0) > 0;
 
+    case 'REMITTED':
+      return shipment.codRemittanceStatus === 'REMITTED';
+
+    case 'PENDING':
+      return shipment.codRemittanceStatus !== 'REMITTED';
+
+    default:
+      return true;
+  }
+});
   const updateStatus = async (shipmentId, action) => {
     const isRemit = action === 'remit';
 
@@ -114,41 +129,90 @@ export default function AdminCodRemittance() {
       {error && <div className="cod-alert error">{error}</div>}
       {message && <div className="cod-alert success">{message}</div>}
 
-      <div className="cod-summary-grid">
-        <div className="cod-summary-card">
-          <span>Total COD Collected</span>
-          <strong>{money(summary.totalCOD)}</strong>
-        </div>
+     <div className="cod-summary-grid">
+  <div
+    className={`cod-summary-card ${activeFilter === 'ALL' ? 'active' : ''}`}
+    role="button"
+    tabIndex={0}
+    onClick={() => setActiveFilter('ALL')}
+    onKeyDown={(e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setActiveFilter('ALL');
+      }
+    }}
+  >
+    <span>Total COD Collected</span>
+    <strong>{money(summary.totalCOD)}</strong>
+    <small>View all COD shipments</small>
+  </div>
 
-        <div className="cod-summary-card">
-          <span>COD Charges</span>
-          <strong>{money(summary.totalCharges)}</strong>
-        </div>
+  <div
+    className={`cod-summary-card ${activeFilter === 'CHARGES' ? 'active' : ''}`}
+    role="button"
+    tabIndex={0}
+    onClick={() => setActiveFilter('CHARGES')}
+    onKeyDown={(e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setActiveFilter('CHARGES');
+      }
+    }}
+  >
+    <span>COD Charges</span>
+    <strong>{money(summary.totalCharges)}</strong>
+    <small>View shipments with COD fees</small>
+  </div>
 
-        <div className="cod-summary-card">
-          <span>Courier Remitted</span>
-          <strong>{money(summary.remitted)}</strong>
-        </div>
+  <div
+    className={`cod-summary-card ${activeFilter === 'REMITTED' ? 'active' : ''}`}
+    role="button"
+    tabIndex={0}
+    onClick={() => setActiveFilter('REMITTED')}
+    onKeyDown={(e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setActiveFilter('REMITTED');
+      }
+    }}
+  >
+    <span>Courier Remitted</span>
+    <strong>{money(summary.remitted)}</strong>
+    <small>View received remittances</small>
+  </div>
 
-        <div className="cod-summary-card">
-          <span>Courier Pending</span>
-          <strong>{money(summary.pending)}</strong>
-        </div>
-      </div>
-
+  <div
+    className={`cod-summary-card ${activeFilter === 'PENDING' ? 'active' : ''}`}
+    role="button"
+    tabIndex={0}
+    onClick={() => setActiveFilter('PENDING')}
+    onKeyDown={(e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setActiveFilter('PENDING');
+      }
+    }}
+  >
+    <span>Courier Pending</span>
+    <strong>{money(summary.pending)}</strong>
+    <small>View pending remittances</small>
+  </div>
+</div>
       <div className="cod-table-panel">
         <div className="cod-table-heading">
           <div>
             <h2>COD Shipment Records</h2>
            
           </div>
-          <span>{shipments.length} Records</span>
+          <span>{filteredShipments.length} Records</span>
         </div>
 
         {loading ? (
           <div className="cod-empty">Loading COD records...</div>
-        ) : shipments.length === 0 ? (
-          <div className="cod-empty">No COD shipments found.</div>
+      ) : filteredShipments.length === 0 ? (
+  <div className="cod-empty">
+    No shipments found for this filter.
+  </div>
         ) : (
           <div className="cod-table-scroll">
             <table className="cod-table">
@@ -166,7 +230,7 @@ export default function AdminCodRemittance() {
               </thead>
 
               <tbody>
-                {shipments.map((shipment) => (
+               {filteredShipments.map((shipment) => (
                   <tr key={shipment.id}>
                     <td>
                       <strong>{shipment.trackingId}</strong>

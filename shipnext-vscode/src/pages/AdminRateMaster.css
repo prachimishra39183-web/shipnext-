@@ -2077,3 +2077,17 @@
     grid-template-columns: 1fr;
   }
 }
+/* RISK PROTECTION */
+.rm-risk-section {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.rm-risk-section .rm-section-heading h3 {
+  color: #ff704f;
+}
+
+.rm-risk-section .rm-cod-rule-card {
+  border-color: rgba(255, 75, 44, 0.2);
+}

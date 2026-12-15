@@ -24,7 +24,6 @@ const SURFACE_COURIERS = [
 const roundMoney = (amount) =>
   Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
 
-
 function calculateCustomerCharges({
   shippingCharge,
   paymentMode,
@@ -50,9 +49,10 @@ function calculateCustomerCharges({
     );
   }
 
-  if (mode === 'PREPAID') {
-    const gstAmount = roundMoney(shipping * 0.18);
+  // GST applies ONLY to shipping charges.
+  const gstAmount = roundMoney(shipping * 0.18);
 
+  if (mode === 'PREPAID') {
     return {
       paymentMode: 'PREPAID',
       shippingCharge: roundMoney(shipping),
@@ -68,12 +68,9 @@ function calculateCustomerCharges({
     throw new Error('Please enter a valid COD amount.');
   }
 
-  const codFee =
-    cod <= 2000 ? 35 : roundMoney(cod * 0.015);
-
+  // COD fee: ₹35 up to ₹2,000; 1.5% above ₹2,000.
+  const codFee = cod <= 2000 ? 35 : roundMoney(cod * 0.015);
   const roundedCodFee = roundMoney(codFee);
-  const taxableAmount = shipping + roundedCodFee;
-  const gstAmount = roundMoney(taxableAmount * 0.18);
 
   return {
     paymentMode: 'COD',
@@ -83,10 +80,11 @@ function calculateCustomerCharges({
     codFee: roundedCodFee,
     codAmount: roundMoney(cod),
     totalPayable: roundMoney(
-      shipping + roundedCodFee + gstAmount
+      shipping + gstAmount + roundedCodFee
     ),
   };
 }
+
 
 
 function ShippingRateCalculator() {

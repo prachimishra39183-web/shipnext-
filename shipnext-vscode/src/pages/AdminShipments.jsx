@@ -70,6 +70,7 @@ function AdminShipments() {
     pending: 0,
   });
   const [search, setSearch] = useState('');
+  const [activeStat, setActiveStat] = useState('ALL');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [updatingId, setUpdatingId] = useState(null);
@@ -79,6 +80,14 @@ const [trackingDetails, setTrackingDetails] = useState(null);
 const [trackingLoading, setTrackingLoading] = useState(false);
 const [trackingError, setTrackingError] = useState('');
   const token = sessionStorage.getItem('shipnextToken');
+  const formatStatus = (status = '') =>
+  status.replaceAll('_', ' ');
+
+const formatCurrency = (amount) =>
+  new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+  }).format(Number(amount || 0));
 
   const calculateStats = (items) => ({
     total: items.length,
@@ -195,44 +204,26 @@ const viewShipmentDetails = async (shipment) => {
     setTrackingLoading(false);
   }
 };
-  const filteredShipments = useMemo(() => {
-    const query = search.trim().toLowerCase();
+const filteredShipments = useMemo(() => {
+  const query = search.trim().toLowerCase();
 
-    if (!query) return shipments;
-
-    return shipments.filter(shipment =>
+  return shipments.filter(shipment => {
+    const matchesSearch =
+      !query ||
       shipment.trackingId?.toLowerCase().includes(query) ||
       shipment.docketNumber?.toLowerCase().includes(query) ||
       shipment.customer?.name?.toLowerCase().includes(query) ||
       shipment.customer?.email?.toLowerCase().includes(query) ||
       shipment.pickupPincode?.includes(query) ||
-      shipment.deliveryPincode?.includes(query)
-    );
-  }, [shipments, search]);
+      shipment.deliveryPincode?.includes(query);
 
-  const formatCurrency = (amount) =>
-    new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-    }).format(Number(amount || 0));
+    const matchesStatus =
+      activeStat === 'ALL' ||
+      shipment.status === activeStat;
 
-  const formatStatus = (status = '') =>
-    status.replaceAll('_', ' ');
-
-  const formatDate = (value) => {
-    if (!value) return 'Not scheduled';
-
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) return '—';
-
-    return new Intl.DateTimeFormat('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      timeZone: 'UTC',
-    }).format(date);
-  };
+    return matchesSearch && matchesStatus;
+  });
+}, [shipments, search, activeStat]);
 
 const downloadCSV = (records, filename) => {
   if (!records.length) {
@@ -346,7 +337,11 @@ const downloadFilteredShipments = () => {
         </section>
 
         <section className="sn-shipment-metrics">
-          <article className="sn-shipment-stat sn-stat-total">
+          <article
+  className="sn-shipment-stat sn-stat-total"
+  onClick={() => setActiveStat('ALL')}
+  style={{ cursor: 'pointer' }}
+>
             <div className="sn-stat-top">
               <span>Total Shipments</span>
               <span className="sn-stat-symbol">01</span>
@@ -356,7 +351,11 @@ const downloadFilteredShipments = () => {
             <div className="sn-stat-bottom-line" />
           </article>
 
-          <article className="sn-shipment-stat sn-stat-transit">
+          <article
+  className="sn-shipment-stat sn-stat-transit"
+  onClick={() => setActiveStat('IN_TRANSIT')}
+  style={{ cursor: 'pointer' }}
+>
             <div className="sn-stat-top">
               <span>In Transit</span>
               <span className="sn-stat-symbol">02</span>
@@ -366,7 +365,11 @@ const downloadFilteredShipments = () => {
             <div className="sn-stat-bottom-line" />
           </article>
 
-          <article className="sn-shipment-stat sn-stat-delivered">
+          <article
+  className="sn-shipment-stat sn-stat-delivered"
+  onClick={() => setActiveStat('DELIVERED')}
+  style={{ cursor: 'pointer' }}
+>
             <div className="sn-stat-top">
               <span>Delivered</span>
               <span className="sn-stat-symbol">03</span>
@@ -376,7 +379,11 @@ const downloadFilteredShipments = () => {
             <div className="sn-stat-bottom-line" />
           </article>
 
-          <article className="sn-shipment-stat sn-stat-pending">
+          <article
+  className="sn-shipment-stat sn-stat-pending"
+  onClick={() => setActiveStat('PENDING')}
+  style={{ cursor: 'pointer' }}
+>
             <div className="sn-stat-top">
               <span>Pending</span>
               <span className="sn-stat-symbol">04</span>

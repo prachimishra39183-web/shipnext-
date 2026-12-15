@@ -1,10 +1,6 @@
 
 import { useEffect, useMemo, useState } from 'react';
-import {
-  Link,
-  useNavigate,
-  useOutletContext
-} from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Users } from 'lucide-react';
 import API_URL from '../config/api';
 import './AdminCustomers.css';
@@ -12,10 +8,11 @@ import './AdminCustomers.css';
 function AdminCustomers() {
   const [updatingCustomerId, setUpdatingCustomerId] = useState(null);
   const navigate = useNavigate();
-  const { pricingView } = useOutletContext();
-const [allShipments, setAllShipments] = useState([]);
+
+
   const [customers, setCustomers] = useState([]);
   const [search, setSearch] = useState('');
+  const [activeMetric, setActiveMetric] = useState('ALL');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selectedDocument, setSelectedDocument] = useState(null);
@@ -79,30 +76,24 @@ useEffect(() => {
         Authorization: `Bearer ${token}`,
       };
 
-      const [customersRes, shipmentsRes] = await Promise.all([
-        fetch(`${API_URL}/api/admin/customers`, { headers }),
-        fetch(`${API_URL}/api/admin/shipments`, { headers }),
-      ]);
+      const customersRes = await fetch(
+  `${API_URL}/api/admin/customers`,
+  { headers }
+);
 
-      const [customersData, shipmentsData] = await Promise.all([
-        customersRes.json(),
-        shipmentsRes.json(),
-      ]);
+const customersData = await customersRes.json();
 
-      if (!customersRes.ok || !shipmentsRes.ok) {
-        throw new Error('Unable to load customer or shipment records.');
-      }
+if (!customersRes.ok) {
+  throw new Error(
+    customersData.message || 'Unable to load customer records.'
+  );
+}
 
-      const customerRecords = Array.isArray(customersData)
-        ? customersData
-        : customersData.customers || customersData.data || [];
+const customerRecords = Array.isArray(customersData)
+  ? customersData
+  : customersData.customers || customersData.data || [];
 
-      const shipmentRecords = Array.isArray(shipmentsData)
-        ? shipmentsData
-        : shipmentsData.shipments || shipmentsData.data || [];
-
-      setCustomers(customerRecords);
-      setAllShipments(shipmentRecords);
+setCustomers(customerRecords);
     } catch (err) {
       setError(err.message || 'Something went wrong.');
     } finally {
@@ -121,52 +112,26 @@ useEffect(() => {
       }
     };
   }, [selectedDocument?.url]);
-const b2cCustomerIds = useMemo(() => {
-  return new Set(
-    allShipments
-      .filter((shipment) => {
-        const delhiveryType = String(
-          shipment.delhiveryAccountType || ''
-        ).trim().toUpperCase();
-
-        const ekartType = String(
-          shipment.ekartAccountType || ''
-        ).trim().toUpperCase();
-
-        const courier = String(
-          shipment.courierPartner || ''
-        ).trim().toUpperCase();
-
-        return !(
-          delhiveryType === 'B2B' ||
-          ekartType === 'B2B' ||
-          courier === 'SHIPPINGXPRESS'
-        );
-      })
-      .map((shipment) => shipment.customerId)
-      .filter(Boolean)
-  );
-}, [allShipments]);
-
-const activeCustomers = useMemo(() => {
-  if (pricingView !== 'B2C') return [];
-
-  return customers.filter((customer) =>
-    b2cCustomerIds.has(customer.id)
-  );
-}, [customers, b2cCustomerIds, pricingView]);
-
+ // SHOW ALL REGISTERED CUSTOMERS
+const activeCustomers = customers;
 const filteredCustomers = useMemo(() => {
   const query = search.trim().toLowerCase();
 
-  if (!query) return activeCustomers;
+  return activeCustomers.filter((customer) => {
+    const matchesSearch =
+      !query ||
+      (customer.name || '').toLowerCase().includes(query) ||
+      (customer.email || '').toLowerCase().includes(query) ||
+      (customer.phone || '').toLowerCase().includes(query);
 
-  return activeCustomers.filter((customer) =>
-    (customer.name || '').toLowerCase().includes(query) ||
-    (customer.email || '').toLowerCase().includes(query) ||
-    (customer.phone || '').toLowerCase().includes(query)
-  );
-}, [activeCustomers, search]);
+    const matchesStatus =
+      activeMetric === 'ALL' ||
+      (activeMetric === 'ACTIVE' && customer.isActive) ||
+      (activeMetric === 'INACTIVE' && !customer.isActive);
+
+    return matchesSearch && matchesStatus;
+  });
+}, [activeCustomers, search, activeMetric]);
 
   const formatCurrency = (amount) =>
     new Intl.NumberFormat('en-IN', {
@@ -432,15 +397,27 @@ const totalInactive = activeCustomers.length - totalActive;
             </div>
 
             <div className="sn-customer-metrics">
-              <div className="sn-customer-metric">
+              <div
+  className="sn-customer-metric"
+  onClick={() => setActiveMetric('ALL')}
+  style={{ cursor: 'pointer' }}
+>
                 <span>Total customers</span>
                 <strong>{customers.length}</strong>
               </div>
-              <div className="sn-customer-metric">
+              <div
+  className="sn-customer-metric"
+  onClick={() => setActiveMetric('ACTIVE')}
+  style={{ cursor: 'pointer' }}
+>
                 <span>Active accounts</span>
                 <strong>{totalActive}</strong>
               </div>
-              <div className="sn-customer-metric">
+            <div
+  className="sn-customer-metric"
+  onClick={() => setActiveMetric('INACTIVE')}
+  style={{ cursor: 'pointer' }}
+>
                 <span>Inactive accounts</span>
                 <strong>{customers.length - totalActive}</strong>
               </div>

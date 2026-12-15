@@ -1,4 +1,4 @@
-﻿ALTER TABLE "Shipment"
+ALTER TABLE "Shipment"
 ADD COLUMN "businessType" TEXT,
 ADD COLUMN "courierServiceType" TEXT;
 

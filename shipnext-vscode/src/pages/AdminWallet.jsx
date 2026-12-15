@@ -19,6 +19,8 @@ function AdminWallet() {
   });
 
   const [search, setSearch] = useState('');
+  const [activeWalletStat, setActiveWalletStat] = useState('ALL');
+const [activeTransactionStat, setActiveTransactionStat] = useState('ALL');
   // ADMIN WALLET CREDIT / DEBIT
   const [showAdjustmentConfirm, setShowAdjustmentConfirm] = useState(false);
  
@@ -134,6 +136,28 @@ setRefundLoading(false);
       )
     );
   }, [wallets, search]);
+
+  const filteredTransactions = useMemo(() => {
+  if (activeTransactionStat === 'CREDITS') {
+    return transactions.filter(
+      (item) => item.type === 'CREDIT'
+    );
+  }
+
+  if (activeTransactionStat === 'DEBITS') {
+    return transactions.filter(
+      (item) => item.type === 'DEBIT'
+    );
+  }
+
+  if (activeTransactionStat === 'REFUNDS') {
+    return transactions.filter(
+      (item) => item.type === 'REFUND'
+    );
+  }
+
+  return transactions;
+}, [transactions, activeTransactionStat]);
 
   const viewPaymentProof = async (requestId) => {
     try {
@@ -346,38 +370,123 @@ const confirmWalletAdjustment = async () => {
         )}
 
         
+            <section className="sn-wallet-stats">
+  <article
+    className={`sn-wallet-stat ${activeTransactionStat === 'CREDITS' ? 'active' : ''}`}
+    role="button"
+    tabIndex={0}
+    onClick={() => setActiveTransactionStat('CREDITS')}
+  >
+    <span className="sn-wallet-stat-icon sn-wallet-green">↗</span>
+    <p>Total Credits</p>
+    <h2>₹{Number(stats.totalCredits).toFixed(2)}</h2>
+    <small>Customer wallet inflow</small>
+  </article>
 
-        <section className="sn-wallet-stats">
-          <article className="sn-wallet-stat sn-wallet-stat-primary">
-            <span className="sn-wallet-stat-icon">₹</span>
-            <p>Total Wallet Balance</p>
-            <h2>₹{Number(stats.totalWalletBalance).toFixed(2)}</h2>
-            <small>Combined customer balance</small>
-          </article>
+  <article
+    className={`sn-wallet-stat ${activeTransactionStat === 'DEBITS' ? 'active' : ''}`}
+    role="button"
+    tabIndex={0}
+    onClick={() => setActiveTransactionStat('DEBITS')}
+  >
+    <span className="sn-wallet-stat-icon sn-wallet-red">↘</span>
+    <p>Total Debits</p>
+    <h2>₹{Number(stats.totalDebits).toFixed(2)}</h2>
+    <small>Customer wallet outflow</small>
+  </article>
 
-          <article className="sn-wallet-stat">
-            <span className="sn-wallet-stat-icon sn-wallet-green">↗</span>
-            <p>Total Credits</p>
-            <h2>₹{Number(stats.totalCredits).toFixed(2)}</h2>
-            <small>Wallet inflow</small>
-          </article>
+  <article
+    className={`sn-wallet-stat ${activeTransactionStat === 'REFUNDS' ? 'active' : ''}`}
+    role="button"
+    tabIndex={0}
+    onClick={() => setActiveTransactionStat('REFUNDS')}
+  >
+    <span className="sn-wallet-stat-icon sn-wallet-blue">↩</span>
+    <p>Total Refunds</p>
+    <h2>
+      ₹{transactions
+        .filter((item) => item.type === 'REFUND')
+        .reduce((sum, item) => sum + Number(item.amount || 0), 0)
+        .toFixed(2)}
+    </h2>
+    <small>Refunds credited to wallets</small>
+  </article>
 
-          <article className="sn-wallet-stat">
-            <span className="sn-wallet-stat-icon sn-wallet-red">↘</span>
-            <p>Total Debits</p>
-            <h2>₹{Number(stats.totalDebits).toFixed(2)}</h2>
-            <small>Wallet outflow</small>
-          </article>
+  <article
+    className={`sn-wallet-stat ${activeTransactionStat === 'ALL' ? 'active' : ''}`}
+    role="button"
+    tabIndex={0}
+    onClick={() => setActiveTransactionStat('ALL')}
+  >
+    <span className="sn-wallet-stat-icon">≋</span>
+    <p>Total Transactions</p>
+    <h2>{transactions.length}</h2>
+    <small>All recorded wallet activity</small>
+  </article>
+</section>
+       
 
-          <article className="sn-wallet-stat">
-            <span className="sn-wallet-stat-icon sn-wallet-blue">≋</span>
-            <p>Total Transactions</p>
-            <h2>{stats.totalTransactions}</h2>
-            <small>Recorded wallet activity</small>
-          </article>
-        </section>
-
+        
         <section className="sn-wallet-section">
+          <div className="sn-wallet-section-heading">
+            <div>
+              <span className="sn-wallet-eyebrow">FINANCIAL ACTIVITY</span>
+              <h2>Wallet Transaction History</h2>
+              <p>Latest recorded credits, debits and refunds.</p>
+            </div>
+            <span className="sn-wallet-count">{filteredTransactions.length} RECORDS</span>
+          </div>
+
+          {loading ? (
+            <div className="sn-wallet-empty">Loading transactions...</div>
+          ) : transactionError ? (
+            <div className="sn-wallet-empty">{transactionError}</div>
+          ) : filteredTransactions.length === 0 ? (
+            <div className="sn-wallet-empty">
+              <h3>No transactions yet</h3>
+              <p>Wallet credits, debits and refunds will appear here when recorded.</p>
+            </div>
+          ) : (
+            <div className="sn-wallet-table-wrap">
+              <table className="sn-wallet-table">
+                <thead>
+                  <tr>
+                    <th>Customer</th>
+                    <th>Type</th>
+                    <th>Amount</th>
+                    <th>Description</th>
+                    <th>Reference</th>
+                    <th>Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                 {filteredTransactions.map((transaction) => (
+                    <tr key={transaction.id}>
+                      <td>
+                        
+                          <small className="sn-wallet-subtext">{transaction.customer}</small>
+                        <small className="sn-wallet-subtext">{transaction.email}</small>
+                      </td>
+                      <td>
+                        <span className={`sn-wallet-type ${getTransactionColor(transaction.type)}`}>
+                          {transaction.type}
+                        </span>
+                      </td>
+                      <td className={`sn-wallet-amount ${getTransactionColor(transaction.type)}`}>
+                        {getTransactionSign(transaction.type)}
+                        ₹{Number(transaction.amount).toFixed(2)}
+                      </td>
+                      <td>{transaction.description || '—'}</td>
+                      <td>{transaction.reference || '—'}</td>
+                      <td>{formatDate(transaction.createdAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+ <section className="sn-wallet-section">
           <div className="sn-wallet-section-heading">
             <div>
               <span className="sn-wallet-eyebrow">CUSTOMER ACCOUNTS</span>
@@ -745,66 +854,6 @@ const confirmWalletAdjustment = async () => {
     </div>
   )}
 </section>
-        <section className="sn-wallet-section">
-          <div className="sn-wallet-section-heading">
-            <div>
-              <span className="sn-wallet-eyebrow">FINANCIAL ACTIVITY</span>
-              <h2>Wallet Transaction History</h2>
-              <p>Latest recorded credits, debits and refunds.</p>
-            </div>
-            <span className="sn-wallet-count">{transactions.length} RECORDS</span>
-          </div>
-
-          {loading ? (
-            <div className="sn-wallet-empty">Loading transactions...</div>
-          ) : transactionError ? (
-            <div className="sn-wallet-empty">{transactionError}</div>
-          ) : transactions.length === 0 ? (
-            <div className="sn-wallet-empty">
-              <h3>No transactions yet</h3>
-              <p>Wallet credits, debits and refunds will appear here when recorded.</p>
-            </div>
-          ) : (
-            <div className="sn-wallet-table-wrap">
-              <table className="sn-wallet-table">
-                <thead>
-                  <tr>
-                    <th>Customer</th>
-                    <th>Type</th>
-                    <th>Amount</th>
-                    <th>Description</th>
-                    <th>Reference</th>
-                    <th>Date</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {transactions.map((transaction) => (
-                    <tr key={transaction.id}>
-                      <td>
-                        
-                          <small className="sn-wallet-subtext">{transaction.customer}</small>
-                        <small className="sn-wallet-subtext">{transaction.email}</small>
-                      </td>
-                      <td>
-                        <span className={`sn-wallet-type ${getTransactionColor(transaction.type)}`}>
-                          {transaction.type}
-                        </span>
-                      </td>
-                      <td className={`sn-wallet-amount ${getTransactionColor(transaction.type)}`}>
-                        {getTransactionSign(transaction.type)}
-                        ₹{Number(transaction.amount).toFixed(2)}
-                      </td>
-                      <td>{transaction.description || '—'}</td>
-                      <td>{transaction.reference || '—'}</td>
-                      <td>{formatDate(transaction.createdAt)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-
         <footer className="sn-wallet-footer">
           <span>SHIPNEXT FINANCIAL OPERATIONS</span>
           <span>WALLET MANAGEMENT CONSOLE</span>

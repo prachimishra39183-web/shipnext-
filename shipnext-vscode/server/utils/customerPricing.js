@@ -1,28 +1,25 @@
 
 const roundMoney = (amount) =>
   Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
-
-
-
 function calculateCustomerCharges({
   shippingCharge,
   paymentMode,
   codAmount = 0,
   courier,
   courierRiskCharge = 0,
+  rateMaster = null,
+  riskType = 'OWNER_RISK',
+  productValue = 0,
 }) {
   const shipping = Number(shippingCharge);
   const mode = String(paymentMode || '').toUpperCase();
   const selectedCourier = String(courier || '').toUpperCase();
   const cod = Number(codAmount);
-  const riskCharge = Number(courierRiskCharge);
+  const value = Number(productValue);
+  const normalizedRiskType = String(riskType || 'OWNER_RISK').toUpperCase();
 
   if (!Number.isFinite(shipping) || shipping <= 0) {
     throw new Error('Invalid shipping charge.');
-  }
-
-  if (!Number.isFinite(riskCharge) || riskCharge < 0) {
-    throw new Error('Invalid courier risk charge.');
   }
 
   if (!['PREPAID', 'COD'].includes(mode)) {
@@ -35,47 +32,103 @@ function calculateCustomerCharges({
     );
   }
 
-  if (mode === 'PREPAID') {
-    const taxableAmount = shipping + riskCharge;
-    const gstAmount = roundMoney(taxableAmount * 0.18);
-
-    return {
-      paymentMode: 'PREPAID',
-      shippingCharge: roundMoney(shipping),
-      courierRiskCharge: roundMoney(riskCharge),
-      gstRate: 18,
-      gstAmount,
-      codFee: 0,
-      codAmount: 0,
-      totalPayable: roundMoney(taxableAmount + gstAmount),
-    };
+  if (!Number.isFinite(value) || value < 0) {
+    throw new Error('Invalid shipment value.');
   }
 
-  if (!Number.isFinite(cod) || cod <= 0) {
-    throw new Error('Please enter a valid COD amount.');
+  // GST applies ONLY to shipping charges.
+  const gstAmount = roundMoney(shipping * 0.18);
+
+  // ================================================
+  // COD FEE
+  // ================================================
+
+  let codFee = 0;
+
+  if (mode === 'COD') {
+    if (!Number.isFinite(cod) || cod <= 0) {
+      throw new Error('Please enter a valid COD amount.');
+    }
+
+    if (rateMaster) {
+      const matchingCodRule = (rateMaster.codRules || []).find(rule =>
+        rule.enabled &&
+        cod >= Number(rule.minOrderValue) &&
+        (
+          rule.maxOrderValue == null ||
+          cod <= Number(rule.maxOrderValue)
+        )
+      );
+
+      if (matchingCodRule) {
+        codFee =
+          String(matchingCodRule.type).toUpperCase() === 'FIXED'
+            ? Number(matchingCodRule.value)
+            : roundMoney(
+                cod * Number(matchingCodRule.value) / 100
+              );
+      }
+    } else {
+      // Normal customer fallback only.
+      codFee = cod <= 2000
+        ? 35
+        : roundMoney(cod * 0.015);
+    }
   }
 
-  const codFee = cod <= 2000
-    ? 35
-    : roundMoney(cod * 0.015);
+  codFee = roundMoney(codFee);
 
-  const roundedCodFee = roundMoney(codFee);
+  // ================================================
+  // COURIER RISK PROTECTION
+  // ================================================
 
-  const taxableAmount =
-    shipping + riskCharge + roundedCodFee;
+  let finalCourierRiskCharge = 0;
 
-  const gstAmount = roundMoney(taxableAmount * 0.18);
+  if (normalizedRiskType === 'COURIER_RISK') {
+    if (rateMaster) {
+      const matchingRiskRule = (rateMaster.riskRules || []).find(rule =>
+        rule.enabled &&
+        ['COURIER', 'COURIER_RISK'].includes(
+          String(rule.riskType).toUpperCase()
+        ) &&
+        value >= Number(rule.minOrderValue)
+      );
+
+      if (matchingRiskRule) {
+        finalCourierRiskCharge =
+          String(matchingRiskRule.type).toUpperCase() === 'FIXED'
+            ? Number(matchingRiskRule.value)
+            : roundMoney(
+                value * Number(matchingRiskRule.value) / 100
+              );
+      }
+    } else {
+      // Normal customer fallback only.
+      finalCourierRiskCharge = value > 500
+        ? roundMoney(value * 0.02)
+        : Number(courierRiskCharge || 0);
+    }
+  }
+
+  finalCourierRiskCharge = roundMoney(finalCourierRiskCharge);
+
+  // ================================================
+  // FINAL TOTAL
+  // ================================================
 
   return {
-    paymentMode: 'COD',
+    paymentMode: mode,
     shippingCharge: roundMoney(shipping),
-    courierRiskCharge: roundMoney(riskCharge),
+    courierRiskCharge: finalCourierRiskCharge,
     gstRate: 18,
     gstAmount,
-    codFee: roundedCodFee,
-    codAmount: roundMoney(cod),
+    codFee,
+    codAmount: mode === 'COD' ? roundMoney(cod) : 0,
     totalPayable: roundMoney(
-      taxableAmount + gstAmount
+      shipping +
+      gstAmount +
+      codFee +
+      finalCourierRiskCharge
     ),
   };
 }

@@ -22,6 +22,7 @@ function AdminBilling() {
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('ALL');
+  const [activeCard, setActiveCard] = useState('ALL');
 
   const loadInvoices = async () => {
     try {
@@ -54,24 +55,28 @@ function AdminBilling() {
 useEffect(() => {
   loadInvoices();
 }, [pricingView]);
-  const filteredInvoices = useMemo(() => {
-    return invoices.filter((invoice) => {
-      const term = search.toLowerCase();
+ const filteredInvoices = useMemo(() => {
+  return invoices.filter((invoice) => {
+    const term = search.toLowerCase();
 
-      const matchesSearch =
-        !term ||
-        invoice.invoiceNumber?.toLowerCase().includes(term) ||
-        invoice.docketNumber?.toLowerCase().includes(term) ||
-        invoice.customer?.name?.toLowerCase().includes(term) ||
-        invoice.refrensInvoiceNumber?.toLowerCase().includes(term);
+    const matchesSearch =
+      !term ||
+      invoice.invoiceNumber?.toLowerCase().includes(term) ||
+      invoice.docketNumber?.toLowerCase().includes(term) ||
+      invoice.customer?.name?.toLowerCase().includes(term) ||
+      invoice.refrensInvoiceNumber?.toLowerCase().includes(term);
 
-      const matchesStatus =
-        status === 'ALL' || invoice.paymentStatus === status;
+    const matchesStatus =
+      status === 'ALL' || invoice.paymentStatus === status;
 
-      return matchesSearch && matchesStatus;
-    });
-  }, [invoices, search, status]);
+    const matchesCard =
+      activeCard === 'ALL' ||
+      (activeCard === 'PENDING' && invoice.paymentStatus === 'PENDING') ||
+      (activeCard === 'FAILED' && invoice.refrensStatus === 'FAILED');
 
+    return matchesSearch && matchesStatus && matchesCard;
+  });
+}, [invoices, search, status, activeCard]);
   const formatCurrency = (value) =>
     new Intl.NumberFormat('en-IN', {
       style: 'currency',
@@ -111,31 +116,75 @@ useEffect(() => {
         </button>
       </div>
 
-      <div className="admin-billing-stats">
-        <div className="billing-stat-card">
-          <span>Total Invoices</span>
-          <strong>{invoices.length}</strong>
-          <ReceiptText />
-        </div>
+     <div className="admin-billing-stats">
+  <div
+    className={`billing-stat-card ${activeCard === 'ALL' ? 'active' : ''}`}
+    onClick={() => setActiveCard('ALL')}
+    role="button"
+    tabIndex={0}
+    onKeyDown={(event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        setActiveCard('ALL');
+      }
+    }}
+  >
+    <span>Total Invoices</span>
+    <strong>{invoices.length}</strong>
+    <ReceiptText />
+  </div>
 
-        <div className="billing-stat-card">
-          <span>Total Billed</span>
-          <strong>{formatCurrency(totalBilled)}</strong>
-          <IndianRupee />
-        </div>
+  <div
+    className={`billing-stat-card ${activeCard === 'BILLED' ? 'active' : ''}`}
+    onClick={() => setActiveCard('BILLED')}
+    role="button"
+    tabIndex={0}
+    onKeyDown={(event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        setActiveCard('BILLED');
+      }
+    }}
+  >
+    <span>Total Billed</span>
+    <strong>{formatCurrency(totalBilled)}</strong>
+    <IndianRupee />
+  </div>
 
-        <div className="billing-stat-card">
-          <span>Pending Payments</span>
-          <strong>{formatCurrency(pendingPayments)}</strong>
-          <Wallet />
-        </div>
+  <div
+    className={`billing-stat-card ${activeCard === 'PENDING' ? 'active' : ''}`}
+    onClick={() => setActiveCard('PENDING')}
+    role="button"
+    tabIndex={0}
+    onKeyDown={(event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        setActiveCard('PENDING');
+      }
+    }}
+  >
+    <span>Pending Payments</span>
+    <strong>{formatCurrency(pendingPayments)}</strong>
+    <Wallet />
+  </div>
 
-        <div className="billing-stat-card">
-          <span>Failed Refrens Syncs</span>
-          <strong>{failedSyncs}</strong>
-          <AlertCircle />
-        </div>
-      </div>
+  <div
+    className={`billing-stat-card ${activeCard === 'FAILED' ? 'active' : ''}`}
+    onClick={() => setActiveCard('FAILED')}
+    role="button"
+    tabIndex={0}
+    onKeyDown={(event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        setActiveCard('FAILED');
+      }
+    }}
+  >
+    <span>Failed Refrens Syncs</span>
+    <strong>{failedSyncs}</strong>
+    <AlertCircle />
+  </div>
+</div>
 
       <div className="admin-billing-toolbar">
         <div className="billing-search">

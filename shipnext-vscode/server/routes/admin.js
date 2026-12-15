@@ -83,14 +83,9 @@ router.get(
       if (!businessType) return;
 
       const customers = await prisma.user.findMany({
-        where: {
-          role: 'CUSTOMER',
-          shipments: {
-            some: {
-              businessType,
-            },
-          },
-        },
+     where: {
+  role: 'CUSTOMER',
+},
         select: {
           id: true,
           name: true,
@@ -124,11 +119,11 @@ router.get(
       });
 
       return res.json({
-        success: true,
-        businessType,
-        totalCustomers: customers.length,
-        customers,
-      });
+  success: true,
+  businessType,
+  totalCustomers: customers.length,
+  customers,
+});
     } catch (error) {
       console.error('Admin customers error:', error);
 

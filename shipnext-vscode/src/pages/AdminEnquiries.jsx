@@ -15,6 +15,7 @@ function AdminEnquiries() {
     resolved: 0,
   });
   const [search, setSearch] = useState('');
+  const [activeStat, setActiveStat] = useState('ALL');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [updatingId, setUpdatingId] = useState('');
@@ -59,11 +60,11 @@ function AdminEnquiries() {
   }, []);
 
   const filteredEnquiries = useMemo(() => {
-    const query = search.trim().toLowerCase();
+  const query = search.trim().toLowerCase();
 
-    if (!query) return enquiries;
-
-    return enquiries.filter((enquiry) =>
+  return enquiries.filter((enquiry) => {
+    const matchesSearch =
+      !query ||
       [
         enquiry.name,
         enquiry.email,
@@ -71,9 +72,16 @@ function AdminEnquiries() {
         enquiry.message,
       ].some((value) =>
         String(value || '').toLowerCase().includes(query)
-      )
-    );
-  }, [enquiries, search]);
+      );
+
+    const matchesStatus =
+      activeStat === 'ALL' ||
+      (activeStat === 'NEW' && !enquiry.isResolved) ||
+      (activeStat === 'RESOLVED' && enquiry.isResolved);
+
+    return matchesSearch && matchesStatus;
+  });
+}, [enquiries, search, activeStat]);
 
   const updateStatus = async (id, isResolved) => {
     try {
@@ -155,43 +163,75 @@ function AdminEnquiries() {
 
 
         <section className="sn-enquiries-stats">
-          <article className="sn-enquiries-stat stat-total">
-            <div className="sn-enquiries-stat-top">
-              <span>Total Enquiries</span>
-              <b className="stat-icon">Σ</b>
-            </div>
-            <h2>{stats.total}</h2>
-            <small>All submitted enquiries</small>
-          </article>
+  <article
+    className={`sn-enquiries-stat stat-total ${activeStat === 'ALL' ? 'active' : ''}`}
+    role="button"
+    tabIndex={0}
+    onClick={() => setActiveStat('ALL')}
+    onKeyDown={(e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setActiveStat('ALL');
+      }
+    }}
+  >
+    <div className="sn-enquiries-stat-top">
+      <span>Total Enquiries</span>
+      <b className="stat-icon">Σ</b>
+    </div>
+    <h2>{stats.total}</h2>
+    <small>All submitted enquiries</small>
+  </article>
 
-          <article className="sn-enquiries-stat">
-            <div className="sn-enquiries-stat-top">
-              <span>New Enquiries</span>
-              <b className="stat-icon stat-orange">✦</b>
-            </div>
-            <h2>{stats.new}</h2>
-            <small>Awaiting resolution</small>
-          </article>
+  <article
+    className={`sn-enquiries-stat ${activeStat === 'NEW' ? 'active' : ''}`}
+    role="button"
+    tabIndex={0}
+    onClick={() => setActiveStat('NEW')}
+    onKeyDown={(e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setActiveStat('NEW');
+      }
+    }}
+  >
+    <div className="sn-enquiries-stat-top">
+      <span>New Enquiries</span>
+      <b className="stat-icon stat-orange">✦</b>
+    </div>
+    <h2>{stats.new}</h2>
+    <small>Awaiting resolution</small>
+  </article>
 
-          <article className="sn-enquiries-stat">
-            <div className="sn-enquiries-stat-top">
-              <span>In Progress</span>
-              <b className="stat-icon stat-blue">◷</b>
-            </div>
-            <h2>{stats.inProgress}</h2>
-            <small>Currently being handled</small>
-          </article>
+  <article className="sn-enquiries-stat stat-disabled" aria-disabled="true">
+    <div className="sn-enquiries-stat-top">
+      <span>In Progress</span>
+      <b className="stat-icon stat-blue">◷</b>
+    </div>
+    <h2>{stats.inProgress}</h2>
+    <small>Currently being handled</small>
+  </article>
 
-          <article className="sn-enquiries-stat">
-            <div className="sn-enquiries-stat-top">
-              <span>Resolved</span>
-              <b className="stat-icon stat-green">✓</b>
-            </div>
-            <h2>{stats.resolved}</h2>
-            <small>Successfully completed</small>
-          </article>
-        </section>
-
+  <article
+    className={`sn-enquiries-stat ${activeStat === 'RESOLVED' ? 'active' : ''}`}
+    role="button"
+    tabIndex={0}
+    onClick={() => setActiveStat('RESOLVED')}
+    onKeyDown={(e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setActiveStat('RESOLVED');
+      }
+    }}
+  >
+    <div className="sn-enquiries-stat-top">
+      <span>Resolved</span>
+      <b className="stat-icon stat-green">✓</b>
+    </div>
+    <h2>{stats.resolved}</h2>
+    <small>Successfully completed</small>
+  </article>
+</section>
         <section className="sn-enquiries-section">
           <div className="sn-enquiries-section-heading">
             <div>

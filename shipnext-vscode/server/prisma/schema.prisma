@@ -659,7 +659,7 @@ slabCalculationMethod String @default("MATCHING")
   assignments     CustomerRateAssignment[]
   history         RateMasterHistory[]
   codRules        RateMasterCodRule[]
-
+riskRules       RateMasterRiskRule[]
   @@index([customerId, courierPartner, shippingMode, zone])
   @@index([isActive])
 }
@@ -756,6 +756,20 @@ model RateMasterCodRule {
   enabled      Boolean  @default(true)
 
   rateMaster   RateMaster @relation(fields: [rateMasterId], references: [id], onDelete: Cascade)
+
+  @@index([rateMasterId])
+}
+
+model RateMasterRiskRule {
+  id            String   @id @default(uuid())
+  rateMasterId  String
+  riskType      String
+  minOrderValue Decimal  @db.Decimal(12, 2)
+  type          String
+  value         Decimal  @db.Decimal(12, 2)
+  enabled       Boolean  @default(true)
+
+  rateMaster RateMaster @relation(fields: [rateMasterId], references: [id], onDelete: Cascade)
 
   @@index([rateMasterId])
 }

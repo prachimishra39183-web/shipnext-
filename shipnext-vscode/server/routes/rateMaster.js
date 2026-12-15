@@ -31,6 +31,9 @@ const cardInclude = {
   charges: true,
   codRules: {
     orderBy: { minOrderValue: 'asc' }
+  },
+   riskRules: {
+    orderBy: { minOrderValue: 'asc' }
   }
 };
 
@@ -182,6 +185,24 @@ function validateCard(data) {
       return 'COD pricing ranges must not overlap.';
     }
   }
+  // Validate Risk Protection rules
+if (data.riskRules !== undefined && !Array.isArray(data.riskRules)) {
+  return 'Invalid Risk Protection rules.';
+}
+
+for (const rule of data.riskRules || []) {
+  if (
+    !['OWNER', 'COURIER'].includes(rule.riskType) ||
+    !CHARGE_TYPES.includes(rule.type) ||
+    !Number.isFinite(Number(rule.minOrderValue)) ||
+    Number(rule.minOrderValue) < 0 ||
+    !Number.isFinite(Number(rule.value)) ||
+    Number(rule.value) < 0 ||
+    (rule.enabled !== undefined && typeof rule.enabled !== 'boolean')
+  ) {
+    return 'One or more Risk Protection rules are invalid.';
+  }
+}
   if (
     data.isActive !== undefined &&
     typeof data.isActive !== 'boolean'
@@ -234,6 +255,15 @@ function prepareCodRules(data) {
       rule.maxOrderValue === '' || rule.maxOrderValue === null
         ? null
         : Number(rule.maxOrderValue),
+    type: rule.type,
+    value: Number(rule.value),
+    enabled: rule.enabled !== false
+  }));
+}
+function prepareRiskRules(data) {
+  return (data.riskRules || []).map(rule => ({
+    riskType: rule.riskType,
+    minOrderValue: Number(rule.minOrderValue),
     type: rule.type,
     value: Number(rule.value),
     enabled: rule.enabled !== false
@@ -318,6 +348,16 @@ codRules: rate.codRules.map(rule => ({
   value: Number(rule.value),
   enabled: rule.enabled
 })),
+
+riskRules: (rate.riskRules || []).map(rule => ({
+  id: rule.id,
+  riskType: rule.riskType,
+  minOrderValue: Number(rule.minOrderValue),
+  type: rule.type,
+  value: Number(rule.value),
+  enabled: rule.enabled
+})),
+
 assignments: rate.assignments
       }));
 
@@ -426,6 +466,9 @@ router.put(
         await tx.rateMasterCodRule.deleteMany({
   where: { rateMasterId: req.params.id }
 });
+await tx.rateMasterRiskRule.deleteMany({
+  where: { rateMasterId: req.params.id }
+});
 
         const updated = await tx.rateMaster.update({
           where: { id: req.params.id },
@@ -442,6 +485,9 @@ charges: {
 },
 codRules: {
   create: prepareCodRules(req.body)
+},
+riskRules: {
+  create: prepareRiskRules(req.body)
 }
           },
           include: cardInclude
@@ -786,6 +832,21 @@ router.get(
         enabled: true,
       },
     },
+    riskRules: {
+  where: {
+    enabled: true,
+  },
+  orderBy: {
+    minOrderValue: 'asc',
+  },
+  select: {
+    riskType: true,
+    type: true,
+    value: true,
+    minOrderValue: true,
+    enabled: true,
+  },
+},
   },
 },
             couriers: {
@@ -997,7 +1058,11 @@ router.post(
 },
 codRules: {
   create: prepareCodRules(req.body)
+},
+riskRules: {
+  create: prepareRiskRules(req.body)
 }
+
             },
             include: cardInclude
           });

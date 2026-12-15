@@ -20,7 +20,7 @@ function AdminRazorpaySettlements() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
-
+const [activeCard, setActiveCard] = useState('ALL');
   const token = sessionStorage.getItem('shipnextToken');
 
   const fetchSettlements = useCallback(async (isRefresh = false) => {
@@ -78,6 +78,27 @@ function AdminRazorpaySettlements() {
     };
   }, [settlements]);
 
+  const filteredSettlements = useMemo(() => {
+  return settlements.filter((item) => {
+    const itemStatus = String(item.status || '').toLowerCase();
+
+    switch (activeCard) {
+      case 'SETTLED':
+        return itemStatus === 'processed';
+
+      case 'PENDING':
+        return ['created', 'pending'].includes(itemStatus);
+
+      case 'PROCESSED':
+        return itemStatus === 'processed';
+
+      case 'ALL':
+      default:
+        return true;
+    }
+  });
+}, [settlements, activeCard]);
+
   const formatAmount = amount =>
     `₹${(Number(amount || 0) / 100).toLocaleString('en-IN', {
       minimumFractionDigits: 2,
@@ -133,46 +154,89 @@ function AdminRazorpaySettlements() {
         <div className="sn-rzp-error">{error}</div>
       )}
 
-      <section className="sn-rzp-stats">
+    <section className="sn-rzp-stats">
 
-        <article className="sn-rzp-stat primary">
-          <span className="sn-rzp-stat-icon">
-            <IndianRupee size={21} />
-          </span>
-          <p>Total Settled</p>
-          <h2>{formatAmount(stats.settled * 100)}</h2>
-          <small>Successfully processed settlements</small>
-        </article>
+  <article
+    className={`sn-rzp-stat primary ${activeCard === 'SETTLED' ? 'active' : ''}`}
+    onClick={() => setActiveCard('SETTLED')}
+    role="button"
+    tabIndex={0}
+    onKeyDown={(e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setActiveCard('SETTLED');
+      }
+    }}
+  >
+    <span className="sn-rzp-stat-icon">
+      <IndianRupee size={21} />
+    </span>
+    <p>Total Settled</p>
+    <h2>{formatAmount(stats.settled * 100)}</h2>
+    <small>Successfully processed settlements</small>
+  </article>
 
-        <article className="sn-rzp-stat">
-          <span className="sn-rzp-stat-icon">
-            <Clock3 size={21} />
-          </span>
-          <p>Pending Settlements</p>
-          <h2>{formatAmount(stats.pending * 100)}</h2>
-          <small>Awaiting processing</small>
-        </article>
+  <article
+    className={`sn-rzp-stat ${activeCard === 'PENDING' ? 'active' : ''}`}
+    onClick={() => setActiveCard('PENDING')}
+    role="button"
+    tabIndex={0}
+    onKeyDown={(e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setActiveCard('PENDING');
+      }
+    }}
+  >
+    <span className="sn-rzp-stat-icon">
+      <Clock3 size={21} />
+    </span>
+    <p>Pending Settlements</p>
+    <h2>{formatAmount(stats.pending * 100)}</h2>
+    <small>Awaiting processing</small>
+  </article>
 
-        <article className="sn-rzp-stat">
-          <span className="sn-rzp-stat-icon">
-            <CheckCircle2 size={21} />
-          </span>
-          <p>Processed Settlements</p>
-          <h2>{stats.settledCount}</h2>
-          <small>Successfully completed records</small>
-        </article>
+  <article
+    className={`sn-rzp-stat ${activeCard === 'PROCESSED' ? 'active' : ''}`}
+    onClick={() => setActiveCard('PROCESSED')}
+    role="button"
+    tabIndex={0}
+    onKeyDown={(e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setActiveCard('PROCESSED');
+      }
+    }}
+  >
+    <span className="sn-rzp-stat-icon">
+      <CheckCircle2 size={21} />
+    </span>
+    <p>Processed Settlements</p>
+    <h2>{stats.settledCount}</h2>
+    <small>Successfully completed records</small>
+  </article>
 
-        <article className="sn-rzp-stat">
-          <span className="sn-rzp-stat-icon">
-            <ReceiptText size={21} />
-          </span>
-          <p>Total Records</p>
-          <h2>{stats.total}</h2>
-          <small>Records returned by Razorpay</small>
-        </article>
+  <article
+    className={`sn-rzp-stat ${activeCard === 'ALL' ? 'active' : ''}`}
+    onClick={() => setActiveCard('ALL')}
+    role="button"
+    tabIndex={0}
+    onKeyDown={(e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setActiveCard('ALL');
+      }
+    }}
+  >
+    <span className="sn-rzp-stat-icon">
+      <ReceiptText size={21} />
+    </span>
+    <p>Total Records</p>
+    <h2>{stats.total}</h2>
+    <small>Records returned by Razorpay</small>
+  </article>
 
-      </section>
-
+</section>
       <section className="sn-rzp-info">
         <div className="sn-rzp-info-icon">
           <Wallet size={21} />

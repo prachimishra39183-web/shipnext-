@@ -456,19 +456,21 @@ const customerRateAssignment =
           courierPartner: true,
         },
       },
-      rateMaster: {
-        include: {
-          slabs: {
-            include: {
-              zoneRates: true,
-            },
-            orderBy: {
-              startsAfterWeightGrams: 'asc',
-            },
-          },
-          charges: true,
-        },
+     rateMaster: {
+  include: {
+    slabs: {
+      include: {
+        zoneRates: true,
       },
+      orderBy: {
+        startsAfterWeightGrams: 'asc',
+      },
+    },
+    charges: true,
+    codRules: true,
+    riskRules: true,
+  },
+},
     },
   });
 
@@ -578,21 +580,134 @@ if (!isCourierAssigned) {
           });
         }
 
-        return res.json({
-          success: true,
-          courier,
-          mode,
-          weight: weightKg,
-          total: shippingCharge,
-          base: shippingCharge,
-          additionalSlabs: 0,
-          additionalCharge: 0,
-          pricingBasis: 'RATE_MASTER',
-          rateMasterName: rateMaster.name,
-          deliveryZone,
-          slabCalculationMethod: rateMaster.slabCalculationMethod,
-          message: 'Your assigned shipping rate was calculated successfully.',
-        });
+       // ================================================
+// CALCULATE GST — ONLY ON SHIPPING CHARGE
+// ================================================
+
+const gstAmount = Number(
+  (shippingCharge * 0.18).toFixed(2)
+);
+
+// ================================================
+// CALCULATE COD CHARGE FROM RATE MASTER
+// ================================================
+
+let codFee = 0;
+
+if (paymentMode === 'COD') {
+  const matchingCodRule = (rateMaster.codRules || []).find(rule =>
+    rule.enabled &&
+    codAmount >= Number(rule.minOrderValue) &&
+    (
+      rule.maxOrderValue == null ||
+      codAmount <= Number(rule.maxOrderValue)
+    )
+  );
+
+  if (matchingCodRule) {
+    codFee = matchingCodRule.type === 'FIXED'
+      ? Number(matchingCodRule.value)
+      : Number(
+          (
+            codAmount * Number(matchingCodRule.value) / 100
+          ).toFixed(2)
+        );
+  }
+}
+
+// ================================================
+// CALCULATE COURIER / OWNER RISK PROTECTION
+// ================================================
+
+const productValue = Number(
+  req.body.shipmentValue ?? req.body.productValue ?? 0
+);
+
+const requestedRiskType = String(
+  req.body.riskType || ''
+).toUpperCase();
+
+const selectedRiskType =
+  requestedRiskType === 'COURIER_RISK'
+    ? 'COURIER'
+    : requestedRiskType === 'OWNER_RISK'
+      ? 'OWNER'
+      : null;
+
+let riskCharge = 0;
+
+if (
+  selectedRiskType &&
+  Number.isFinite(productValue) &&
+  productValue > 0
+) {
+  const matchingRiskRule = (rateMaster.riskRules || []).find(rule =>
+    rule.enabled &&
+    rule.riskType === selectedRiskType &&
+    productValue >= Number(rule.minOrderValue)
+  );
+
+  if (matchingRiskRule) {
+    riskCharge = matchingRiskRule.type === 'FIXED'
+      ? Number(matchingRiskRule.value)
+      : Number(
+          (
+            productValue * Number(matchingRiskRule.value) / 100
+          ).toFixed(2)
+        );
+  }
+}
+
+// ================================================
+// FINAL PAYABLE AMOUNT
+// ================================================
+
+codFee = Number(codFee.toFixed(2));
+riskCharge = Number(riskCharge.toFixed(2));
+
+const totalPayable = Number(
+  (
+    shippingCharge +
+    gstAmount +
+    codFee +
+    riskCharge
+  ).toFixed(2)
+);
+
+return res.json({
+  success: true,
+  courier,
+  mode,
+  weight: weightKg,
+
+  shippingCharge,
+  base: shippingCharge,
+
+  gstRate: 18,
+  gstAmount,
+
+  paymentMode,
+  codAmount: paymentMode === 'COD' ? codAmount : 0,
+  codFee,
+  codCharge: codFee,
+
+  riskType: requestedRiskType,
+  ownerRiskCharge: riskCharge,
+  courierRiskCharge: riskCharge,
+
+  total: totalPayable,
+  totalPayable,
+
+  additionalSlabs: 0,
+  additionalCharge: 0,
+
+  pricingBasis: 'RATE_MASTER',
+  rateMasterName: rateMaster.name,
+  deliveryZone,
+  slabCalculationMethod: rateMaster.slabCalculationMethod,
+
+  message: 'Your assigned shipping rate was calculated successfully.',
+});
       }
 
       // No assigned Rate Master: use existing courier pricing.
@@ -913,6 +1028,8 @@ if (
                   },
                 },
                 charges: true,
+                 codRules: true,
+    riskRules: true,
               },
             },
           },
@@ -1023,12 +1140,15 @@ if (
             message: 'The assigned Rate Master has an invalid shipping rate.',
           });
         }
-     const customerCharges = calculateCustomerCharges({
+   
+        const customerCharges = calculateCustomerCharges({
   shippingCharge: rateMasterShippingCharge,
   paymentMode,
   codAmount: draft.codAmount,
   courier: requestedCourier,
-  courierRiskCharge,
+  rateMaster: customerRateAssignment?.rateMaster || null,
+  riskType: draft.riskType,
+  productValue: draft.productValue,
 });
         // Save the customer's assigned Rate Master price
         await prisma.shipmentDraft.update({
@@ -1141,11 +1261,13 @@ if (
       });
 
    const customerCharges = calculateCustomerCharges({
-  shippingCharge: Number(shippingCharge),
+  shippingCharge: rateMasterShippingCharge,
   paymentMode,
   codAmount: draft.codAmount,
   courier: requestedCourier,
-  courierRiskCharge,
+  rateMaster: customerRateAssignment?.rateMaster || null,
+  riskType: draft.riskType,
+  productValue: draft.productValue,
 });
 return res.json({
   success: true,
@@ -2929,6 +3051,8 @@ const customerRateAssignment =
             },
           },
           charges: true,
+            codRules: true,
+    riskRules: true,
         },
       },
     },
@@ -3114,7 +3238,10 @@ if (!Number.isFinite(grossCharge) || grossCharge <= 0) {
   error.code = 'INVALID_SHIPPING_CHARGE';
   throw error;
 }
-// Recalculate Owner Risk from the saved draft.
+// ================================================
+// VALIDATE RISK TYPE AND SHIPMENT VALUE
+// ================================================
+
 const normalizedRiskType = String(
   draft.riskType || 'OWNER_RISK'
 ).toUpperCase();
@@ -3133,41 +3260,113 @@ if (!Number.isFinite(productValue) || productValue <= 0) {
   throw error;
 }
 
-const ownerRiskCharge =
-  normalizedRiskType === 'COURIER_RISK' && productValue > 500
-    ? Number((productValue * 0.02).toFixed(2))
-    : 0;
+// ================================================
+// CALCULATE RISK PROTECTION
+// ================================================
+
+const selectedRiskType =
+  normalizedRiskType === 'COURIER_RISK'
+    ? 'COURIER'
+    : 'OWNER';
+
+const rateMaster = customerRateAssignment?.rateMaster;
+
+const matchingRiskRule = (rateMaster?.riskRules || []).find(rule =>
+  rule.enabled &&
+  rule.riskType === selectedRiskType &&
+  productValue >= Number(rule.minOrderValue)
+);
+
+let ownerRiskCharge = 0;
+
+if (matchingRiskRule) {
+  ownerRiskCharge =
+    matchingRiskRule.type === 'FIXED'
+      ? Number(matchingRiskRule.value)
+      : Number(
+          (
+            productValue * Number(matchingRiskRule.value) / 100
+          ).toFixed(2)
+        );
+} else if (!rateMaster && normalizedRiskType === 'COURIER_RISK') {
+  // Normal customer fallback only.
+  ownerRiskCharge =
+    productValue > 500
+      ? Number((productValue * 0.02).toFixed(2))
+      : 0;
+}
+
+ownerRiskCharge = Number(ownerRiskCharge.toFixed(2));
+
+// ================================================
+// VALIDATE COD AMOUNT
+// ================================================
 
 const isCod = draft.paymentMode === 'COD';
-const codAmount = isCod ? Number(draft.codAmount || 0) : null;
 
-if (isCod && (!Number.isFinite(codAmount) || codAmount <= 0)) {
+const codAmount = isCod
+  ? Number(draft.codAmount || 0)
+  : null;
+
+if (
+  isCod &&
+  (!Number.isFinite(codAmount) || codAmount <= 0)
+) {
   const error = new Error('Please enter a valid COD amount.');
   error.code = 'INVALID_COD_AMOUNT';
   throw error;
 }
 
-const codCharge = isCod
-  ? (codAmount <= 2000 ? 35 : Number((codAmount * 0.015).toFixed(2)))
-  : 0;
+// ================================================
+// CALCULATE COD FEE
+// ================================================
+
+let codCharge = 0;
+
+if (isCod) {
+  const matchingCodRule = (rateMaster?.codRules || []).find(rule =>
+    rule.enabled &&
+    codAmount >= Number(rule.minOrderValue) &&
+    (
+      rule.maxOrderValue == null ||
+      codAmount <= Number(rule.maxOrderValue)
+    )
+  );
+
+  if (matchingCodRule) {
+    codCharge =
+      matchingCodRule.type === 'FIXED'
+        ? Number(matchingCodRule.value)
+        : Number(
+            (
+              codAmount * Number(matchingCodRule.value) / 100
+            ).toFixed(2)
+          );
+  } else if (!rateMaster) {
+    // Normal customer fallback only.
+    codCharge =
+      codAmount <= 2000
+        ? 35
+        : Number((codAmount * 0.015).toFixed(2));
+  }
+}
+
+codCharge = Number(codCharge.toFixed(2));
 
 const codNetAmount = isCod
   ? Number((codAmount - codCharge).toFixed(2))
   : null;
 
-// Prepaid: shipping + 18% GST.
-// COD: shipping + COD service fee, without GST.
-// Both PREPAID and COD: charge 18% GST.
-// GST applies to shipping + courier risk + COD fee.
+// ================================================
+// GST — ONLY ON SHIPPING CHARGE
+// ================================================
 
-const taxableAmount = Number(
-  (grossCharge + ownerRiskCharge + codCharge).toFixed(2)
-);
+const taxableAmount = Number(grossCharge.toFixed(2));
 
 const gstRate = 18;
 
 const totalTax = Number(
-  (taxableAmount * gstRate / 100).toFixed(2)
+  (grossCharge * gstRate / 100).toFixed(2)
 );
 
 const cgstAmount = isIntraState
@@ -3182,9 +3381,29 @@ const igstAmount = isIntraState
   ? 0
   : totalTax;
 
+// ================================================
+// FINAL BOOKING AMOUNT
+// ================================================
+
 const amount = Number(
-  (taxableAmount + totalTax).toFixed(2)
+  (
+    grossCharge +
+    totalTax +
+    codCharge +
+    ownerRiskCharge
+  ).toFixed(2)
 );
+
+console.log('FINAL BOOKING CHARGE BREAKDOWN:', {
+  shippingCharge: grossCharge,
+  gstAmount: totalTax,
+  codAmount,
+  codCharge,
+  riskType: normalizedRiskType,
+  ownerRiskCharge,
+  totalPayable: amount,
+  pricingBasis,
+});
 // Generate shipment identifiers before creating wallet transactions.
 const trackingId = generateTrackingId();
 

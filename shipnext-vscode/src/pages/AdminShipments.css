@@ -1633,3 +1633,16 @@
     grid-template-columns: 1fr;
   }
 }
+.sn-shipment-stat {
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.sn-shipment-stat:hover {
+  transform: translateY(-4px);
+}
+
+.sn-shipment-stat:active {
+  transform: scale(0.98);
+}

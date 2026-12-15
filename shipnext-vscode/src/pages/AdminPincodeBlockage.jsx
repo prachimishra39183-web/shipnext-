@@ -56,6 +56,7 @@ const [csvSaving, setCsvSaving] = useState(false);
 
   const [search, setSearch] = useState('');
   const [filterCourier, setFilterCourier] = useState('ALL');
+  const [activeStat, setActiveStat] = useState('ALL');
 
   const token = sessionStorage.getItem('shipnextToken');
 
@@ -97,25 +98,38 @@ const [csvSaving, setCsvSaving] = useState(false);
     () => new Set(blockedPincodes.map((item) => item.pincode)).size,
     [blockedPincodes]
   );
+  const uniqueCourierPartners = useMemo(() => {
+  return new Set(
+    blockedPincodes
+      .map((item) => String(item.courierPartner || 'ALL').toUpperCase())
+      .filter((partner) => partner !== 'ALL')
+  ).size;
+}, [blockedPincodes]);
 
-  const filteredPincodes = useMemo(() => {
-    return blockedPincodes.filter((item) => {
-      const courier = String(
-        item.courierPartner || 'ALL'
-      ).toUpperCase();
+const filteredPincodes = useMemo(() => {
+  return blockedPincodes.filter((item) => {
+    const courier = String(
+      item.courierPartner || 'ALL'
+    ).toUpperCase();
 
-      const matchesCourier =
-        filterCourier === 'ALL' || courier === filterCourier;
+    const matchesCourier =
+      filterCourier === 'ALL' || courier === filterCourier;
 
-      const matchesSearch =
-        String(item.pincode).includes(search.trim()) ||
-        String(item.reason || '')
-          .toLowerCase()
-          .includes(search.trim().toLowerCase());
+    const matchesSearch =
+      String(item.pincode).includes(search.trim()) ||
+      String(item.reason || '')
+        .toLowerCase()
+        .includes(search.trim().toLowerCase());
 
-      return matchesCourier && matchesSearch;
-    });
-  }, [blockedPincodes, filterCourier, search]);
+    const matchesStat =
+      activeStat === 'ALL' ||
+      activeStat === 'UNIQUE' ||
+      activeStat === 'RECORDS' ||
+      (activeStat === 'COURIERS' && courier !== 'ALL');
+
+    return matchesCourier && matchesSearch && matchesStat;
+  });
+}, [blockedPincodes, filterCourier, search, activeStat]);
 
   const handleBlock = async (e) => {
     e.preventDefault();
@@ -450,38 +464,94 @@ const handleCsvBlock = async () => {
         </div>
       )}
 
-      {/* SUMMARY */}
-      <section className="sn-pincode-stats">
-        <div className="sn-pincode-stat">
-          <span className="sn-pincode-stat-icon">
-            <MapPin size={20} />
-          </span>
-          <div>
-            <small>Unique PIN Codes</small>
-            <strong>{uniquePincodes}</strong>
-          </div>
-        </div>
+    {/* SUMMARY */}
+<section className="sn-pincode-stats">
 
-        <div className="sn-pincode-stat">
-          <span className="sn-pincode-stat-icon gold">
-            <ShieldBan size={20} />
-          </span>
-          <div>
-            <small>Blockage Records</small>
-            <strong>{blockedPincodes.length}</strong>
-          </div>
-        </div>
+  <div
+    className={`sn-pincode-stat ${activeStat === 'UNIQUE' ? 'active' : ''}`}
+    onClick={() => {
+      setActiveStat(activeStat === 'UNIQUE' ? 'ALL' : 'UNIQUE');
+      setSearch('');
+      setFilterCourier('ALL');
+    }}
+    role="button"
+    tabIndex={0}
+    onKeyDown={(e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setActiveStat(activeStat === 'UNIQUE' ? 'ALL' : 'UNIQUE');
+        setSearch('');
+        setFilterCourier('ALL');
+      }
+    }}
+  >
+    <span className="sn-pincode-stat-icon">
+      <MapPin size={20} />
+    </span>
+    <div>
+      <small>Unique PIN Codes</small>
+      <strong>{uniquePincodes}</strong>
+      <small>Click to view records</small>
+    </div>
+  </div>
 
-        <div className="sn-pincode-stat">
-          <span className="sn-pincode-stat-icon purple">
-            <Building2 size={20} />
-          </span>
-          <div>
-            <small>Courier Partners</small>
-            <strong>4</strong>
-          </div>
-        </div>
-      </section>
+  <div
+    className={`sn-pincode-stat ${activeStat === 'RECORDS' ? 'active' : ''}`}
+    onClick={() => {
+      setActiveStat(activeStat === 'RECORDS' ? 'ALL' : 'RECORDS');
+      setSearch('');
+      setFilterCourier('ALL');
+    }}
+    role="button"
+    tabIndex={0}
+    onKeyDown={(e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setActiveStat(activeStat === 'RECORDS' ? 'ALL' : 'RECORDS');
+        setSearch('');
+        setFilterCourier('ALL');
+      }
+    }}
+  >
+    <span className="sn-pincode-stat-icon gold">
+      <ShieldBan size={20} />
+    </span>
+    <div>
+      <small>Blockage Records</small>
+      <strong>{blockedPincodes.length}</strong>
+      <small>Click to view records</small>
+    </div>
+  </div>
+
+  <div
+    className={`sn-pincode-stat ${activeStat === 'COURIERS' ? 'active' : ''}`}
+    onClick={() => {
+      setActiveStat(activeStat === 'COURIERS' ? 'ALL' : 'COURIERS');
+      setSearch('');
+      setFilterCourier('ALL');
+    }}
+    role="button"
+    tabIndex={0}
+    onKeyDown={(e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setActiveStat(activeStat === 'COURIERS' ? 'ALL' : 'COURIERS');
+        setSearch('');
+        setFilterCourier('ALL');
+      }
+    }}
+  >
+    <span className="sn-pincode-stat-icon purple">
+      <Building2 size={20} />
+    </span>
+    <div>
+      <small>Courier Partners</small>
+      <strong>{uniqueCourierPartners}</strong>
+      <small>Click to view partners</small>
+    </div>
+  </div>
+
+</section>
 
       {/* SINGLE PIN BLOCK */}
       <section className="sn-pincode-card">

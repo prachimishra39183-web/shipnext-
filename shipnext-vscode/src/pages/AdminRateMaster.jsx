@@ -68,7 +68,24 @@ codRules: [
     enabled: true,
   },
 ],
-
+riskRules: [
+  {
+    id: crypto.randomUUID(),
+    riskType: 'OWNER',
+    type: 'FIXED',
+    value: 0,
+    minOrderValue: 0,
+    enabled: true,
+  },
+  {
+    id: crypto.randomUUID(),
+    riskType: 'COURIER',
+    type: 'PERCENTAGE',
+    value: 2,
+    minOrderValue: 500,
+    enabled: true,
+  },
+],
 isActive: true,
 });
 
@@ -205,87 +222,45 @@ async function loadRateCards() {
   }
 }
 
-
-  async function loadHistory() {
-  setHistoryLoading(true);
-  setHistoryError('');
-
-  try {
-    const token = sessionStorage.getItem('shipnextToken');
-
-    const response = await fetch(
-      `${API_URL}/api/admin/rate-master/history`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      }
-    );
-
-    const result = await response.json();
-
-    if (!response.ok) {
-      throw new Error(result.message || 'Unable to load history.');
-    }
-
-    setHistory(result.history || []);
-  } catch (error) {
-    console.error('Rate Master history error:', error);
-    setHistory([]);
-    setHistoryError(error.message);
-  } finally {
-    setHistoryLoading(false);
-  }
-}
 function renderHistory() {
+  if (historyLoading) {
+    return <EmptyState text="Loading rate-card activity..." />;
+  }
+
+  if (historyError) {
+    return <EmptyState text={historyError} />;
+  }
+
+  if (!history.length) {
+    return <EmptyState text="No rate-card activity yet." />;
+  }
+
   return (
-    <section className="rm-panel">
-      <div className="rm-panel-heading">
-        <div>
-          <span className="rm-eyebrow">AUDIT TRAIL</span>
-          <h2>Rate Change History</h2>
-          <p>Review rate card activity recorded in the database.</p>
-        </div>
-      </div>
+    <div className="rm-activity-list">
+      {history.map((item) => (
+        <div className="rm-activity-row" key={item.id}>
+          <span className="rm-activity-icon">
+            <History size={16} />
+          </span>
 
-      {historyLoading ? (
-        <div className="rm-empty">
-          <RefreshCw size={20} />
-          <p>Loading rate history...</p>
-        </div>
-      ) : historyError ? (
-        <EmptyState text={historyError} />
-      ) : history.length === 0 ? (
-        <EmptyState text="No database history found for this rate card." />
-      ) : (
-        <div className="rm-history-list">
-          {history.map(item => (
-            <div className="rm-history-row" key={item.id}>
-              <span className="rm-history-icon">
-                <History size={17} />
-              </span>
+          <div>
+            <strong>{item.action || 'Rate card activity'}</strong>
+            <p>
+              {item.rateMaster?.name ||
+                item.details?.name ||
+                'Rate card'}
+            </p>
+            <small>Admin ID: {item.adminId || '—'}</small>
+          </div>
 
-              <div className="rm-history-main">
-                <strong>{item.action}</strong>
-               <p>
-  {item.rateMaster?.name ||
-    item.details?.name ||
-    'Rate card activity'}
-</p>
-              </div>
-
-              <div className="rm-history-meta">
-                <span>Admin ID: {item.adminId || 'N/A'}</span>
-                <small>
-                  <Clock size={13} />
-                  {new Date(item.createdAt).toLocaleString('en-IN')}
-                </small>
-              </div>
-            </div>
-          ))}
+          <small>
+            {item.createdAt
+              ? new Date(item.createdAt).toLocaleString('en-IN')
+              : '—'}
+          </small>
         </div>
-      )}
-    </section>
+      ))}
+    </div>
   );
 }
 
@@ -329,7 +304,38 @@ function removeCodRule(index) {
       ),
     }));
   }
+function updateRiskRule(index, field, value) {
+  setForm(previous => ({
+    ...previous,
+    riskRules: (previous.riskRules || []).map((rule, i) =>
+      i === index ? { ...rule, [field]: value } : rule
+    ),
+  }));
+}
 
+function addRiskRule() {
+  setForm(previous => ({
+    ...previous,
+    riskRules: [
+      ...(previous.riskRules || []),
+      {
+        id: crypto.randomUUID(),
+        riskType: 'COURIER',
+        type: 'PERCENTAGE',
+        value: 2,
+        minOrderValue: 500,
+        enabled: true,
+      },
+    ],
+  }));
+}
+
+function removeRiskRule(index) {
+  setForm(previous => ({
+    ...previous,
+    riskRules: (previous.riskRules || []).filter((_, i) => i !== index),
+  }));
+}
 function updateForm(field, value) {
   setForm(previous => ({
     ...previous,
@@ -459,13 +465,12 @@ function addHistory() {
 
   return Array.from(uniqueCharges.values());
 })(),
-    codRules: (card.codRules || []).map(rule => ({
-      ...rule,
-      id: rule.id || crypto.randomUUID(),
-      minOrderValue: String(rule.minOrderValue ?? 0),
-      maxOrderValue: rule.maxOrderValue == null ? '' : String(rule.maxOrderValue),
-      value: String(rule.value ?? 0),
-    })),
+    riskRules: (card.riskRules || []).map(rule => ({
+  ...rule,
+  id: rule.id || crypto.randomUUID(),
+  minOrderValue: String(rule.minOrderValue ?? 0),
+  value: String(rule.value ?? 0),
+})),
   });
 
   setEditing(true);
@@ -503,6 +508,12 @@ function addHistory() {
   id: crypto.randomUUID(),
   minOrderValue: String(rule.minOrderValue ?? 0),
   maxOrderValue: rule.maxOrderValue == null ? '' : String(rule.maxOrderValue),
+  value: String(rule.value ?? 0),
+})),
+riskRules: (card.riskRules || []).map(rule => ({
+  ...rule,
+  id: crypto.randomUUID(),
+  minOrderValue: String(rule.minOrderValue ?? 0),
   value: String(rule.value ?? 0),
 })),
     };
@@ -612,7 +623,21 @@ async function saveCard(event) {
       return;
     }
   }
-
+// Validate Risk Protection rules
+for (const rule of form.riskRules || []) {
+  if (
+    !['OWNER', 'COURIER'].includes(rule.riskType) ||
+    !['FIXED', 'PERCENTAGE'].includes(rule.type) ||
+    !Number.isFinite(Number(rule.minOrderValue)) ||
+    Number(rule.minOrderValue) < 0 ||
+    !Number.isFinite(Number(rule.value)) ||
+    Number(rule.value) < 0 ||
+    typeof rule.enabled !== 'boolean'
+  ) {
+    notify('Please check your Risk Protection rules.', 'error');
+    return;
+  }
+}
   try {
     const token = sessionStorage.getItem('shipnextToken');
 
@@ -653,6 +678,15 @@ async function saveCard(event) {
         value: Number(rule.value),
         enabled: rule.enabled !== false,
       })),
+
+      riskRules: (form.riskRules || []).map(rule => ({
+  ...rule,
+  riskType: rule.riskType,
+  type: rule.type,
+  minOrderValue: Number(rule.minOrderValue),
+  value: Number(rule.value),
+  enabled: rule.enabled !== false,
+})),
     };
 
     const isEditing = Boolean(form.id);
@@ -1142,107 +1176,131 @@ async function importCSV() {
     setCsvFileName('');
     if (fileRef.current) fileRef.current.value = '';
   }
+function renderOverview() {
+  const totalSlabs = cards.reduce(
+    (sum, card) => sum + (card.slabs?.length || 0),
+    0
+  );
 
-  function renderOverview() {
-    return (
-      <>
-        <div className="rm-stats-grid">
-          <StatCard
-            icon={<CreditCard />}
-            label="Total Rate Cards"
-            value={cards.length}
-            note="Created in this preview"
-          />
-          <StatCard
-            icon={<Activity />}
-            label="Active Rate Cards"
-            value={activeCards.length}
-            note="Available for assignment"
-          />
-          <StatCard
-            icon={<Users />}
-            label="Assigned Customers"
-            value={assignedCount}
-            note="Special pricing assignments"
-          />
-          <StatCard
-            icon={<Package />}
-            label="Weight Slabs"
-            value={cards.reduce((sum, card) => sum + card.slabs.length, 0)}
-            note="Across all rate cards"
-          />
-        </div>
+  return (
+    <>
+      <div className="rm-stats-grid">
+        <StatCard
+          icon={<CreditCard />}
+          label="Total Rate Cards"
+          value={cards.length}
+          note="View all rate cards"
+          onClick={() => setActiveTab('cards')}
+        />
 
-        <section className="rm-panel">
-          <div className="rm-panel-heading">
-            <div>
-              <span className="rm-eyebrow">MANAGEMENT</span>
-              <h2>Rate Master Overview</h2>
-              <p>Manage customer-specific shipping prices from one place.</p>
-            </div>
-            <button className="rm-primary-btn" onClick={openNewCard}>
-              <Plus size={17} /> Create Rate Card
-            </button>
+        <StatCard
+          icon={<Activity />}
+          label="Active Rate Cards"
+          value={activeCards.length}
+          note="Currently active"
+          onClick={() => setActiveTab('cards')}
+        />
+
+        <StatCard
+          icon={<Users />}
+          label="Assigned Customers"
+          value={assignedCount}
+          note="View customer assignments"
+          onClick={() => setActiveTab('assignments')}
+        />
+
+        <StatCard
+          icon={<Package />}
+          label="Weight Slabs"
+          value={totalSlabs}
+          note="Across all rate cards"
+          onClick={() => setActiveTab('cards')}
+        />
+      </div>
+
+      <section className="rm-panel">
+        <div className="rm-panel-heading">
+          <div>
+            <span className="rm-eyebrow">MANAGEMENT</span>
+            <h2>Rate Master Overview</h2>
+            <p>Manage customer-specific shipping prices from one place.</p>
           </div>
 
-          <div className="rm-zone-strip">
-            {ZONES.map(zone => (
-              <div className="rm-zone-box" key={zone}>
-                <span>ZONE</span>
-                <strong>{zone}</strong>
-                <small>Pricing group</small>
+          <button className="rm-primary-btn" onClick={openNewCard}>
+            <Plus size={17} /> Create Rate Card
+          </button>
+        </div>
+
+        <div className="rm-zone-strip">
+          {ZONES.map(zone => (
+            <div className="rm-zone-box" key={zone}>
+              <span>ZONE</span>
+              <strong>{zone}</strong>
+              <small>Pricing group</small>
+            </div>
+          ))}
+        </div>
+
+        <div className="rm-info-banner">
+          <AlertCircle size={19} />
+          <div>
+            <strong>Standard pricing remains unchanged</strong>
+            <p>
+              Customers without an assigned special rate card will continue
+              using the existing ShipNext standard calculator.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section className="rm-panel">
+        <div className="rm-panel-heading">
+          <div>
+            <span className="rm-eyebrow">RECENT ACTIVITY</span>
+            <h2>Latest Changes</h2>
+          </div>
+
+          <button
+            className="rm-text-btn"
+            onClick={() => {
+              setActiveTab('history');
+              loadHistory();
+            }}
+          >
+            View History
+          </button>
+        </div>
+
+        {history.length === 0 ? (
+          <EmptyState text="No rate-card activity yet." />
+        ) : (
+          <div className="rm-activity-list">
+            {history.slice(0, 5).map(item => (
+              <div className="rm-activity-row" key={item.id}>
+                <span className="rm-activity-icon">
+                  <History size={16} />
+                </span>
+                <div>
+                  <strong>{item.action || 'Rate card activity'}</strong>
+                  <p>
+                    {item.rateMaster?.name ||
+                      item.details?.name ||
+                      'Rate card'}
+                  </p>
+                </div>
+                <small>
+                  {item.createdAt
+                    ? new Date(item.createdAt).toLocaleString('en-IN')
+                    : '—'}
+                </small>
               </div>
             ))}
           </div>
-
-          <div className="rm-info-banner">
-            <AlertCircle size={19} />
-            <div>
-              <strong>Standard pricing remains unchanged</strong>
-              <p>
-                Customers without an assigned special rate card will continue
-                using the existing ShipNext standard calculator.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        <section className="rm-panel">
-          <div className="rm-panel-heading">
-            <div>
-              <span className="rm-eyebrow">RECENT ACTIVITY</span>
-              <h2>Latest Changes</h2>
-            </div>
-            <button
-  className="rm-text-btn"
-  onClick={() => {
-    setActiveTab('history');
-    loadHistory();
-  }}
->
-  View History
-</button>
-          </div>
-          {history.length === 0 ? (
-            <EmptyState text="No rate-card activity yet." />
-          ) : (
-            <div className="rm-activity-list">
-              {history.slice(0, 5).map(item => (
-                <div className="rm-activity-row" key={item.id}>
-                  <span className="rm-activity-icon"><History size={16} /></span>
-                  <div>
-                    <strong>{item.action}</strong>
-                    <p>{item.cardName}</p>
-                  </div>
-                  <small>{item.date}</small>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      </>
-    );
-  }
+        )}
+      </section>
+    </>
+  );
+}
 
   function renderCards() {
     return (
@@ -1984,6 +2042,127 @@ async function importCSV() {
     )}
   </div>
 </div>
+
+
+{/* RISK PROTECTION CONFIGURATION */}
+<div className="rm-cod-section rm-risk-section">
+  <div className="rm-section-heading">
+    <div>
+      <h3>Risk Protection</h3>
+      <p>
+        Configure Owner Risk and Courier Risk charges based on shipment value.
+      </p>
+    </div>
+
+    <button
+      type="button"
+      className="rm-add-cod-btn"
+      onClick={addRiskRule}
+    >
+      <Plus size={15} />
+      Add Risk Rule
+    </button>
+  </div>
+
+  <div className="rm-cod-rules-list">
+    {(form.riskRules || []).map((rule, index) => (
+      <div className="rm-cod-rule-card" key={rule.id}>
+        <div className="rm-cod-rule-header">
+          <label className="rm-charge-toggle">
+            <input
+              type="checkbox"
+              checked={rule.enabled}
+              onChange={e =>
+                updateRiskRule(index, 'enabled', e.target.checked)
+              }
+            />
+            <strong>
+              {rule.riskType === 'OWNER'
+                ? 'Owner Risk'
+                : 'Courier Risk'}
+            </strong>
+          </label>
+
+          <button
+            type="button"
+            className="rm-cod-delete-btn"
+            onClick={() => removeRiskRule(index)}
+            title="Delete risk rule"
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
+
+        <div className="rm-cod-rule-fields">
+          <label>
+            Risk Type
+            <select
+              value={rule.riskType}
+              onChange={e =>
+                updateRiskRule(index, 'riskType', e.target.value)
+              }
+              disabled={!rule.enabled}
+            >
+              <option value="OWNER">Owner Risk</option>
+              <option value="COURIER">Courier Risk</option>
+            </select>
+          </label>
+
+          <label>
+            Minimum Shipment Value (₹)
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={rule.minOrderValue}
+              onChange={e =>
+                updateRiskRule(index, 'minOrderValue', e.target.value)
+              }
+              disabled={!rule.enabled}
+              placeholder="500"
+            />
+          </label>
+
+          <label>
+            Charge Type
+            <select
+              value={rule.type}
+              onChange={e =>
+                updateRiskRule(index, 'type', e.target.value)
+              }
+              disabled={!rule.enabled}
+            >
+              <option value="FIXED">Fixed Amount (₹)</option>
+              <option value="PERCENTAGE">Percentage (%)</option>
+            </select>
+          </label>
+
+          <label>
+            Risk Charge
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={rule.value}
+              onChange={e =>
+                updateRiskRule(index, 'value', e.target.value)
+              }
+              disabled={!rule.enabled}
+              placeholder="Enter charge"
+            />
+          </label>
+        </div>
+      </div>
+    ))}
+
+    {(!form.riskRules || form.riskRules.length === 0) && (
+      <p className="rm-empty-state">
+        No Risk Protection rules configured. Click Add Risk Rule to add one.
+      </p>
+    )}
+  </div>
+</div>
+
               <div className="rm-section-heading">
 
                 <div>
@@ -2118,10 +2297,20 @@ function TabButton({ active, onClick, icon, label }) {
     </button>
   );
 }
-
-function StatCard({ icon, label, value, note }) {
+function StatCard({ icon, label, value, note, onClick }) {
   return (
-    <article className="rm-stat-card">
+    <article
+      className={`rm-stat-card ${onClick ? 'rm-stat-card-clickable' : ''}`}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onClick={onClick}
+      onKeyDown={(event) => {
+        if (onClick && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault();
+          onClick();
+        }
+      }}
+    >
       <span className="rm-stat-icon">{icon}</span>
       <div>
         <small>{label}</small>
