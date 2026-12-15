@@ -29,7 +29,6 @@ const DEFAULT_SLABS = [
 ];
 
 const EMPTY_CHARGES = [
-  { name: 'COD', type: 'FIXED', value: 0, enabled: false },
   { name: 'Fuel', type: 'PERCENTAGE', value: 0, enabled: false },
   { name: 'Handling', type: 'FIXED', value: 0, enabled: false },
   { name: 'RTO', type: 'FIXED', value: 0, enabled: false },
@@ -426,7 +425,8 @@ function addHistory() {
     setEditing(false);
     setShowEditor(true);
   }
-function openEditCard(card) {
+
+ function openEditCard(card) {
   setSelectedZone('A');
 
   setForm({
@@ -446,8 +446,19 @@ function openEditCard(card) {
       ])
     ),
 
-    charges: card.charges.map(c => ({ ...c })),
+    charges: (() => {
+  const uniqueCharges = new Map();
 
+  (card.charges || []).forEach(charge => {
+    const key = String(charge.name || '').trim().toLowerCase();
+
+    if (key) {
+      uniqueCharges.set(key, { ...charge });
+    }
+  });
+
+  return Array.from(uniqueCharges.values());
+})(),
     codRules: (card.codRules || []).map(rule => ({
       ...rule,
       id: rule.id || crypto.randomUUID(),
@@ -474,7 +485,19 @@ function openEditCard(card) {
       rates: Object.fromEntries(
         ZONES.map(zone => [zone, [...card.rates[zone]]])
       ),
-      charges: card.charges.map(c => ({ ...c })),
+      charges: (() => {
+  const uniqueCharges = new Map();
+
+  (card.charges || []).forEach(charge => {
+    const key = String(charge.name || '').trim().toLowerCase();
+
+    if (key) {
+      uniqueCharges.set(key, { ...charge });
+    }
+  });
+
+  return Array.from(uniqueCharges.values());
+})(),
       codRules: (card.codRules || []).map(rule => ({
   ...rule,
   id: crypto.randomUUID(),
@@ -490,18 +513,22 @@ function openEditCard(card) {
     notify('Card duplicated. Review and save the new card.');
   }
 
+
 async function saveCard(event) {
   event.preventDefault();
 
-  if (!form.name.trim()) {
+  if (!form.name?.trim()) {
     notify('Please enter a rate card name.', 'error');
     return;
   }
 
-  for (const slab of form.slabs) {
+  // Validate weight slabs
+  for (const slab of form.slabs || []) {
     if (
       slab.from === '' ||
       slab.to === '' ||
+      !Number.isFinite(Number(slab.from)) ||
+      !Number.isFinite(Number(slab.to)) ||
       Number(slab.from) < 0 ||
       Number(slab.to) <= Number(slab.from)
     ) {
@@ -510,36 +537,39 @@ async function saveCard(event) {
     }
   }
 
-  // Validate only zone prices that the admin has entered.
-for (const zone of ZONES) {
-  if (
-    form.rates[zone].some(rate =>
-      rate !== '' &&
-      (!Number.isFinite(Number(rate)) || Number(rate) < 0)
+  // Validate zone rates
+  for (const zone of ZONES) {
+    if (
+      (form.rates[zone] || []).some(rate =>
+        rate !== '' &&
+        rate !== null &&
+        rate !== undefined &&
+        (!Number.isFinite(Number(rate)) || Number(rate) < 0)
+      )
+    ) {
+      notify(`Invalid rate entered for zone ${zone}.`, 'error');
+      return;
+    }
+  }
+
+  // At least one rate must exist
+  const hasAnyRate = ZONES.some(zone =>
+    (form.rates[zone] || []).some(rate =>
+      rate !== '' && rate !== null && rate !== undefined
     )
-  ) {
-    notify(`Invalid rate entered for zone ${zone}.`, 'error');
+  );
+
+  if (!hasAnyRate) {
+    notify('Enter at least one rate in the rate card.', 'error');
     return;
   }
-}
 
-// At least one rate must be configured in the entire rate card.
-const hasAnyRate = ZONES.some(zone =>
-  form.rates[zone]?.some(rate =>
-    rate !== '' &&
-    rate !== null &&
-    rate !== undefined
-  )
-);
-
-if (!hasAnyRate) {
-  notify('Enter at least one rate in the rate card.', 'error');
-  return;
-}
+  // Check overlapping slabs
   const overlapping = [...form.slabs]
     .sort((a, b) => Number(a.from) - Number(b.from))
     .some((slab, index, list) =>
-      index > 0 && Number(slab.from) <= Number(list[index - 1].to)
+      index > 0 &&
+      Number(slab.from) <= Number(list[index - 1].to)
     );
 
   if (overlapping) {
@@ -547,30 +577,81 @@ if (!hasAnyRate) {
     return;
   }
 
+  // Validate additional charges
+  for (const charge of form.charges || []) {
+    if (
+      !['COD', 'Fuel', 'Handling', 'RTO', 'Remote Area', 'GST'].includes(charge.name) ||
+      !['FIXED', 'PERCENTAGE'].includes(charge.type) ||
+      !Number.isFinite(Number(charge.value)) ||
+      Number(charge.value) < 0 ||
+      typeof charge.enabled !== 'boolean'
+    ) {
+      notify('Please check your additional charges.', 'error');
+      return;
+    }
+  }
+
+  // Validate custom COD rules
+  for (const rule of form.codRules || []) {
+    if (
+      !['FIXED', 'PERCENTAGE'].includes(rule.type) ||
+      !Number.isFinite(Number(rule.minOrderValue)) ||
+      Number(rule.minOrderValue) < 0 ||
+      !Number.isFinite(Number(rule.value)) ||
+      Number(rule.value) < 0 ||
+      (
+        rule.maxOrderValue !== '' &&
+        rule.maxOrderValue !== null &&
+        (
+          !Number.isFinite(Number(rule.maxOrderValue)) ||
+          Number(rule.maxOrderValue) <= Number(rule.minOrderValue)
+        )
+      )
+    ) {
+      notify('Please check your custom COD pricing rules.', 'error');
+      return;
+    }
+  }
+
   try {
-    const token = sessionStorage.getItem('shipnextToken')
+    const token = sessionStorage.getItem('shipnextToken');
 
     const payload = {
       ...form,
+
       name: form.name.trim(),
+
       slabs: form.slabs.map(slab => ({
         label: slab.label,
         from: Number(slab.from),
         to: Number(slab.to),
       })),
+
       rates: Object.fromEntries(
         ZONES.map(zone => [
           zone,
-          form.rates[zone].map(rate =>
-  rate === '' || rate === null || rate === undefined
-    ? ''
-    : Number(rate)
-),
+          (form.rates[zone] || []).map(rate =>
+            rate === '' || rate === null || rate === undefined
+              ? ''
+              : Number(rate)
+          ),
         ])
       ),
-      charges: form.charges.map(charge => ({
+
+      charges: (form.charges || []).map(charge => ({
         ...charge,
         value: Number(charge.value),
+      })),
+
+      codRules: (form.codRules || []).map(rule => ({
+        ...rule,
+        minOrderValue: Number(rule.minOrderValue),
+        maxOrderValue:
+          rule.maxOrderValue === '' || rule.maxOrderValue == null
+            ? null
+            : Number(rule.maxOrderValue),
+        value: Number(rule.value),
+        enabled: rule.enabled !== false,
       })),
     };
 
@@ -603,6 +684,7 @@ if (!hasAnyRate) {
     );
 
     setShowEditor(false);
+
     notify(
       isEditing
         ? 'Rate card updated successfully.'
@@ -614,6 +696,7 @@ if (!hasAnyRate) {
     notify(error.message || 'Unable to save rate card.', 'error');
   }
 }
+
  
 async function toggleCard(card) {
   try {

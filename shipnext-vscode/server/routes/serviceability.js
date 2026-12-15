@@ -2445,4 +2445,572 @@ router.delete(
   }
 );
 
+
+router.post(
+  '/public-quote',
+  async (req, res) => {
+  try {
+    const pickupPincode = String(
+      req.body.pickupPincode || ''
+    ).trim();
+
+    const deliveryPincode = String(
+      req.body.deliveryPincode || ''
+    ).trim();
+
+    const { weight, mode } = req.body;
+
+    const courier = String(
+      req.body.courier || ''
+    ).toUpperCase();
+
+    if (
+      !validPincode(pickupPincode) ||
+      !validPincode(deliveryPincode)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Enter valid six-digit PIN codes.',
+      });
+    }
+
+    if (!VALID_MODES.includes(mode)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid shipping mode.',
+      });
+    }
+
+    if (!ALLOWED_COURIERS.includes(courier)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Select a valid courier partner.',
+      });
+    }
+
+    if (
+      !Number.isFinite(Number(weight)) ||
+      Number(weight) < 0.5
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Minimum shipment weight is 500 grams.',
+      });
+    }
+    const paymentMode = String(
+  req.body.paymentMode || 'PREPAID'
+).toUpperCase();
+
+const codAmount = Number(req.body.codAmount || 0);
+const shipmentValue = Number(req.body.shipmentValue);
+
+if (!['PREPAID', 'COD'].includes(paymentMode)) {
+  return res.status(400).json({
+    success: false,
+    message: 'Please select a valid payment mode.',
+  });
+}
+
+if (
+  !Number.isFinite(shipmentValue) ||
+  shipmentValue <= 0
+) {
+  return res.status(400).json({
+    success: false,
+    message: 'Please enter a valid shipment value.',
+  });
+}
+
+if (
+  paymentMode === 'COD' &&
+  (
+    !Number.isFinite(codAmount) ||
+    codAmount <= 0
+  )
+) {
+  return res.status(400).json({
+    success: false,
+    message: 'Enter a valid COD amount.',
+  });
+}
+if (courier === 'SKYKING' && paymentMode === 'COD') {
+  return res.status(400).json({
+    success: false,
+    message: 'Skyking shipments are available only with Prepaid payment.',
+  });
+}
+// Check whether this customer has an individually assigned Rate Master.
+
+// =====================================================
+// EKART: LIVE V3 SHIPPING QUOTE
+// =====================================================
+if (courier === 'EKART') {
+  if (mode !== 'SURFACE') {
+    return res.status(400).json({
+      success: false,
+      message: 'Ekart currently supports Surface shipments only.',
+    });
+  }
+
+  const length = Number(req.body.length);
+  const width = Number(req.body.width);
+  const height = Number(req.body.height);
+  const shipmentValue = Number(req.body.shipmentValue);
+  const paymentMode = String(
+    req.body.paymentMode || 'PREPAID'
+  ).toUpperCase();
+  const codAmount = Number(req.body.codAmount || 0);
+
+  if (
+    !Number.isFinite(length) || length <= 0 ||
+    !Number.isFinite(width) || width <= 0 ||
+    !Number.isFinite(height) || height <= 0
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'Enter valid parcel length, width and height.',
+    });
+  }
+
+  if (
+    !Number.isFinite(shipmentValue) ||
+    shipmentValue <= 0
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'Enter a valid shipment value.',
+    });
+  }
+
+  if (!['PREPAID', 'COD'].includes(paymentMode)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid payment mode.',
+    });
+  }
+if (
+  paymentMode === 'COD' &&
+  (
+    !Number.isFinite(codAmount) ||
+    codAmount <= 0
+  )
+) {
+  return res.status(400).json({
+    success: false,
+    message: 'Enter a valid COD amount.',
+  });
+}
+  // Ekart pickup is from the registered ShipNext warehouse.
+  const ekartPickupPincode = '395010';
+
+  const blockedRecords = await getBlockedPincodes([
+    ekartPickupPincode,
+    deliveryPincode,
+  ]);
+
+  const courierBlocked = getCourierBlockages(
+    blockedRecords,
+    [ekartPickupPincode, deliveryPincode],
+    'EKART'
+  );
+
+  if (courierBlocked.length > 0) {
+    return res.status(400).json({
+      success: false,
+      blocked: true,
+      message: 'Ekart service is blocked for this route.',
+      blockedPincodes: courierBlocked,
+    });
+  }
+
+  const ekartResult = await checkV3Serviceability({
+    pickupPincode: ekartPickupPincode,
+    dropPincode: deliveryPincode,
+    length,
+    width,
+    height,
+    weight: Number(weight),
+    paymentMode,
+    invoiceAmount: shipmentValue,
+    codAmount: paymentMode === 'COD' ? codAmount : 0,
+     serviceType: 'SURFACE',
+  });
+
+  console.log(
+    'EKART QUOTE RESPONSE:',
+    JSON.stringify(ekartResult, null, 2)
+  );
+
+  const partners = Array.isArray(ekartResult)
+    ? ekartResult
+    : Array.isArray(ekartResult?.data)
+      ? ekartResult.data
+      : [];
+
+  const validQuotes = partners
+    .map((partner) => ({
+      partner,
+      total: Number(
+        partner?.forwardDeliveredCharges
+          ?.totalForwardDeliveredEstimate
+      ),
+    }))
+    .filter(
+      (quote) =>
+        Number.isFinite(quote.total) &&
+        quote.total >= 0
+    )
+    .sort((a, b) => a.total - b.total);
+
+  if (validQuotes.length === 0) {
+    return res.status(404).json({
+      success: false,
+      unavailable: true,
+      message: 'Ekart has no available service for this route and parcel.',
+    });
+  }
+// Get the new A–E delivery zone.
+const deliveryZone = await getPincodeZone(deliveryPincode);
+
+if (!deliveryZone) {
+  return res.status(404).json({
+    success: false,
+    unavailable: true,
+    message: 'Unable to determine the delivery rate zone.',
+  });
+}
+
+const rateResult = calculateCourierRate({
+  courier: 'EKART',
+  weight: Number(weight),
+  deliveryZone,
+  shipmentType: req.body.shipmentType || 'NON_DOCUMENT',
+  mode,
+});
+
+if (rateResult == null) {
+  return res.status(400).json({
+    success: false,
+    unavailable: true,
+    message: 'No applicable Ekart rate card is available for this weight.',
+  });
+}
+
+const shippingCharge =
+  typeof rateResult === 'number'
+    ? rateResult
+    : Number(rateResult.total ?? rateResult.shippingCharge);
+
+const selectedQuote = validQuotes[0];
+
+return res.json({
+  success: true,
+  courier: 'EKART',
+  mode,
+  weight: Number(weight),
+ total: shippingCharge,
+base: shippingCharge,
+additionalSlabs: 0,
+additionalCharge: 0,
+rateZone: deliveryZone,
+  tat: selectedQuote.partner?.tat || null,
+  message: 'Ekart shipping charge calculated successfully.',
+});
+}
+    // Check global and courier-specific blockage.
+    const blockedRecords = await getBlockedPincodes([
+      pickupPincode,
+      deliveryPincode,
+    ]);
+
+    const courierBlocked = getCourierBlockages(
+      blockedRecords,
+      [pickupPincode, deliveryPincode],
+      courier
+    );
+
+    if (courierBlocked.length > 0) {
+      return res.status(400).json({
+        success: false,
+        blocked: true,
+        message: `Service is blocked for ${courier} on one or both PIN codes.`,
+        blockedPincodes: courierBlocked,
+      });
+    }
+
+   
+const isAirMode = mode === 'AIR';
+
+// Skyking is the only supported Air courier.
+if (isAirMode && courier !== 'SKYKING') {
+  return res.status(400).json({
+    success: false,
+    message: 'Air shipments are currently available only through Skyking.',
+  });
+}
+
+// Delhivery and Shadowfax are Surface-only.
+if (
+  (courier === 'DELHIVERY' || courier === 'SHADOWFAX') &&
+  isAirMode
+) {
+  return res.status(400).json({
+    success: false,
+    message: `${courier} Air service is not currently enabled.`,
+  });
+}
+
+
+  
+const locationRecords =
+  await prisma.courierPincodeServiceability.findMany({
+    where: {
+      courier: { in: COURIERS },
+      pincode: {
+        in: [pickupPincode, deliveryPincode],
+      },
+    },
+  });
+
+  
+let zonePickup;
+let zoneDelivery;
+
+if (courier === 'SHADOWFAX') {
+  const [
+    pickupResponse,
+    deliveryResponse,
+  ] = await Promise.all([
+    checkShadowfaxServiceability(
+      pickupPincode,
+      'seller_pickup'
+    ),
+    checkShadowfaxServiceability(
+      deliveryPincode,
+      'customer_delivery'
+    ),
+  ]);
+
+  const pickupAvailable = hasShadowfaxTier(
+    pickupResponse,
+    pickupPincode,
+    'Surface_Mkt'
+  );
+
+  const deliveryAvailable = hasShadowfaxTier(
+    deliveryResponse,
+    deliveryPincode,
+    'Surface'
+  );
+
+  if (!pickupAvailable || !deliveryAvailable) {
+    return res.status(404).json({
+      success: false,
+      message: 'Shadowfax Surface service is not available for this PIN combination.',
+    });
+  }
+
+  // Use existing PIN location data to determine the ShipNext zone.
+  const zoneCourier = COURIERS.find((name) => {
+    const pickup = locationRecords.find(
+      (item) =>
+        item.courier === name &&
+        item.pincode === pickupPincode
+    );
+
+    const delivery = locationRecords.find(
+      (item) =>
+        item.courier === name &&
+        item.pincode === deliveryPincode
+    );
+
+    return pickup && delivery;
+  });
+
+  if (!zoneCourier) {
+    return res.status(404).json({
+      success: false,
+      message: 'Unable to determine the shipping zone for this route.',
+    });
+  }
+
+  zonePickup = locationRecords.find(
+    (item) =>
+      item.courier === zoneCourier &&
+      item.pincode === pickupPincode
+  );
+
+  zoneDelivery = locationRecords.find(
+    (item) =>
+      item.courier === zoneCourier &&
+      item.pincode === deliveryPincode
+  );
+
+} else {
+  // Skyking, Delhivery  use their own PIN records.
+  zonePickup = locationRecords.find(
+    (item) =>
+      item.courier === courier &&
+      item.pincode === pickupPincode
+  );
+
+  zoneDelivery = locationRecords.find(
+    (item) =>
+      item.courier === courier &&
+      item.pincode === deliveryPincode
+  );
+
+  if (
+    !isCourierPinUsable(zonePickup, courier) ||
+    !isCourierPinUsable(zoneDelivery, courier)
+  ) {
+    return res.status(404).json({
+      success: false,
+      message: `${courier} does not serve both PIN codes.`,
+    });
+  }
+
+  // Skyking Air requires First Mile pickup and Last Mile delivery.
+  if (
+    courier === 'SKYKING' &&
+    isAirMode &&
+    (
+      zonePickup?.firstMile !== true ||
+      zoneDelivery?.lastMile !== true
+    )
+  ) {
+    return res.status(404).json({
+      success: false,
+      message: 'Skyking Air requires First Mile pickup and Last Mile delivery serviceability.',
+    });
+  }
+
+  // Verify Delhivery PIN codes using its live API.
+  if (courier === 'DELHIVERY') {
+    const [pickupStatus, deliveryStatus] = await Promise.all([
+      getDelhiveryPinStatus(pickupPincode),
+      getDelhiveryPinStatus(deliveryPincode),
+    ]);
+
+    if (
+      !pickupStatus.available ||
+      !deliveryStatus.available ||
+      !pickupStatus.pickup
+    ) {
+      return res.status(404).json({
+        success: false,
+        message: 'Delhivery does not support pickup and delivery for this PIN combination.',
+      });
+    }
+  }
+}
+
+const parcelWeight = Number(weight);
+
+try {
+  // Resolve the new A–E zones from the PIN-code master.
+  const {
+    pickupZone,
+    deliveryZone,
+  } = await getPickupAndDeliveryZones(
+    pickupPincode,
+    deliveryPincode
+  );
+
+  if (!pickupZone || !deliveryZone) {
+    return res.status(404).json({
+      success: false,
+      courier,
+      unavailable: true,
+      message: 'Unable to determine the new shipping zones for this route.',
+    });
+  }
+let shippingCharge;
+
+const rateResult = calculateCourierRate({
+  courier,
+  weight: parcelWeight,
+  pickupZone,
+  deliveryZone,
+  shipmentType: req.body.shipmentType || 'NON_DOCUMENT',
+  mode,
+  length: Number(req.body.length),
+  breadth: Number(req.body.width || req.body.breadth),
+  height: Number(req.body.height),
+});
+
+if (rateResult == null) {
+  return res.status(400).json({
+    success: false,
+    courier,
+    unavailable: true,
+    message: 'No applicable rate card is available for this courier and shipment weight.',
+  });
+}
+
+shippingCharge =
+  typeof rateResult === 'number'
+    ? rateResult
+    : Number(rateResult.total ?? rateResult.shippingCharge);
+
+  if (!Number.isFinite(shippingCharge) || shippingCharge <= 0) {
+    return res.status(400).json({
+      success: false,
+      courier,
+      unavailable: true,
+      message: 'Unable to calculate a valid shipping charge.',
+    });
+  }
+const customerCharges = calculateCustomerCharges({
+  shippingCharge,
+  paymentMode,
+  codAmount,
+  courier,
+});
+console.log('COD GST DEBUG:', {
+  courier,
+  paymentMode,
+  shippingCharge,
+  codAmount,
+  customerCharges,
+});
+return res.json({
+  success: true,
+  courier,
+  mode,
+  weight: parcelWeight,
+
+  base: customerCharges.shippingCharge,
+  total: customerCharges.totalPayable,
+  ...customerCharges,
+
+  additionalSlabs: 0,
+  additionalCharge: 0,
+    additionalCharge: 0,
+  pickupZone,
+  deliveryZone,
+  message: 'Shipping charge calculated successfully.',
+});
+
+} catch (error) {
+  console.error('New courier pricing error:', error);
+
+  return res.status(400).json({
+    success: false,
+    courier,
+    unavailable: true,
+    message: error.message || 'Unable to calculate shipping charge.',
+  });
+}
+  } catch (error) {
+    console.error('Shipping quote error:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to calculate shipping charge.',
+    });
+  }
+});
+
+
 module.exports = router;

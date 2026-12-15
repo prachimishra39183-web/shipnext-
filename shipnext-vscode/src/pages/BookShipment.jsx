@@ -180,7 +180,7 @@ const [assignmentError, setAssignmentError] = useState('');
   const [assignedMode, setAssignedMode] = useState('');
   const [pickupLocation, setPickupLocation] = useState(null);
   const [deliveryLocation, setDeliveryLocation] = useState(null);
-
+const [assignedCodRules, setAssignedCodRules] = useState([]);
   // SHIPPING RATE CALCULATOR
 const [rateMode, setRateMode] = useState(
   ['AIR', 'SURFACE'].includes(calculatorData.selectedMode)
@@ -228,7 +228,9 @@ const fetchCustomerAssignment = async () => {
     if (response.status === 404) {
       setAssignedCouriers([]);
       setAssignedRateMaster(null);
+      setAssignedCodRules([]);
       setAssignmentError('');
+      
       return;
     }
 
@@ -239,13 +241,17 @@ const fetchCustomerAssignment = async () => {
     }
 
     setAssignedCouriers(data.assignment.couriers || []);
-    setAssignedRateMaster(data.assignment.rateMaster || null);
+setAssignedRateMaster(data.assignment.rateMaster || null);
+setAssignedCodRules(
+  data.assignment.rateMaster?.codRules || []
+);
 
   } catch (error) {
     console.error('Customer assignment error:', error);
 
     setAssignedCouriers([]);
     setAssignedRateMaster(null);
+    setAssignedCodRules([]);
     setAssignmentError(error.message);
 
   } finally {
@@ -1302,12 +1308,29 @@ ekartAccountType,
 
 const codAmountValue = Number(formData.codAmount || 0);
 
+const matchingCodRule = assignedCodRules.find(rule =>
+  rule.enabled &&
+  codAmountValue >= Number(rule.minOrderValue) &&
+  (
+    rule.maxOrderValue == null ||
+    codAmountValue <= Number(rule.maxOrderValue)
+  )
+);
+
 const estimatedCodCharge =
-  codAmountValue > 0
-    ? codAmountValue <= 2000
-      ? 35
-      : Number((codAmountValue * 0.015).toFixed(2))
-    : 0;
+  codAmountValue <= 0
+    ? 0
+    : matchingCodRule
+      ? Number(
+          (
+            matchingCodRule.type === 'FIXED'
+              ? Number(matchingCodRule.value)
+              : (codAmountValue * Number(matchingCodRule.value)) / 100
+          ).toFixed(2)
+        )
+      : codAmountValue <= 2000
+        ? 35
+        : Number((codAmountValue * 0.015).toFixed(2));
 
 const estimatedCodNet = Number(
   (codAmountValue - estimatedCodCharge).toFixed(2)
@@ -1790,11 +1813,7 @@ return (
   <div>
     <span>COD Charges</span>
     <strong>
-      ₹{(
-        Number(formData.codAmount) <= 2000
-          ? 35
-          : Number(formData.codAmount) * 0.015
-      ).toFixed(2)}
+      ₹{estimatedCodCharge.toFixed(2)}
     </strong>
   </div>
 )}

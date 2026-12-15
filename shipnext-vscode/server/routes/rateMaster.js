@@ -434,12 +434,15 @@ router.put(
   description: req.body.description || null,
   slabCalculationMethod: req.body.slabCalculationMethod || 'MATCHING',
   isActive: req.body.isActive !== false,
-            slabs: {
-              create: prepareSlabs(req.body)
-            },
-            charges: {
-              create: prepareCharges(req.body)
-            }
+           slabs: {
+  create: prepareSlabs(req.body)
+},
+charges: {
+  create: prepareCharges(req.body)
+},
+codRules: {
+  create: prepareCodRules(req.body)
+}
           },
           include: cardInclude
         });
@@ -452,7 +455,11 @@ router.put(
           { name: updated.name }
         );
 
-        return updated;
+      return updated;
+}, {
+  maxWait: 10000,
+  timeout: 20000
+
       });
 
       res.json({
@@ -758,14 +765,29 @@ router.get(
           },
           include: {
             rateMaster: {
-              select: {
-                id: true,
-                name: true,
-                isActive: true,
-                effectiveFrom: true,
-                effectiveTo: true,
-              },
-            },
+  select: {
+    id: true,
+    name: true,
+    isActive: true,
+    effectiveFrom: true,
+    effectiveTo: true,
+    codRules: {
+      where: {
+        enabled: true,
+      },
+      orderBy: {
+        minOrderValue: 'asc',
+      },
+      select: {
+        minOrderValue: true,
+        maxOrderValue: true,
+        type: true,
+        value: true,
+        enabled: true,
+      },
+    },
+  },
+},
             couriers: {
               select: {
                 courierPartner: true,

@@ -255,13 +255,15 @@ const [hasCheckedServiceability, setHasCheckedServiceability] =
   useState(false);
 
 
+
 const handleServiceabilityCheck = async (e) => {
   e.preventDefault();
-setHasCheckedServiceability(false);
-setPickupLocation(null);
-setDeliveryLocation(null);
-setRateResults([]);
-setRateError('');
+
+  setHasCheckedServiceability(false);
+  setPickupLocation(null);
+  setDeliveryLocation(null);
+  setRateResults([]);
+  setRateError('');
   setCheckingServiceability(true);
   setServiceabilityError('');
   setCourierResults([]);
@@ -270,7 +272,7 @@ setRateError('');
 
   try {
     const response = await fetch(
-      `${API_URL}/api/serviceability/couriers/check`,
+      `${API_URL}/api/serviceability/check`,
       {
         method: 'POST',
         headers: {
@@ -285,7 +287,7 @@ setRateError('');
 
     const data = await response.json();
 
-    if (!response.ok) {
+    if (!response.ok || !data.success) {
       throw new Error(
         data.message || 'Unable to check PIN-code serviceability.'
       );
@@ -293,47 +295,16 @@ setRateError('');
 
     setCourierResults(data.courierResults || []);
     setPickupLocation(data.pickupLocation || null);
-setDeliveryLocation(data.deliveryLocation || null);
+    setDeliveryLocation(data.deliveryLocation || null);
 
-    // Check available shipping modes
-    try {
-      const modeResponse = await fetch(
-        `${API_URL}/api/serviceability/check`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            pickupPincode: pickupPincode.trim(),
-            deliveryPincode: deliveryPincode.trim(),
-          }),
-        }
-      );
+    setAvailableModes(
+      Array.isArray(data.availableModes)
+        ? data.availableModes
+        : []
+    );
 
-      const modeData = await modeResponse.json();
+    setHasCheckedServiceability(true);
 
-      console.log('RATE CALCULATOR MODES:', modeData);
-
-      if (modeResponse.ok && modeData.success) {
-        setAvailableModes(
-          Array.isArray(modeData.availableModes)
-            ? modeData.availableModes
-            : []
-        );
-
-        setAssignedMode(modeData.assignedMode || '');
-      } else {
-        setAvailableModes([]);
-        setAssignedMode('');
-        
-      }
-    } catch (error) {
-      console.error('Mode check failed:', error);
-      setAvailableModes([]);
-      setAssignedMode('');
-      
-    }
   } catch (error) {
     console.error('Serviceability check failed:', error);
     setServiceabilityError(
@@ -342,8 +313,8 @@ setDeliveryLocation(data.deliveryLocation || null);
   } finally {
     setCheckingServiceability(false);
   }
-  setHasCheckedServiceability(true);
 };
+
 const courierNames = {
   DELHIVERY: 'Delhivery',
   SKYKING: 'Skyking',
@@ -420,7 +391,7 @@ const calculateRate = async (e) => {
     const responses = await Promise.allSettled(
       quoteRequests.map(async ({ mode, courier }) => {
         const response = await fetch(
-          `${API_URL}/api/serviceability/quote`,
+         `${API_URL}/api/serviceability/public-quote`,
           {
             method: 'POST',
             headers: {
