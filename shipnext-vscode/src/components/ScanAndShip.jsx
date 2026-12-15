@@ -143,27 +143,35 @@ function parseScannedData(rawText) {
     return result;
   }
 
-  const raw = String(rawText).trim();
+  let raw = String(rawText)
+    .replace(/&#x20;/gi, ' ')
+    .replace(/\r/g, '\n');
 
-  // 1. Try structured JSON.
+  // First check structured data.
   Object.assign(result, parseStructuredData(raw));
 
   if (hasAddressDetails(result)) {
     return result;
   }
 
-  // 2. Try a tracking URL.
-  if (/^https?:\/\//i.test(raw)) {
-    Object.assign(result, parseUrlData(raw));
+  // Check tracking URL.
+  if (/^https?:\/\//i.test(raw.trim())) {
+    Object.assign(result, parseUrlData(raw.trim()));
 
     if (hasAddressDetails(result)) {
       return result;
     }
   }
 
-  // 3. Read ordinary printed label text.
+  // Important: split TO and FROM even when they appear
+  // in the middle of an OCR line.
+  raw = raw.replace(
+    /\b(FROM|TO)\s*[:\-]+\s*/gi,
+    '\n$1: '
+  );
+
   const lines = raw
-    .split(/\r?\n/)
+    .split(/\n|(?<=\.)\s{2,}/)
     .map(cleanLine)
     .filter(Boolean);
 
@@ -174,11 +182,22 @@ function parseScannedData(rawText) {
 
   let currentParty = null;
 
-  lines.forEach((line) => {
+  lines.forEach(line => {
     const heading = getHeading(line);
 
     if (heading) {
       currentParty = heading;
+
+      // Keep text appearing after TO: or FROM:
+      const content = line.replace(
+        /^(?:from|to)\s*[:\-]?\s*/i,
+        ''
+      );
+
+      if (content) {
+        parties[currentParty].push(content);
+      }
+
       return;
     }
 
@@ -190,26 +209,44 @@ function parseScannedData(rawText) {
   const parseParty = (partyLines, prefix) => {
     if (!partyLines.length) return;
 
-    const block = partyLines.join('\n');
+    // Remove duplicate OCR lines.
+    const uniqueLines = [
+      ...new Map(
+        partyLines.map(line => [
+          line.toLowerCase().replace(/[^a-z0-9]/g, ''),
+          line,
+        ])
+      ).values()
+    ];
+
+    const block = uniqueLines.join('\n');
+
     const phones = extractPhones(block);
     const pincodes = extractPincodes(block);
 
-    const remaining = partyLines
+    const remaining = uniqueLines
       .filter(line =>
         !/^(?:awb|tracking|order|invoice|weight|cod|date|barcode|qr)\b/i.test(line)
       )
-      .map(cleanAddressLine)
+      .map(line =>
+        cleanAddressLine(line)
+          .replace(/\bMO\.?\s*NO\.?\s*[:\-]*/gi, ' ')
+          .replace(/[\/|]+/g, ' ')
+          .trim()
+      )
       .filter(Boolean);
+
+    // Name is usually the first meaningful text.
+    let name = '';
 
     const nameIndex = remaining.findIndex(line =>
       /^(?:name|attn|attention)\s*[:\-]/i.test(line)
     );
 
-    let name = '';
-
     if (nameIndex >= 0) {
       name = remaining[nameIndex]
         .replace(/^(?:name|attn|attention)\s*[:\-]\s*/i, '');
+
       remaining.splice(nameIndex, 1);
     } else {
       name = remaining.shift() || '';
@@ -217,18 +254,20 @@ function parseScannedData(rawText) {
 
     const address = remaining.join(', ');
 
-    result[`${prefix}Name`] ||= name;
-    result[`${prefix}Phone`] ||= phones.join(', ');
-    result[`${prefix}Pincode`] ||= pincodes[0] || '';
-    result[`${prefix}Address`] ||= address;
+    result[`${prefix}Name`] = name;
+    result[`${prefix}Phone`] = phones.join(', ');
+    result[`${prefix}Pincode`] = pincodes[0] || '';
+    result[`${prefix}Address`] = address;
 
     const stateMatch = address.match(
       new RegExp(`\\b(${STATES.join('|')})\\b`, 'i')
     );
 
     if (stateMatch) {
+      const state = stateMatch[1];
+
       if (prefix === 'delivery') {
-        result.deliveryState ||= stateMatch[1];
+        result.deliveryState = state;
       }
 
       const beforeState = address
@@ -237,49 +276,31 @@ function parseScannedData(rawText) {
         .map(cleanLine)
         .filter(Boolean);
 
-      result[`${prefix}City`] ||= beforeState[beforeState.length - 1] || '';
-    }
+      let city = beforeState[beforeState.length - 1] || '';
 
-    if (!result[`${prefix}City`] && pincodes.length) {
-      const lastLine = remaining[remaining.length - 1] || '';
-      const city = lastLine.replace(/[0-9]/g, '').trim();
-
-      if (/^[a-zA-Z\s.-]+$/.test(city)) {
-        result[`${prefix}City`] = city;
+      // Keep multi-word cities together.
+      if (
+        city.toUpperCase() === 'NEW' &&
+        state.toUpperCase() === 'DELHI'
+      ) {
+        city = 'NEW DELHI';
       }
+
+      result[`${prefix}City`] = city;
     }
+
+    // If no state was identified, don't guess a city.
   };
 
-  // 4. Parse sender and receiver sections.
   parseParty(parties.sender, 'pickup');
   parseParty(parties.receiver, 'delivery');
 
-  // 5. Fallback for labels without sender/receiver headings.
-  if (!parties.sender.length && !parties.receiver.length) {
-    const phones = extractPhones(raw);
-    const pincodes = extractPincodes(raw);
-
-    const usefulLines = lines.filter(line =>
-      !/^(?:awb|tracking|order|invoice|weight|cod|date|barcode|qr)\b/i.test(line) &&
-      !extractPhones(line).length &&
-      !extractPincodes(line).length
-    );
-
-    result.pickupPhone = phones[0] || '';
-    result.deliveryPhone = phones[1] || '';
-
-    result.pickupPincode = pincodes[0] || '';
-    result.deliveryPincode = pincodes[1] || '';
-
-    result.pickupName = usefulLines[0] || '';
-    result.deliveryName = usefulLines[1] || '';
-
-    result.pickupAddress = usefulLines.slice(2, 4).join(', ');
-    result.deliveryAddress = usefulLines.slice(4).join(', ');
-  }
+  console.log('SHIPNEXT DETECTED SENDER BLOCK:', parties.sender);
+  console.log('SHIPNEXT DETECTED RECEIVER BLOCK:', parties.receiver);
 
   return result;
 }
+
 
 function hasAddressDetails(data) {
   return Boolean(
@@ -403,63 +424,136 @@ export default function ScanAndShip({ onExtract, onClose }) {
     };
   }, [mode]);
 
-  const handleImage = async (event) => {
-    const file = event.target.files?.[0];
 
-    if (!file) return;
+const handleImage = async (event) => {
+  const file = event.target.files?.[0];
 
-    setLoading(true);
-    setError('');
-    setMessage('Preparing parcel label...');
-    setExtractedData(null);
+  if (!file) return;
 
-    try {
-      if (!file.type.startsWith('image/')) {
-        throw new Error('Please select a JPG, PNG or WEBP image.');
-      }
+  setLoading(true);
+  setError('');
+  setMessage('Preparing parcel label...');
+  setExtractedData(null);
 
-      const result = await Tesseract.recognize(file, 'eng', {
-        logger: (info) => {
-          if (info.status === 'recognizing text') {
-            setMessage(
-              `Reading label... ${Math.round((info.progress || 0) * 100)}%`
-            );
-          }
-        },
-      });
-
-      const rawText = result.data.text || '';
-
-      console.log('SHIPNEXT OCR TEXT:', rawText);
-
-      const parsed = parseScannedData(rawText);
-
-      console.log('SHIPNEXT OCR RESULT:', parsed);
-
-      if (!hasAddressDetails(parsed)) {
-        setMessage(
-          rawText
-            ? `Text detected, but addresses were not recognized:\n${rawText}`
-            : 'No readable text was detected in this image.'
-        );
-
-        setError(
-          'Could not identify shipment details. Please try a clearer photo.'
-        );
-
-        return;
-      }
-
-      setExtractedData(parsed);
-      setMessage('Label read successfully. Please review the extracted details.');
-    } catch (err) {
-      console.error('ShipNext OCR error:', err);
-      setError(err.message || 'Unable to read this parcel label.');
-    } finally {
-      setLoading(false);
-      event.target.value = '';
+  try {
+    if (!file.type.startsWith('image/')) {
+      throw new Error('Please select a JPG, PNG or WEBP image.');
     }
-  };
+
+    // PASS 1: Read the complete original image
+    setMessage('Reading complete parcel label...');
+
+    const fullResult = await Tesseract.recognize(file, 'eng', {
+      logger: (info) => {
+        if (info.status === 'recognizing text') {
+          setMessage(
+            `Reading complete label... ${Math.round(
+              (info.progress || 0) * 100
+            )}%`
+          );
+        }
+      },
+    });
+
+    const fullText = fullResult.data.text || '';
+
+    console.log('SHIPNEXT FULL IMAGE OCR:', fullText);
+
+    // PASS 2: Enhance and enlarge the lower part of the image
+    setMessage('Reading additional label details...');
+
+    const bitmap = await createImageBitmap(file);
+// Focus specifically on the sender section in the lower-left area.
+const cropY = Math.floor(bitmap.height * 0.55);
+const cropX = 0;
+const cropWidth = Math.floor(bitmap.width * 0.80);
+const cropHeight = Math.floor(bitmap.height * 0.42);
+const scale = 4;
+
+    const canvas = document.createElement('canvas');
+
+  canvas.width = cropWidth * scale;
+canvas.height = cropHeight * scale;
+
+    const ctx = canvas.getContext('2d');
+
+    if (!ctx) {
+      throw new Error('Unable to process this image.');
+    }
+
+    // Brighten shadows and improve text contrast
+    ctx.filter = 'grayscale(1) brightness(1.3) contrast(1.8)';
+ctx.filter = 'grayscale(1) brightness(1.7) contrast(2.2)';
+
+ctx.drawImage(
+  bitmap,
+  cropX,
+  cropY,
+  cropWidth,
+  cropHeight,
+  0,
+  0,
+  canvas.width,
+  canvas.height
+);
+    bitmap.close();
+
+    // OCR on enhanced lower section
+    const lowerResult = await Tesseract.recognize(canvas, 'eng', {
+      logger: (info) => {
+        if (info.status === 'recognizing text') {
+          setMessage(
+            `Reading sender details... ${Math.round(
+              (info.progress || 0) * 100
+            )}%`
+          );
+        }
+      },
+    });
+
+    const lowerText = lowerResult.data.text || '';
+
+    console.log('SHIPNEXT ENHANCED LOWER OCR:', lowerText);
+
+    // Combine both OCR results
+    const rawText = `${fullText}\n\n${lowerText}`;
+
+    console.log('SHIPNEXT COMBINED OCR TEXT:', rawText);
+
+    // Use your existing parser
+    const parsed = parseScannedData(rawText);
+
+    console.log('SHIPNEXT OCR RESULT:', parsed);
+
+    if (!hasAddressDetails(parsed)) {
+      setMessage(
+        rawText
+          ? `Text detected, but shipment details were not fully recognized:\n${rawText}`
+          : 'No readable text was detected in this image.'
+      );
+
+      setError(
+        'Could not identify shipment details. Please try a clearer photo.'
+      );
+
+      return;
+    }
+
+    setExtractedData(parsed);
+
+    setMessage(
+      'Label read successfully. Please review sender and receiver details.'
+    );
+
+  } catch (err) {
+    console.error('ShipNext OCR error:', err);
+    setError(err.message || 'Unable to read this parcel label.');
+  } finally {
+    setLoading(false);
+    event.target.value = '';
+  }
+};
+
 
   const updateField = (field, value) => {
     setExtractedData(previous => ({
