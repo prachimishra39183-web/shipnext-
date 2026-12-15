@@ -18723,6 +18723,159 @@ box-sizing: border-box !important;
   z-index: 5;
 }
 
+
+
+/* MOBILE NAVIGATION DEFAULTS */
+
+.mobile-menu-toggle,
+.mobile-login-link {
+  display: none;
+}
+
+/* MOBILE NAVIGATION */
+
+@media (max-width: 768px) {
+
+  .navbar {
+    position: relative;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    width: 100%;
+    min-height: 70px;
+    padding: 10px 18px;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .logo-image {
+    display: block;
+    max-width: 145px;
+    max-height: 46px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+  }
+
+  /* HAMBURGER BUTTON */
+
+  .mobile-menu-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 43px;
+    height: 43px;
+    border: 1px solid #dce7f4;
+    border-radius: 10px;
+    background: #ffffff;
+    color: #1769c2;
+    font-size: 25px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  /* HIDE DESKTOP LOGIN */
+
+  .nav-actions {
+    display: none !important;
+  }
+
+  /* MOBILE DROPDOWN PANEL */
+
+  .main-navigation {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    width: 100%;
+    max-height: calc(100vh - 80px);
+    overflow-y: auto;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 12px 18px 20px;
+    background: #ffffff;
+    border-top: 1px solid #e4edf7;
+    border-bottom: 1px solid #dce7f4;
+    box-shadow: 0 15px 30px rgba(20, 55, 95, 0.14);
+  }
+
+  .main-navigation.mobile-open {
+    display: flex;
+  }
+
+  .main-navigation > a,
+  .main-navigation > button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 49px;
+    padding: 13px 8px;
+    border: none;
+    border-bottom: 1px solid #edf2f8;
+    background: transparent;
+    color: #173b63;
+    text-align: left;
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .main-navigation > a:hover,
+  .main-navigation > button:hover,
+  .main-navigation > button.active {
+    color: #1769c2;
+    background: #f4f8fe;
+  }
+
+  /* MOBILE LOGIN */
+
+  .main-navigation .mobile-login-link {
+    display: flex;
+    justify-content: center;
+    margin-top: 14px;
+    min-height: 46px;
+    border: none;
+    border-radius: 9px;
+    background: #1769c2;
+    color: #ffffff;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  .main-navigation .mobile-login-link:hover {
+    background: #0d4e9a;
+    color: #ffffff;
+  }
+
+  /* CHEVRON */
+
+  .nav-chevron {
+    flex-shrink: 0;
+  }
+}
+
+/* SMALL PHONES */
+
+@media (max-width: 380px) {
+  .navbar {
+    padding: 9px 12px;
+  }
+
+  .logo-image {
+    max-width: 125px;
+    max-height: 42px;
+  }
+}
+
 /* GOLDEN ORANGE BOTTOM GLOW */
 
 .logo::after {
@@ -26082,5 +26235,607 @@ outline-offset: -1px !important;
     height: auto;
     max-height: none;
     overflow: visible;
+  }
+}
+
+/* Desktop */
+.mobile-login-link {
+  display: none;
+}
+
+/* Mobile */
+@media (max-width: 768px) {
+  .nav-actions {
+    display: none !important;
+  }
+
+  .main-navigation .mobile-login-link {
+    display: flex;
+  }
+}
+
+/* =========================================
+   SHIPNEXT CUSTOMER DASHBOARD - MOBILE FIX
+   Desktop styles remain unchanged
+========================================= */
+
+@media (max-width: 760px) {
+
+  /* Main dashboard spacing */
+  .dashboard-main {
+    width: 100%;
+    min-width: 0;
+    padding: 16px 12px 22px;
+    overflow-x: hidden;
+  }
+
+  /* Header */
+  .dashboard-header {
+    width: 100%;
+    min-width: 0;
+    padding: 20px 17px;
+    gap: 15px;
+    border-radius: 15px;
+  }
+
+  .dashboard-header > div:first-child {
+    width: 100%;
+  }
+
+  .dashboard-header > div:first-child h1 {
+    font-size: 21px;
+    line-height: 1.3;
+  }
+
+  .dashboard-header > div:first-child p {
+    font-size: 12px;
+  }
+
+  /* Header actions */
+  .dashboard-header-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    width: 100%;
+    gap: 9px;
+  }
+
+  .dashboard-user {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+    width: 100%;
+    margin-top: 5px;
+  }
+
+  .dashboard-user-info {
+    max-width: 180px;
+  }
+
+  .dashboard-user-info strong {
+    font-size: 13px;
+  }
+
+  .dashboard-user-info small {
+    font-size: 11px;
+    color: #e1eaff;
+  }
+
+  /* Statistics cards - two columns */
+  .dashboard-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 11px;
+    margin: 17px 0;
+  }
+
+  .stat-card {
+    min-width: 0;
+    min-height: 145px;
+    padding: 15px 13px;
+    border-radius: 15px;
+  }
+
+  .stat-card > strong {
+    font-size: 25px;
+    margin: 12px 0 5px;
+  }
+
+  .stat-card > span:first-child {
+    font-size: 10px;
+  }
+
+  .stat-card > small {
+    font-size: 10px;
+  }
+
+  .stat-card-action {
+    font-size: 9px;
+    margin-top: 11px;
+  }
+
+  .stat-icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  /* Delivery exceptions */
+  .sn-exception-panel {
+    width: 100%;
+    min-width: 0;
+    padding: 17px 13px;
+    margin: 17px 0;
+    border-radius: 15px;
+  }
+
+  .sn-exception-header {
+    align-items: flex-start;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .sn-exception-header h3 {
+    font-size: 17px;
+  }
+
+  .sn-exception-items {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 11px;
+  }
+
+  .sn-exception-item {
+    display: grid;
+    grid-template-columns: 10px minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    padding: 13px 10px;
+    min-width: 0;
+  }
+
+  .sn-exception-info h4 {
+    font-size: 12px;
+  }
+
+  .sn-exception-info p {
+    font-size: 10px;
+    line-height: 1.5;
+  }
+
+  .sn-exception-action {
+    grid-column: 2 / -1;
+    justify-self: start;
+    font-size: 10px;
+  }
+
+  /* Analytics */
+  .sn-customer-analytics {
+    width: 100%;
+    min-width: 0;
+    margin: 20px 0;
+  }
+
+  .sn-analytics-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .sn-analytics-heading h2 {
+    font-size: 19px;
+    line-height: 1.35;
+  }
+
+  .sn-analytics-heading p {
+    font-size: 11px;
+    line-height: 1.6;
+  }
+
+  .sn-analytics-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 13px;
+    width: 100%;
+  }
+
+  .sn-analytics-card {
+    width: 100%;
+    min-width: 0;
+    padding: 15px 12px;
+    border-radius: 15px;
+  }
+
+  .sn-chart-heading h3 {
+    font-size: 14px;
+  }
+
+  .sn-chart-heading p {
+    font-size: 10px;
+    line-height: 1.5;
+  }
+
+  .sn-chart-container {
+    width: 100%;
+    height: 220px;
+    min-width: 0;
+  }
+
+  .sn-pie-container {
+    height: 220px;
+  }
+
+  .sn-chart-legend {
+    gap: 9px;
+  }
+
+  .sn-chart-legend > div {
+    font-size: 10px;
+  }
+
+  /* Recent transactions */
+  .dashboard-panel {
+    width: 100%;
+    min-width: 0;
+    margin-top: 17px;
+    padding: 16px 12px;
+    border-radius: 15px;
+  }
+
+  .panel-heading {
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .panel-heading h2 {
+    font-size: 14px;
+  }
+
+  .panel-heading p {
+    font-size: 10px;
+  }
+
+  .panel-heading > a {
+    font-size: 10px;
+  }
+
+  .recent-transaction-item {
+    gap: 8px;
+    min-width: 0;
+    padding: 12px 2px;
+  }
+
+  .recent-transaction-item > div {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .recent-transaction-item > div strong {
+    font-size: 10px;
+  }
+
+  .recent-transaction-item small {
+    font-size: 9px;
+  }
+
+  .recent-transaction-item > strong {
+    font-size: 11px;
+  }
+
+  /* Footer */
+  .dashboard-footer {
+    margin-top: 22px;
+    font-size: 9px;
+  }
+}
+
+/* Extra small phones */
+@media (max-width: 360px) {
+
+  .dashboard-main {
+    padding: 12px 9px;
+  }
+
+  .dashboard-stats {
+    gap: 8px;
+  }
+
+  .stat-card {
+    padding: 12px 10px;
+    min-height: 138px;
+  }
+
+  .stat-card > strong {
+    font-size: 22px;
+  }
+
+  .wallet-recharge-top-btn {
+    font-size: 9px;
+    padding: 0 9px;
+  }
+
+  .sn-chart-container {
+    height: 195px;
+  }
+}
+
+/* =========================================
+   SHIPNEXT CUSTOMER LAYOUT - MOBILE FIX
+   ========================================= */
+
+@media (max-width: 760px) {
+
+  /* Main dashboard wrapper */
+  .dashboard {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    overflow-x: clip !important;
+  }
+
+  /* Convert sidebar into a horizontal mobile navigation */
+  .sn-customer-sidebar,
+  .sn-customer-sidebar:hover {
+    position: relative !important;
+    top: auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 10px 12px !important;
+    overflow: visible !important;
+    flex-direction: column !important;
+    box-sizing: border-box !important;
+    box-shadow: 0 3px 14px rgba(44, 55, 110, 0.07) !important;
+    border-right: 0 !important;
+    border-bottom: 1px solid #e8eaf5 !important;
+  }
+
+  /* Hide desktop logo and expand arrow */
+  .sn-customer-sidebar-brand,
+  .sn-sidebar-hover-arrow {
+    display: none !important;
+  }
+
+  /* Horizontal scrolling navigation */
+  .sn-customer-sidebar-nav {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    width: 100% !important;
+    flex: none !important;
+    gap: 8px !important;
+    overflow-x: auto !important;
+    overflow-y: visible !important;
+    padding: 3px 0 7px !important;
+    scrollbar-width: none !important;
+  }
+
+  .sn-customer-sidebar-nav::-webkit-scrollbar {
+    display: none !important;
+  }
+
+  /* Restore navigation labels */
+  .sn-customer-sidebar .sn-customer-nav-link,
+  .sn-customer-sidebar:hover .sn-customer-nav-link {
+    display: flex !important;
+    flex: 0 0 auto !important;
+    justify-content: center !important;
+    width: auto !important;
+    min-width: max-content !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 0 12px !important;
+    gap: 7px !important;
+    font-size: 11px !important;
+    white-space: nowrap !important;
+    transform: none !important;
+  }
+
+  .sn-customer-sidebar .sn-customer-nav-link span,
+  .sn-customer-sidebar:hover .sn-customer-nav-link span {
+    display: inline !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+  }
+
+  .sn-customer-sidebar .sn-customer-nav-link svg {
+    flex-shrink: 0 !important;
+  }
+
+  /* Payments menu */
+  .sn-customer-menu-group {
+    position: relative !important;
+    flex: 0 0 auto !important;
+    width: auto !important;
+  }
+
+  .sn-customer-menu-toggle,
+  .sn-customer-sidebar:hover .sn-customer-menu-toggle {
+    width: auto !important;
+    min-width: max-content !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 0 12px !important;
+    justify-content: center !important;
+    gap: 7px !important;
+    font-size: 11px !important;
+    white-space: nowrap !important;
+  }
+
+  .sn-customer-menu-title,
+  .sn-customer-sidebar:hover .sn-customer-menu-title {
+    display: flex !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    font-size: 11px !important;
+    gap: 7px !important;
+  }
+
+  .sn-customer-menu-toggle > svg,
+  .sn-customer-sidebar:hover .sn-customer-menu-toggle > svg {
+    display: block !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+  }
+
+  .sn-customer-submenu {
+    position: absolute !important;
+    top: 100% !important;
+    left: 0 !important;
+    z-index: 100 !important;
+    width: 155px !important;
+    margin: 5px 0 0 !important;
+    padding: 8px !important;
+    background: #fff !important;
+    border: 1px solid #e8eaf5 !important;
+    border-radius: 12px !important;
+    box-shadow: 0 8px 24px rgba(30, 40, 80, 0.15) !important;
+  }
+
+  .sn-customer-sidebar .sn-customer-submenu a {
+    min-height: 36px !important;
+  }
+
+  /* Logout button */
+  .sn-customer-logout-btn,
+  .sn-customer-sidebar:hover .sn-customer-logout-btn {
+    align-self: flex-end !important;
+    width: 100% !important;
+    min-height: 36px !important;
+    height: 36px !important;
+    margin-top: 5px !important;
+    font-size: 11px !important;
+    gap: 7px !important;
+  }
+
+  /* Dashboard content must use full width */
+  .dashboard-main {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 16px 12px 22px !important;
+    box-sizing: border-box !important;
+    overflow-x: clip !important;
+  }
+
+  /* Prevent header and cards from exceeding screen */
+  .dashboard-header,
+  .dashboard-stats,
+  .sn-customer-analytics,
+  .sn-exception-panel,
+  .dashboard-panel {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+}
+
+/* =====================================
+   SERVICE CARDS - RESPONSIVE DESIGN
+===================================== */
+
+/* Tablet */
+@media (max-width: 900px) {
+  .service-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    width: 100%;
+  }
+
+  .service-card {
+    min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+  }
+}
+
+/* Mobile */
+@media (max-width: 600px) {
+  .service-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    width: 100%;
+    padding: 0;
+    margin: 0 auto;
+  }
+
+  .service-card {
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    padding: 22px 20px;
+    box-sizing: border-box;
+    border-radius: 18px;
+  }
+
+  .service-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .service-number {
+    font-size: 11px;
+  }
+
+  .service-arrow {
+    font-size: 20px;
+  }
+
+  .service-icon {
+    margin-top: 20px;
+    margin-bottom: 14px;
+  }
+
+  .service-card h3 {
+    font-size: clamp(19px, 5vw, 23px);
+    line-height: 1.3;
+    margin-bottom: 10px;
+    overflow-wrap: anywhere;
+  }
+
+  .service-card p {
+    font-size: 14px;
+    line-height: 1.7;
+    margin-bottom: 18px;
+  }
+
+  .service-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .service-tags span {
+    font-size: 11px;
+    padding: 7px 11px;
+  }
+
+  .service-card-line {
+    margin-top: 20px;
+  }
+}
+
+/* Small phones */
+@media (max-width: 380px) {
+  .service-card {
+    padding: 19px 16px;
+  }
+
+  .service-card h3 {
+    font-size: 19px;
+  }
+
+  .service-card p {
+    font-size: 13px;
   }
 }

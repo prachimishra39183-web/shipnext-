@@ -62,28 +62,8 @@ const [businessType, setBusinessType] = useState('B2C');
           />
         </div>
 
-        <p className="sn-customer-sidebar-label">MAIN MENU</p>
-        <div className="sn-customer-business-selector">
-  <span>BUSINESS TYPE</span>
-
-  <div className="sn-customer-business-toggle">
-    <button
-      type="button"
-      className={businessType === 'B2C' ? 'active' : ''}
-      onClick={() => setBusinessType('B2C')}
-    >
-      B2C
-    </button>
-
-    <button
-      type="button"
-      className={businessType === 'B2B' ? 'active' : ''}
-      onClick={() => setBusinessType('B2B')}
-    >
-      B2B
-    </button>
-  </div>
-</div>
+        <p className="sn-customer-sidebar-label"></p>
+    
 
         <nav className="sn-customer-sidebar-nav">
 
@@ -203,13 +183,7 @@ const [businessType, setBusinessType] = useState('B2C');
 
         </nav>
 
-        <div className="sn-customer-sidebar-bottom">
-          <Link to="/" title="Back to Website">
-            <ArrowLeft size={17} />
-            Back to Website
-          </Link>
-        </div>
-
+       
         <button
           className="sn-customer-logout-btn"
           onClick={handleLogout}

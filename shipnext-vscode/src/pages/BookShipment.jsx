@@ -2,6 +2,8 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import API_URL from '../config/api';
+import ScanAndShip from '../components/ScanAndShip';
+import { Truck } from 'lucide-react';
 import './BookShipment.css';
 const initialData = {
   paymentMode: 'PREPAID',
@@ -163,7 +165,8 @@ const [pickupError, setPickupError] = useState('');
   const [sameRto, setSameRto] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [draftId, setDraftId] = useState('');
-
+const [showScanner, setShowScanner] = useState(false);
+const [scanNotice, setScanNotice] = useState('');
   // PIN CODE SERVICEABILITY
   const [courierResults, setCourierResults] = useState([]);
   const [assignedCouriers, setAssignedCouriers] = useState([]);
@@ -397,6 +400,42 @@ const serviceableSurfaceCouriers = courierResults
       [name]: value,
     }));
   };
+  const handleScanExtract = (data) => {
+  const allowedFields = [
+    'pickupName',
+    'pickupPhone',
+    'pickupAddress',
+    'pickupCity',
+    'pickupPincode',
+    'deliveryName',
+    'deliveryPhone',
+    'deliveryAddress',
+    'deliveryCity',
+    'deliveryState',
+    'deliveryPincode',
+  ];
+
+  const updates = Object.fromEntries(
+    allowedFields
+      .filter((key) => String(data[key] || '').trim())
+      .map((key) => [key, String(data[key]).trim()])
+  );
+
+  if (Object.keys(updates).length === 0) {
+    setScanNotice('No recognizable shipment details were found. Please enter them manually.');
+    return;
+  }
+
+  setFormData((prev) => ({
+    ...prev,
+    ...updates,
+  }));
+
+  setShowScanner(false);
+  setScanNotice(
+    'Scanned details added. Please review the pickup and delivery information.'
+  );
+};
 const applyPickupLocation = (location) => {
   if (!location) return;
 
@@ -1310,7 +1349,32 @@ return (
 
       {bookingTab === 'single' && (
         <div className="sn-booking-form">
+            <section className="sn-scan-ship-card">
+ <div className="sn-scan-icon-header">
+  <Truck size={38} strokeWidth={1.8} />
+</div>
+  <button
+    type="button"
+    className="sn-scan-ship-button"
+    onClick={() => {
+      setScanNotice('');
+      setShowScanner(true);
+    }}
+  >
+    Scan Parcel Label
+  </button>
 
+  {scanNotice && (
+    <p className="sn-scan-ship-notice">{scanNotice}</p>
+  )}
+</section>
+
+{showScanner && (
+  <ScanAndShip
+    onExtract={handleScanExtract}
+    onClose={() => setShowScanner(false)}
+  />
+)}
           {/* PINCODE DETAILS / SERVICEABILITY */}
           {!fromRateCalculator && (
             <section className="sn-booking-section">

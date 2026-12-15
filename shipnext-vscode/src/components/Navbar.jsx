@@ -62,9 +62,13 @@ const platformGroups = [
 ];
 
 function Navbar() {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeMenu, setActiveMenu] = useState(null);
 
-  const closeMenu = () => setActiveMenu(null);
+const closeMenu = () => {
+  setActiveMenu(null);
+  setMobileMenuOpen(false);
+};
 
   const renderGroups = (groups) => (
     <div className="mega-menu-grid">
@@ -98,106 +102,94 @@ function Navbar() {
     </div>
   );
 
-  return (
-    <header className="navbar" onMouseLeave={closeMenu}>
-      <Link to="/" className="logo" onClick={closeMenu}>
-        <img
-          src="/logo.jpeg"
-          alt="ShipNext Logo"
-          className="logo-image"
-        />
+ 
+return (
+  <header className="navbar" onMouseLeave={closeMenu}>
+    {/* LOGO */}
+    <Link to="/" className="logo" onClick={closeMenu}>
+      <img
+        src="/logo.jpeg"
+        alt="ShipNext Logo"
+        className="logo-image"
+      />
+    </Link>
+
+    {/* DESKTOP + MOBILE NAVIGATION */}
+    <nav className={`main-navigation ${mobileMenuOpen ? 'mobile-open' : ''}`}>
+
+      <button
+        type="button"
+        className={`nav-menu-trigger ${activeMenu === 'products' ? 'active' : ''}`}
+        aria-expanded={activeMenu === 'products'}
+        onClick={() =>
+          setActiveMenu(activeMenu === 'products' ? null : 'products')
+        }
+        onMouseEnter={() => {
+          if (window.innerWidth > 768) setActiveMenu('products');
+        }}
+      >
+        Products <span className="nav-chevron"></span>
+      </button>
+
+      <button
+        type="button"
+        className={`nav-menu-trigger ${activeMenu === 'platform' ? 'active' : ''}`}
+        aria-expanded={activeMenu === 'platform'}
+        onClick={() =>
+          setActiveMenu(activeMenu === 'platform' ? null : 'platform')
+        }
+        onMouseEnter={() => {
+          if (window.innerWidth > 768) setActiveMenu('platform');
+        }}
+      >
+        Platform <span className="nav-chevron"></span>
+      </button>
+
+      <Link to="/track" className="nav-simple-link" onClick={closeMenu}>
+        Track Order
       </Link>
 
-      <nav className="main-navigation">
-        <button
-          type="button"
-          className={`nav-menu-trigger ${activeMenu === 'products' ? 'active' : ''}`}
-          aria-expanded={activeMenu === 'products'}
-          onClick={() =>
-            setActiveMenu(activeMenu === 'products' ? null : 'products')
-          }
-          onMouseEnter={() => setActiveMenu('products')}
-        >
-          Products <span className="nav-chevron"></span>
-        </button>
+      <Link to="/enquiry" className="nav-simple-link" onClick={closeMenu}>
+        Enquire Now
+      </Link>
 
-        <button
-          type="button"
-          className={`nav-menu-trigger ${activeMenu === 'platform' ? 'active' : ''}`}
-          aria-expanded={activeMenu === 'platform'}
-          onClick={() =>
-            setActiveMenu(activeMenu === 'platform' ? null : 'platform')
-          }
-          onMouseEnter={() => setActiveMenu('platform')}
-        >
-          Platform <span className="nav-chevron"></span>
-        </button>
+      <Link
+        to="/#rate-calculator"
+        className="nav-simple-link"
+        onClick={closeMenu}
+      >
+        Rate Calculator
+      </Link>
 
-      
+      {/* MOBILE LOGIN */}
+      <Link to="/login" className="mobile-login-link" onClick={closeMenu}>
+        Login
+      </Link>
+    </nav>
 
-        <Link to="/track" className="nav-simple-link" onClick={closeMenu}>
-          Track Order
-        </Link>
+    {/* DESKTOP LOGIN */}
+    <div className="nav-actions">
+      <Link to="/login" className="login-link" onClick={closeMenu}>
+        Login
+      </Link>
+    </div>
 
-        <Link to="/enquiry" className="nav-simple-link" onClick={closeMenu}>
-          Enquire Now
-        </Link>
-        <Link to="/#rate-calculator" className="nav-simple-link" onClick={closeMenu}>
-  Rate Calculator
-</Link>
-        
-      </nav>
+    {/* MOBILE HAMBURGER */}
+    <button
+      type="button"
+      className="mobile-menu-toggle"
+      aria-label={mobileMenuOpen ? 'Close navigation' : 'Open navigation'}
+      aria-expanded={mobileMenuOpen}
+      onClick={() => {
+        setMobileMenuOpen((prev) => !prev);
+        setActiveMenu(null);
+      }}
+    >
+      {mobileMenuOpen ? '✕' : '☰'}
+    </button>
+  </header>
+);
 
-      <div className="nav-actions">
-        <Link to="/login" className="login-link" onClick={closeMenu}>
-          Login
-        </Link>
-      </div>
-
-      {activeMenu && (
-        <div className="mega-menu">
-          <div className="mega-menu-heading">
-            <div>
-              <span className="mega-menu-eyebrow">
-                SHIPNEXT {activeMenu.toUpperCase()}
-              </span>
-
-              <h2>
-                {activeMenu === 'products'
-                  ? 'Shipping solutions for every business'
-                  : 'One platform. Complete shipping control.'}
-              </h2>
-
-              <p>
-                {activeMenu === 'products'
-                  ? 'Discover smarter ways to ship, track and manage deliveries.'
-                  : 'Manage your shipping operations from one unified platform.'}
-              </p>
-            </div>
-          </div>
-
-          {renderGroups(
-            activeMenu === 'products' ? productGroups : platformGroups
-          )}
-
-          <div className="mega-menu-footer">
-            <div>
-              <strong>
-                {activeMenu === 'products'
-                  ? 'Everything your shipping business needs.'
-                  : 'Your shipping operations, connected.'}
-              </strong>
-              <p>Experience the ShipNext advantage.</p>
-            </div>
-
-            <Link to="/enquiry" onClick={closeMenu}>
-              Talk to ShipNext →
-            </Link>
-          </div>
-        </div>
-      )}
-    </header>
-  );
 }
 
 export default Navbar;

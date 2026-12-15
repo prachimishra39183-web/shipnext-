@@ -142,10 +142,9 @@ function AdminDashboard() {
   );
 
   const adminName =
-    loggedInUser.name ||
-    loggedInUser.fullName ||
-    loggedInUser.email ||
-    'Administrator';
+  loggedInUser.fullName ||
+  loggedInUser.name ||
+  'Administrator';
   const [dashboardStats, setDashboardStats] = useState({
     totalCustomers: 0,
     totalShipments: 0,
@@ -155,7 +154,8 @@ function AdminDashboard() {
 // Data for graphical dashboard
 const [allShipments, setAllShipments] = useState([]);
 const [allCustomers, setAllCustomers] = useState([]);
-const { pricingView, setPricingView } = useOutletContext();
+
+const { pricingView, setPricingView, setMobileMenuOpen } = useOutletContext();
 
 const [walletOverview, setWalletOverview] = useState({
   totalWalletBalance: '0.00',
@@ -492,262 +492,179 @@ const trackingStages = [
   <>
 
 
-        <header className="sn-admin-topbar">
-          <div className="sn-admin-breadcrumb">
-            <span>SHIPNEXT</span>
-            <b>/</b>
-            <strong>Dashboard</strong>
-          </div>
-           <div className="sn-admin-top-actions">
+<header className="sn-admin-topbar">
 
-  
-<div className="sn-admin-global-search">
-  <Users size={18} />
+  <button
+    type="button"
+    className="sn-admin-mobile-menu-btn"
+    onClick={() => setMobileMenuOpen(true)}
+    aria-label="Open admin navigation"
+  >
+    ☰
+  </button>
 
-  <input
-    type="text"
-    placeholder="Search customer, phone, email, docket..."
-    value={customerSearch}
-    onFocus={() => setCustomerSearchFocused(true)}
-    onBlur={() => {
-      setTimeout(() => setCustomerSearchFocused(false), 150);
-    }}
-    onChange={(e) => {
-      setCustomerSearch(e.target.value);
-      setSelectedCustomer(null);
-    }}
-  />
+  <div className="sn-admin-breadcrumb">
+    <span>SHIPNEXT</span>
+    <b>/</b>
+    <strong>Dashboard</strong>
+  </div>
 
-  {customerSearchLoading && <span>...</span>}
+  <div className="sn-admin-top-actions">
 
-  {customerSearchFocused && (
-    <div className="sn-admin-global-search-results">
-      {customerResults.length > 0 ? (
-        customerResults.map((result) => (
-          <button
-            type="button"
-            key={result.customer.id}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => {
-              navigate(`/admin/customer-details/${result.customer.id}`, {
-                state: { customerResult: result },
-              });
+    {/* CUSTOMER SEARCH */}
+    <div className="sn-admin-global-search">
+      <Users size={18} />
 
-              setSelectedCustomer(result.customer);
-              setCustomerSearch(result.customer.name);
-              setCustomerResults([]);
-              setCustomerSearchFocused(false);
-            }}
-          >
-            <strong>{result.customer.name}</strong>
-            <span>{result.customer.email}</span>
-            <small>
-              {result.summary.totalShipments} Shipments
-            </small>
-          </button>
-        ))
-      ) : (
-        !customerSearchLoading && (
-          <div className="sn-admin-search-empty">
-            No customers found
-          </div>
-        )
+      <input
+        type="text"
+        placeholder="Search customer, phone, email, docket..."
+        value={customerSearch}
+        onFocus={() => setCustomerSearchFocused(true)}
+        onBlur={() => {
+          setTimeout(() => setCustomerSearchFocused(false), 150);
+        }}
+        onChange={(e) => {
+          setCustomerSearch(e.target.value);
+          setSelectedCustomer(null);
+        }}
+      />
+
+      {customerSearchLoading && <span>...</span>}
+
+      {customerSearchFocused && (
+        <div className="sn-admin-global-search-results">
+          {customerResults.length > 0 ? (
+            customerResults.map((result) => (
+              <button
+                type="button"
+                key={result.customer.id}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  navigate(
+                    `/admin/customer-details/${result.customer.id}`,
+                    {
+                      state: { customerResult: result },
+                    }
+                  );
+
+                  setSelectedCustomer(result.customer);
+                  setCustomerSearch(result.customer.name);
+                  setCustomerResults([]);
+                  setCustomerSearchFocused(false);
+                }}
+              >
+                <strong>{result.customer.name}</strong>
+                <span>{result.customer.email}</span>
+                <small>
+                  {result.summary.totalShipments} Shipments
+                </small>
+              </button>
+            ))
+          ) : (
+            !customerSearchLoading && (
+              <div className="sn-admin-search-empty">
+                No customers found
+              </div>
+            )
+          )}
+        </div>
       )}
     </div>
-  )}
-</div>
 
-  <div className="sn-admin-pricing-switch">
+    {/* B2B / B2C SWITCH */}
+    <div className="sn-admin-pricing-switch">
+      <div className="sn-admin-pricing-options">
+        <button
+          type="button"
+          className={pricingView === 'B2C' ? 'active' : ''}
+          onClick={() => setPricingView('B2C')}
+        >
+          B2C
+        </button>
 
-
-  <div className="sn-admin-pricing-options">
-    <button
-      type="button"
-      className={pricingView === 'B2C' ? 'active' : ''}
-      onClick={() => setPricingView('B2C')}
-    >
-      B2C
-    </button>
-
-    <button
-      type="button"
-      className={pricingView === 'B2B' ? 'active' : ''}
-      onClick={() => setPricingView('B2B')}
-    >
-      B2B
-    </button>
-  </div>
-</div>
-
-  <div className="sn-admin-top-profile">
-    <div className="sn-admin-top-avatar">
-      <ShieldCheck size={19} />
+        <button
+          type="button"
+          className={pricingView === 'B2B' ? 'active' : ''}
+          onClick={() => setPricingView('B2B')}
+        >
+          B2B
+        </button>
+      </div>
     </div>
-    <div className="sn-admin-top-user">
-      <strong>{adminName}</strong>
-     
+
+    {/* ADMIN PROFILE */}
+    <div className="sn-admin-top-profile">
+      <div className="sn-admin-top-avatar">
+        <ShieldCheck size={19} />
+      </div>
+
+      <div className="sn-admin-top-user">
+        <strong>{adminName}</strong>
+      </div>
     </div>
+
+    {/* NOTIFICATIONS */}
+    <AdminNotificationBell />
+
   </div>
+</header>
 
-  <AdminNotificationBell />
-
-</div>
-        </header>
 
         <div className="sn-admin-content">
 
          
 
-<section className="sn-admin-welcome sn-tracking-command">
-  {/* Command Centre Header */}
-  <div className="sn-tracking-heading">
-    <div className="sn-tracking-heading-copy">
-      <div className="sn-admin-eyebrow">
-        <span />
-        SHIPNEXT LIVE OPERATIONS
-      </div>
+              
+<section className="sn-admin-welcome sn-admin-welcome-banner">
+  <div className="sn-admin-welcome-content">
+    <div className="sn-admin-welcome-eyebrow">
+      <Activity size={15} />
+      <span>SHIPNEXT ADMIN CONTROL CENTER</span>
     </div>
 
-  
-  </div>
+    <h1>
+      Welcome back, {adminName}!
+    </h1>
 
-  {/* 3D Tracking Console */}
-  <div className="sn-tracking-journey">
-   
-        
-    
-<div className="sn-tracking-journey">
-  <div className="sn-tracking-journey-title">
-    <div>
-      <Activity size={19} />
-      <strong>Shipment Tracking Network</strong>
-    </div>
+    <p>
+      Manage your logistics operations, monitor shipments,
+      and keep your business moving forward.
+    </p>
 
-    <span className="sn-tracking-network-label">
-      <i />
-      OPERATIONAL OVERVIEW
-    </span>
-  </div>
+    <div className="sn-admin-welcome-meta">
+      <span>
+        <Users size={15} />
+        {statsLoading
+          ? 'Loading customers...'
+          : `${activeCustomerCount.toLocaleString('en-IN')} Customers`}
+      </span>
 
-  {/* Logistics tracking visualization */}
-  <div className="sn-tracking-map-scene">
-    <div className="sn-map-grid" />
+      <span>
+        <Package size={15} />
+        {statsLoading
+          ? 'Loading shipments...'
+          : `${activeShipmentCount.toLocaleString('en-IN')} Shipments`}
+      </span>
 
-    <div className="sn-map-route">
-      <div className="sn-map-route-progress" />
-    </div>
-
-    {/* Origin */}
-    <div className="sn-map-location sn-map-origin">
-      <div className="sn-map-pin">
-        <MapPin size={17} />
-      </div>
-      <strong>ORIGIN</strong>
-      
-    </div>
-
-    {/* Destination */}
-    <div className="sn-map-location sn-map-destination">
-      <div className="sn-map-pin">
-        <MapPin size={17} />
-      </div>
-      <strong>DESTINATION</strong>
-      <small>Delivery Network</small>
-    </div>
-
-    {/* 3D-style delivery truck */}
-    <div className="sn-map-truck" aria-hidden="true">
-      <div className="sn-truck-shadow" />
-      <div className="sn-truck-body">
-        <div className="sn-truck-container">
-          <span>SHIPNEXT</span>
-          <small>DELIVERY NETWORK</small>
-        </div>
-        <div className="sn-truck-cabin">
-          <div className="sn-truck-window" />
-          <div className="sn-truck-headlight" />
-        </div>
-      </div>
-
-      <div className="sn-truck-wheel wheel-one" />
-      <div className="sn-truck-wheel wheel-two" />
-      <div className="sn-truck-wheel wheel-three" />
-    </div>
-
-    {/* Route checkpoints */}
-    <div className="sn-map-checkpoints">
-      {trackingStages.map((stage, index) => {
-        const Icon = stage.icon;
-
-        return (
-          <div className="sn-map-checkpoint" key={stage.label}>
-            <div
-              className="sn-map-checkpoint-dot"
-              style={{ '--stage-color': stage.color }}
-            />
-            <span>{String(index + 1).padStart(2, '0')}</span>
-          </div>
-        );
-      })}
-    </div>
-
-    <div className="sn-map-scene-caption">
-      <Activity size={13} />
-      SHIPMENT MOVEMENT VISUALIZATION
+      <span className="sn-admin-business-badge">
+        {pricingView} OPERATIONS
+      </span>
     </div>
   </div>
 
-  {/* Real shipment status figures */}
-  <div className="sn-tracking-status-rail">
-    {trackingStages.map((stage) => {
-      const Icon = stage.icon;
+  <div className="sn-admin-welcome-visual">
+    <div className="sn-admin-welcome-icon">
+      <LayoutDashboard size={43} strokeWidth={1.6} />
+    </div>
 
-      const percentage = trackingOverview.total
-        ? Math.min(
-            100,
-            (stage.value / trackingOverview.total) * 100
-          )
-        : 0;
-
-      return (
-        <div
-          className="sn-tracking-status-item"
-          key={stage.label}
-          style={{ '--stage-color': stage.color }}
-        >
-          <div className="sn-tracking-status-icon">
-            <Icon size={17} />
-          </div>
-
-          <div className="sn-tracking-status-data">
-            <span>{stage.label}</span>
-
-            <strong>
-              {statsLoading
-                ? '...'
-                : stage.value.toLocaleString('en-IN')}
-            </strong>
-
-            <small>
-              {statsLoading
-                ? 'Loading'
-                : `${percentage.toFixed(1)}% of shipments`}
-            </small>
-          </div>
-        </div>
-      );
-    })}
+    <div className="sn-admin-welcome-visual-label">
+      <span>OPERATIONS OVERVIEW</span>
+      <strong>Dashboard</strong>
+      <small>Everything under control.</small>
+    </div>
   </div>
-</div>
-
-  </div>
-
-  {/* Console Footer */}
- 
 </section>
 
-
-         
           <section className="sn-admin-section-heading">
             <div>
               <span className="sn-admin-section-kicker">LIVE OVERVIEW</span>

@@ -658,24 +658,27 @@ const handleCancelShipment = async (event) => {
 
           <td>
             <div className="sn-table-actions">
-              {['PENDING', 'CONFIRMED'].includes(
-                String(shipment.status || '').toUpperCase()
-              ) && !['PENDING', 'APPROVED'].includes(
-                String(shipment.cancellationStatus || '').toUpperCase()
-              ) && (
-                <button
-                  type="button"
-                  className="sn-table-action cancel"
-                  onClick={() => {
-                    setCancelShipment(shipment);
-                    setCancelReason('');
-                    setCancelNote('');
-                    setCancelError('');
-                  }}
-                >
-                  Cancel
-                </button>
-              )}
+             
+{['PENDING', 'CONFIRMED'].includes(
+  String(shipment.status || '').toUpperCase()
+) &&
+  !['PENDING', 'APPROVED'].includes(
+    String(shipment.cancellationStatus || '').toUpperCase()
+  ) && (
+    <button
+      type="button"
+      className="sn-table-action cancel"
+      onClick={() => {
+        setCancelShipment(shipment);
+        setCancelReason('');
+        setCancelNote('');
+        setCancelError('');
+      }}
+    >
+      Cancel
+    </button>
+  )}
+
 
               <button
                 type="button"

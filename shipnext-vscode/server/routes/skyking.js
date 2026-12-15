@@ -49,6 +49,7 @@ async function trackSkykingShipment(cnote) {
   }
 
   return trackingData;
+  console.log('SKYKING RAW API RESPONSE:', responseText);
 }
 
 // EXISTING SKYKING TRACKING ENDPOINT

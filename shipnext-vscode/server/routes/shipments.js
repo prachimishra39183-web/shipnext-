@@ -5234,6 +5234,131 @@ router.get(
     }
   }
 );
+
+
+function getDelhiveryShipNextStatus(trackingData) {
+  const shipmentData = trackingData?.ShipmentData?.[0]?.Shipment;
+
+  if (!shipmentData) return null;
+
+  const scans = Array.isArray(shipmentData.Scans)
+    ? shipmentData.Scans
+        .map(item => item?.ScanDetail)
+        .filter(Boolean)
+    : [];
+
+  scans.sort(
+    (a, b) =>
+      new Date(a.StatusDateTime || a.ScanDateTime).getTime() -
+      new Date(b.StatusDateTime || b.ScanDateTime).getTime()
+  );
+
+  const latestScan = scans[scans.length - 1];
+  const currentStatus = shipmentData.Status;
+
+  const statusText = String(
+    currentStatus?.Status || latestScan?.Scan || ''
+  ).toLowerCase();
+
+  const statusCode = String(
+    currentStatus?.StatusCode || latestScan?.StatusCode || ''
+  ).toUpperCase();
+
+  const statusType = String(
+    currentStatus?.StatusType || latestScan?.ScanType || ''
+  ).toUpperCase();
+
+  // Explicit exception events are not pickup confirmations.
+  if (
+    statusType === 'UD' ||
+    /not ready for pickup|shipper unavailable|bad\/incomplete address/i.test(
+      currentStatus?.Instructions || latestScan?.Instructions || ''
+    )
+  ) {
+    return null;
+  }
+
+  if (/delivered/.test(statusText)) return 'DELIVERED';
+
+  if (/out for delivery/.test(statusText)) {
+    return 'OUT_FOR_DELIVERY';
+  }
+
+  if (/rto|return to origin/.test(statusText)) {
+    return 'RTO';
+  }
+
+  if (/picked up|pickup completed|pickedup/.test(statusText)) {
+    return 'PICKED_UP';
+  }
+
+  if (
+    /in transit|reached destination hub|reached.*hub|arrived at hub|departed.*hub/i.test(
+      statusText
+    )
+  ) {
+    return 'IN_TRANSIT';
+  }
+
+  if (/manifested/.test(statusText)) {
+    return 'CONFIRMED';
+  }
+
+  console.log('UNMAPPED DELHIVERY STATUS:', {
+    statusText,
+    statusCode,
+    statusType,
+  });
+
+  return null;
+}
+
+
+function getEkartShipNextStatus(trackingData) {
+  const track = trackingData?.track;
+
+  if (!track) return null;
+
+  const statusText = String(track.status || '').toLowerCase();
+
+  // Courier cancellation before pickup
+  if (
+    /seller cancelled|shipment cancelled|order cancelled/.test(statusText)
+  ) {
+    return 'CANCELLED';
+  }
+
+  if (/delivered/.test(statusText)) return 'DELIVERED';
+
+  if (/out for delivery/.test(statusText)) {
+    return 'OUT_FOR_DELIVERY';
+  }
+
+  if (/picked up|pickup complete|shipment picked/.test(statusText)) {
+    return 'PICKED_UP';
+  }
+
+  if (
+    /in transit|reached hub|arrived at hub|departed hub|dispatched/.test(
+      statusText
+    )
+  ) {
+    return 'IN_TRANSIT';
+  }
+
+  if (/order placed|manifested|confirmed/.test(statusText)) {
+    return 'CONFIRMED';
+  }
+
+  console.log('UNMAPPED EKART STATUS:', {
+    status: track.status,
+    description: track.desc,
+  });
+
+  return null;
+}
+
+
 // TRACK A SHIPMENT USING SHIPNEXT TRACKING ID
 
 router.get('/track/:trackingId', async (req, res) => {
@@ -5294,6 +5419,78 @@ console.log('=========================================\n');
         courierTracking = await trackShadowfaxShipment(
           shipment.courierAwb
         );
+
+console.log(
+  'SHADOWFAX TRACKING RESPONSE:',
+  JSON.stringify(courierTracking, null, 2)
+);
+
+// Read the latest tracking event
+const trackingEvents = Array.isArray(courierTracking?.tracking_details)
+  ? [...courierTracking.tracking_details]
+  : [];
+
+trackingEvents.sort(
+  (a, b) => new Date(a.created) - new Date(b.created)
+);
+
+const latestEvent = trackingEvents[trackingEvents.length - 1];
+
+const shadowfaxStatusMap = {
+  picked: 'PICKED_UP',
+  recd_at_rev_hub: 'PICKED_UP',
+  bag_in_transit: 'IN_TRANSIT',
+  bag_received: 'IN_TRANSIT',
+  item_manifested: 'IN_TRANSIT',
+  recd_at_fwd_dc: 'IN_TRANSIT',
+  recd_at_fwd_hub: 'IN_TRANSIT',
+  assigned_for_delivery: 'IN_TRANSIT',
+  ofd: 'OUT_FOR_DELIVERY',
+  delivered: 'DELIVERED',
+};
+
+const statusRank = {
+  PENDING: 0,
+  CONFIRMED: 1,
+  PICKED_UP: 2,
+  IN_TRANSIT: 3,
+  OUT_FOR_DELIVERY: 4,
+  DELIVERED: 5,
+};
+
+const newStatus = shadowfaxStatusMap[latestEvent?.status_id];
+
+console.log('SHIPNEXT STATUS SYNC CHECK:', {
+  currentStatus: shipment.status,
+  latestEvent: latestEvent?.status_id,
+  mappedStatus: newStatus,
+  currentRank: statusRank[shipment.status],
+  newRank: statusRank[newStatus],
+});
+
+
+if (
+  newStatus &&
+  !['CANCELLED', 'RTO'].includes(shipment.status) &&
+  statusRank[newStatus] > statusRank[shipment.status]
+) {
+  await prisma.shipment.update({
+    where: { trackingId },
+    data: { status: newStatus },
+  });
+
+  console.log('SHIPNEXT STATUS UPDATED:', {
+    trackingId,
+    previousStatus: shipment.status,
+    newStatus,
+    shadowfaxEvent: latestEvent.status_id,
+  });
+}
+
+        console.log(
+  'SHADOWFAX TRACKING RESPONSE:',
+  JSON.stringify(courierTracking, null, 2)
+);
       } catch (error) {
         console.error('Shadowfax tracking error:', error.message);
         courierTrackingError = 'Unable to fetch the latest courier tracking update.';
@@ -5312,6 +5509,45 @@ console.log('=========================================\n');
       'DELHIVERY TRACKING RESPONSE:',
       JSON.stringify(courierTracking, null, 2)
     );
+     
+
+const newStatus = getDelhiveryShipNextStatus(courierTracking);
+
+const statusRank = {
+  PENDING: 0,
+  CONFIRMED: 1,
+  PICKED_UP: 2,
+  IN_TRANSIT: 3,
+  OUT_FOR_DELIVERY: 4,
+  DELIVERED: 5,
+};
+
+console.log('DELHIVERY STATUS SYNC CHECK:', {
+  currentStatus: shipment.status,
+  mappedStatus: newStatus,
+});
+
+if (
+  newStatus &&
+  !['CANCELLED', 'RTO'].includes(shipment.status) &&
+  statusRank[newStatus] > (statusRank[shipment.status] ?? -1)
+) {
+  const updateResult = await prisma.shipment.updateMany({
+    where: {
+      trackingId,
+      status: shipment.status,
+    },
+    data: {
+      status: newStatus,
+    },
+  });
+
+  console.log('DELHIVERY STATUS UPDATE:', {
+    trackingId,
+    newStatus,
+    updated: updateResult.count === 1,
+  });
+}
 
       } catch (error) {
         console.error('Delhivery tracking error:', error.message);
@@ -5319,27 +5555,89 @@ console.log('=========================================\n');
           'Unable to fetch the latest Delhivery tracking update.';
       }
     }
-    // Fetch live tracking from Ekart
+   
+// Fetch live tracking from Ekart
 if (
   shipment.courierPartner?.toUpperCase() === 'EKART' &&
   shipment.courierAwb
 ) {
   try {
-    courierTracking = await trackEkartShipment(
-      shipment.courierAwb
-    );
+    courierTracking = await trackEkartShipment(shipment.courierAwb);
 
     console.log(
       'EKART TRACKING RESPONSE:',
       JSON.stringify(courierTracking, null, 2)
     );
 
+    const newStatus = getEkartShipNextStatus(courierTracking);
+
+    const statusRank = {
+      PENDING: 0,
+      CONFIRMED: 1,
+      PICKED_UP: 2,
+      IN_TRANSIT: 3,
+      OUT_FOR_DELIVERY: 4,
+      DELIVERED: 5,
+    };
+
+    console.log('EKART STATUS SYNC CHECK:', {
+      currentStatus: shipment.status,
+      mappedStatus: newStatus,
+    });
+
+    // Handle courier cancellation only before physical pickup
+    if (
+      newStatus === 'CANCELLED' &&
+      ['PENDING', 'CONFIRMED'].includes(shipment.status)
+    ) {
+      const result = await prisma.shipment.updateMany({
+        where: {
+          trackingId,
+          status: shipment.status,
+        },
+        data: {
+          status: 'CANCELLED',
+        },
+      });
+
+      console.log('EKART CANCELLATION SYNC:', {
+        trackingId,
+        updated: result.count === 1,
+      });
+    }
+
+    // Normal forward status progression
+    else if (
+      newStatus &&
+      statusRank[newStatus] !== undefined &&
+      !['CANCELLED', 'RTO'].includes(shipment.status) &&
+      statusRank[newStatus] > (statusRank[shipment.status] ?? -1)
+    ) {
+      const result = await prisma.shipment.updateMany({
+        where: {
+          trackingId,
+          status: shipment.status,
+        },
+        data: {
+          status: newStatus,
+        },
+      });
+
+      console.log('EKART STATUS UPDATE:', {
+        trackingId,
+        newStatus,
+        updated: result.count === 1,
+      });
+    }
+
   } catch (error) {
     console.error('Ekart tracking error:', error.message);
+
     courierTrackingError =
       'Unable to fetch the latest Ekart tracking update.';
   }
 }
+
 // Fetch live tracking from Skyking
 if (
   shipment.courierPartner?.toUpperCase() === 'SKYKING' &&
@@ -5362,13 +5660,14 @@ if (
       'Unable to fetch the latest Skyking tracking update.';
   }
 }
-    return res.json({
-      success: true,
-      shipment,
-      courierTracking,
-      courierTrackingError,
-    });
-
+return res.json({
+  success: true,
+  shipment: await prisma.shipment.findUnique({
+    where: { trackingId },
+  }),
+  courierTracking,
+  courierTrackingError,
+});
   } catch (error) {
     console.error('Track shipment error:', error);
 
@@ -5547,7 +5846,93 @@ router.post(
           message: 'Please provide a cancellation reason.',
         });
       }
+      // VERIFY SHADOWFAX STATUS BEFORE ALLOWING CANCELLATION
+const preCheckShipment = await prisma.shipment.findFirst({
+  where: {
+    id,
+    customerId,
+  },
+});
 
+if (!preCheckShipment) {
+  return res.status(404).json({
+    success: false,
+    message: 'Shipment not found.',
+  });
+}
+
+if (
+  preCheckShipment.courierPartner?.toUpperCase() === 'SHADOWFAX' &&
+  preCheckShipment.courierAwb
+) {
+  try {
+    const shadowfaxTracking = await trackShadowfaxShipment(
+      preCheckShipment.courierAwb
+    );
+
+    const events = Array.isArray(shadowfaxTracking?.tracking_details)
+      ? [...shadowfaxTracking.tracking_details]
+      : [];
+
+    events.sort(
+      (a, b) => new Date(a.created) - new Date(b.created)
+    );
+
+    const latestEvent = events[events.length - 1];
+
+    const shadowfaxStatusMap = {
+      picked: 'PICKED_UP',
+      recd_at_rev_hub: 'IN_TRANSIT',
+      item_manifested: 'IN_TRANSIT',
+      bag_in_transit: 'IN_TRANSIT',
+      bag_received: 'IN_TRANSIT',
+      recd_at_fwd_dc: 'IN_TRANSIT',
+      recd_at_fwd_hub: 'IN_TRANSIT',
+      assigned_for_delivery: 'IN_TRANSIT',
+      ofd: 'OUT_FOR_DELIVERY',
+      delivered: 'DELIVERED',
+    };
+
+    const courierStatus =
+      shadowfaxStatusMap[latestEvent?.status_id];
+
+    const courierStatusRank = {
+      PENDING: 0,
+      CONFIRMED: 1,
+      PICKED_UP: 2,
+      IN_TRANSIT: 3,
+      OUT_FOR_DELIVERY: 4,
+      DELIVERED: 5,
+    };
+
+    if (
+      courierStatus &&
+      courierStatusRank[courierStatus] >= 2
+    ) {
+      await prisma.shipment.update({
+        where: { id: preCheckShipment.id },
+        data: { status: courierStatus },
+      });
+
+      return res.status(400).json({
+        success: false,
+        message:
+          'This shipment cannot be cancelled because Shadowfax has already picked it up.',
+      });
+    }
+  } catch (trackingError) {
+    console.error(
+      'SHADOWFAX CANCELLATION VERIFICATION ERROR:',
+      trackingError.message
+    );
+
+    return res.status(503).json({
+      success: false,
+      message:
+        'Unable to verify the courier status. Please try again shortly.',
+    });
+  }
+}
       const result = await prisma.$transaction(async (tx) => {
         const shipment = await tx.shipment.findFirst({
           where: {
@@ -5576,6 +5961,27 @@ router.post(
   blockedStatuses.includes(shipment.status)
 ) {
   throw new Error('SHIPMENT_NOT_CANCELLABLE');
+}
+// Atomically claim the cancellation before processing the refund.
+if (shipment.status !== 'CANCELLED') {
+  const cancellationUpdate = await tx.shipment.updateMany({
+    where: {
+      id: shipment.id,
+      customerId,
+      status: shipment.status,
+    },
+    data: {
+      status: 'CANCELLED',
+      cancellationStatus: 'APPROVED',
+      cancellationReason: String(reason).trim(),
+      cancellationNote: note ? String(note).trim() : null,
+      cancelledAt: new Date(),
+    },
+  });
+
+  if (cancellationUpdate.count !== 1) {
+    throw new Error('SHIPMENT_STATUS_CHANGED');
+  }
 }
 
         const refundReference = `REFUND-SHIPMENT-${shipment.trackingId}`;
@@ -5647,21 +6053,11 @@ router.post(
           }
         }
 
-        const updatedShipment =
-  shipment.status === 'CANCELLED'
-    ? shipment
-    : await tx.shipment.update({
-        where: {
-          id: shipment.id,
-        },
-        data: {
-          status: 'CANCELLED',
-          cancellationStatus: 'APPROVED',
-          cancellationReason: String(reason).trim(),
-          cancellationNote: note ? String(note).trim() : null,
-          cancelledAt: new Date(),
-        },
-      });
+      const updatedShipment = await tx.shipment.findUnique({
+  where: {
+    id: shipment.id,
+  },
+});
         return {
           shipment: updatedShipment,
           refundAmount,
@@ -5690,6 +6086,11 @@ router.post(
           'Original wallet payment was not found. Please contact support.',
         ],
         WALLET_NOT_FOUND: [404, 'Wallet not found.'],
+
+        SHIPMENT_STATUS_CHANGED: [
+  409,
+  'Shipment status changed while cancellation was being processed. Please refresh and try again.',
+],
       };
 
       const mapped = errors[error.message];

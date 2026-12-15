@@ -1,7 +1,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useOutletContext } from 'react-router-dom';
-import { ArrowLeft, Users } from 'lucide-react';
+import { ArrowLeft, Users, Eye, X } from 'lucide-react';
 import API_URL from '../config/api';
 import './AdminShipments.css';
 
@@ -16,6 +16,49 @@ const shipmentStatuses = [
   'RTO',
 ];
 
+const getCourierEvents = (tracking) => {
+  if (!tracking) return [];
+
+  let events = [];
+
+  // EKART
+  if (tracking.track?.details) {
+    events = tracking.track.details.map(event => ({
+      status: event.status,
+      description: event.desc,
+      location: event.location,
+      time: event.ctime,
+    }));
+  }
+
+  // DELHIVERY
+  else if (tracking.ShipmentData?.[0]?.Shipment?.Scans) {
+    events = tracking.ShipmentData[0].Shipment.Scans.map(item => {
+      const event = item.ScanDetail || {};
+
+      return {
+        status: event.Scan,
+        description: event.Instructions,
+        location: event.ScannedLocation,
+        time: event.ScanDateTime,
+      };
+    });
+  }
+
+  // SHADOWFAX
+  else if (Array.isArray(tracking.tracking_details)) {
+    events = tracking.tracking_details.map(event => ({
+      status: event.status,
+      description: event.remark || event.description,
+      location: event.location,
+      time: event.created,
+    }));
+  }
+
+  return events.sort(
+    (a, b) => new Date(b.time).getTime() - new Date(a.time).getTime()
+  );
+};
 function AdminShipments() {
   const { pricingView } = useOutletContext();
   const [shipments, setShipments] = useState([]);
@@ -31,7 +74,10 @@ function AdminShipments() {
   const [error, setError] = useState('');
   const [updatingId, setUpdatingId] = useState(null);
   const [successMessage, setSuccessMessage] = useState('');
-
+const [selectedShipment, setSelectedShipment] = useState(null);
+const [trackingDetails, setTrackingDetails] = useState(null);
+const [trackingLoading, setTrackingLoading] = useState(false);
+const [trackingError, setTrackingError] = useState('');
   const token = sessionStorage.getItem('shipnextToken');
 
   const calculateStats = (items) => ({
@@ -118,7 +164,37 @@ useEffect(() => {
       setUpdatingId(null);
     }
   };
+const viewShipmentDetails = async (shipment) => {
+  setSelectedShipment(shipment);
+  setTrackingDetails(null);
+  setTrackingError('');
+  setTrackingLoading(true);
 
+  try {
+    const response = await fetch(
+      `${API_URL}/api/shipments/track/${encodeURIComponent(
+        shipment.trackingId.trim()
+      )}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || 'Unable to load tracking details.');
+    }
+
+    setTrackingDetails(data);
+  } catch (error) {
+    setTrackingError(error.message);
+  } finally {
+    setTrackingLoading(false);
+  }
+};
   const filteredShipments = useMemo(() => {
     const query = search.trim().toLowerCase();
 
@@ -431,85 +507,94 @@ const downloadFilteredShipments = () => {
             <div className="sn-shipment-table-scroll">
               <table className="sn-shipment-table">
                 <thead>
-                  <tr>
-                    <th>Docket Number</th>
-                    <th>Tracking ID</th>
-                    <th>Customer</th>
-                    <th>Pickup PIN</th>
-                    <th>Delivery PIN</th>
-                    <th>Courier Partner</th>
-                    <th>Weight</th>
-                    <th>Charge</th>
-                    <th>Booking Date</th>
-                    <th>Processing Date</th>
-                    <th>Status Control</th>
-                    
-                  </tr>
-                </thead>
+  <tr>
+    <th>Docket Number</th>
+    <th>Tracking ID</th>
+    <th>Customer</th>
+    <th>Courier Partner</th>
+    <th>Status</th>
+    <th>Actions</th>
+  </tr>
+</thead>
 
                 <tbody>
                   {filteredShipments.map(shipment => (
-                    <tr key={shipment.id}>
-                      <td>
-                        <strong className="sn-docket-number">
-                          {shipment.docketNumber || 'Not generated'}
-                        </strong>
-                      </td>
+                   
+<tr key={shipment.id}>
+  <td>
+    <strong className="sn-docket-number">
+      {shipment.docketNumber || 'Not generated'}
+    </strong>
+  </td>
 
-                      <td>
-                        <strong className="sn-tracking-number">
-                          {shipment.trackingId || '—'}
-                        </strong>
-                      </td>
+  <td>
+    <strong className="sn-tracking-number">
+      {shipment.trackingId || '—'}
+    </strong>
+  </td>
 
-                      <td>
-                        <div className="sn-customer-cell">
-                          <span className="sn-customer-initial">
-                            {(shipment.customer?.name || 'C').charAt(0).toUpperCase()}
-                          </span>
-                          <span>{shipment.customer?.name || '—'}</span>
-                        </div>
-                      </td>
+  <td>
+    <div className="sn-customer-cell">
+      <span className="sn-customer-initial">
+        {(shipment.customer?.name || 'C').charAt(0).toUpperCase()}
+      </span>
+      <span>{shipment.customer?.name || '—'}</span>
+    </div>
+  </td>
 
-                      <td>{shipment.pickupPincode || '—'}</td>
-<td>{shipment.deliveryPincode || '—'}</td>
-<td>
-  <strong className="sn-courier-partner">
-    {shipment.courierPartner || 'Not assigned'}
-  </strong>
-</td>
-<td>
-  {((Number(shipment.weightGrams) || 0) / 1000).toFixed(2)} kg
-</td>
-                      <td className="sn-shipment-charge">
-                        {formatCurrency(shipment.shippingCharge)}
-                      </td>
-                      <td>{formatDate(shipment.createdAt)}</td>
-                      <td>{formatDate(shipment.processingDate)}</td>
+  <td>
+    <strong className="sn-courier-partner">
+      {shipment.courierPartner || 'Not assigned'}
+    </strong>
+  </td>
 
-                      <td>
-                        <div className="sn-status-control">
-                          <select
-                            className={`sn-status-select sn-status-${(shipment.status || 'pending').toLowerCase()}`}
-                            value={shipment.status}
-                            disabled={updatingId === shipment.id}
-                            onChange={event =>
-                              updateShipmentStatus(shipment, event.target.value)
-                            }
-                          >
-                            {shipmentStatuses.map(status => (
-                              <option key={status} value={status}>
-                                {formatStatus(status)}
-                              </option>
-                            ))}
-                          </select>
+  {/* STATUS */}
+  <td>
+    {shipment.courierPartner?.toUpperCase() === 'SKYKING' ? (
+      <div className="sn-status-control">
+        <select
+          className={`sn-status-select sn-status-${(
+            shipment.status || 'pending'
+          ).toLowerCase()}`}
+          value={shipment.status}
+          disabled={updatingId === shipment.id}
+          onChange={event =>
+            updateShipmentStatus(shipment, event.target.value)
+          }
+        >
+          {shipmentStatuses.map(status => (
+            <option key={status} value={status}>
+              {formatStatus(status)}
+            </option>
+          ))}
+        </select>
 
-                          {updatingId === shipment.id && (
-                            <small className="sn-updating-label">Updating...</small>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
+        {updatingId === shipment.id && (
+          <small className="sn-updating-label">Updating...</small>
+        )}
+      </div>
+    ) : (
+      <strong className={`sn-status-text sn-status-${(
+        shipment.status || 'pending'
+      ).toLowerCase()}`}>
+        {formatStatus(shipment.status)}
+      </strong>
+    )}
+  </td>
+
+  {/* ACTIONS - EYE ICON */}
+  <td>
+    <button
+      type="button"
+      className="sn-view-shipment-btn"
+      title="View shipment details and tracking history"
+      onClick={() => viewShipmentDetails(shipment)}
+    >
+      <Eye size={18} />
+    </button>
+  </td>
+</tr>
+
                   ))}
                 </tbody>
               </table>
@@ -522,6 +607,200 @@ const downloadFilteredShipments = () => {
           </div>
         </section>
       </main>
+      {selectedShipment && (
+  <div
+    className="sn-shipment-modal-overlay"
+    onClick={() => setSelectedShipment(null)}
+  >
+    <div
+      className="sn-shipment-modal"
+      onClick={event => event.stopPropagation()}
+    >
+      <div className="sn-shipment-modal-header">
+        <div>
+          <span className="sn-panel-eyebrow">SHIPMENT DETAILS</span>
+          <h2>{selectedShipment.trackingId}</h2>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setSelectedShipment(null)}
+          className="sn-modal-close"
+        >
+          <X size={20} />
+        </button>
+      </div>
+
+      {trackingLoading && (
+        <div className="sn-shipment-state">
+          <div className="sn-loader" />
+          <p>Fetching latest courier tracking...</p>
+        </div>
+      )}
+
+      {trackingError && (
+        <div className="sn-shipment-error">
+          {trackingError}
+        </div>
+      )}
+
+      {trackingDetails && (() => {
+        const s = trackingDetails.shipment || selectedShipment;
+        const events = getCourierEvents(
+          trackingDetails.courierTracking
+        );
+
+        return (
+          <div className="sn-shipment-modal-body">
+
+            <section className="sn-detail-section">
+              <h3>Shipment Information</h3>
+
+              <div className="sn-detail-grid">
+                <div>
+                  <label>Status</label>
+                  <strong>{formatStatus(s.status)}</strong>
+                </div>
+
+                <div>
+                  <label>AWB</label>
+                  <strong>{s.courierAwb || 'Not assigned'}</strong>
+                </div>
+
+                <div>
+                  <label>Courier</label>
+                  <strong>{s.courierPartner || 'Not assigned'}</strong>
+                </div>
+
+                <div>
+                  <label>Weight</label>
+                  <strong>
+                    {s.weightGrams
+                      ? `${s.weightGrams} g`
+                      : '—'}
+                  </strong>
+                </div>
+
+                <div>
+                  <label>Shipping Charge</label>
+                  <strong>{formatCurrency(s.shippingCharge)}</strong>
+                </div>
+
+                <div>
+                  <label>Payment Mode</label>
+                  <strong>{s.paymentMode || '—'}</strong>
+                </div>
+              </div>
+            </section>
+
+            <section className="sn-detail-section">
+              <h3>Pickup Details</h3>
+
+              <div className="sn-detail-grid">
+                <div>
+                  <label>Name</label>
+                  <strong>{s.pickupName || '—'}</strong>
+                </div>
+
+                <div>
+                  <label>Phone</label>
+                  <strong>{s.pickupPhone || '—'}</strong>
+                </div>
+
+                <div>
+                  <label>Address</label>
+                  <strong>{s.pickupAddress || '—'}</strong>
+                </div>
+
+                <div>
+                  <label>PIN</label>
+                  <strong>{s.pickupPincode || '—'}</strong>
+                </div>
+              </div>
+            </section>
+
+            <section className="sn-detail-section">
+              <h3>Delivery Details</h3>
+
+              <div className="sn-detail-grid">
+                <div>
+                  <label>Name</label>
+                  <strong>{s.deliveryName || '—'}</strong>
+                </div>
+
+                <div>
+                  <label>Phone</label>
+                  <strong>{s.deliveryPhone || '—'}</strong>
+                </div>
+
+                <div>
+                  <label>Address</label>
+                  <strong>{s.deliveryAddress || '—'}</strong>
+                </div>
+
+                <div>
+                  <label>PIN</label>
+                  <strong>{s.deliveryPincode || '—'}</strong>
+                </div>
+              </div>
+            </section>
+
+            <section className="sn-detail-section">
+              <span className="sn-panel-eyebrow">COURIER MOVEMENT</span>
+              <h3>Live Tracking History</h3>
+              <p>Latest updates from the delivery network.</p>
+
+              <strong className="sn-modal-courier">
+                {s.courierPartner || 'COURIER'}
+              </strong>
+
+              <div className="sn-current-tracking-status">
+                CURRENT SHIPMENT STATUS
+                <strong>{formatStatus(s.status)}</strong>
+              </div>
+
+              {events.length > 0 ? (
+                <div className="sn-tracking-timeline">
+                  {events.map((event, index) => (
+                    <div
+                      className="sn-tracking-event"
+                      key={`${event.time}-${index}`}
+                    >
+                      <span className="sn-tracking-dot" />
+
+                      <div>
+                        <strong>{event.status || 'Tracking update'}</strong>
+
+                        <p>{event.description || ''}</p>
+
+                        <small>
+                          {event.time
+                            ? new Date(event.time).toLocaleString('en-IN')
+                            : 'Time unavailable'}
+                        </small>
+
+                        {event.location && (
+                          <small>
+                            LOCATION: {event.location}
+                          </small>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="sn-no-tracking-events">
+                  No tracking events are currently available from this courier.
+                </p>
+              )}
+            </section>
+
+          </div>
+        );
+      })()}
+    </div>
+  </div>
+)}
     </div>
   );
 }

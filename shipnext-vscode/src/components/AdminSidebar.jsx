@@ -1,6 +1,8 @@
 
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+
+import { useState, useEffect } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
+
 
 import {
   ChevronRight,
@@ -59,106 +61,156 @@ const navigation = [
   },
 ];
 
-function AdminSidebar() {
+function AdminSidebar({ mobileMenuOpen = false, setMobileMenuOpen = () => {} }) {
   const [reportsOpen, setReportsOpen] = useState(false);
+  const location = useLocation();
+
+  const closeMobileMenu = () => {
+    setMobileMenuOpen(false);
+  };
+
+  useEffect(() => {
+    closeMobileMenu();
+  }, [location.pathname]);
 
   return (
-    <aside className="sn-admin-sidebar sn-admin-collapsible">
-      <div className="sn-admin-hover-arrow">
-        <ChevronRight size={16} />
-      </div>
+    <>
+      {mobileMenuOpen && (
+        <div
+          className="sn-admin-sidebar-overlay"
+          onClick={closeMobileMenu}
+          aria-hidden="true"
+        />
+      )}
 
-      <div className="sn-admin-brand">
-        <img src="/logo.jpeg" alt="ShipNext" />
-        <div></div>
-      </div>
+      <aside
+        className={`sn-admin-sidebar sn-admin-collapsible ${
+          mobileMenuOpen ? 'mobile-open' : ''
+        }`}
+      >
+        <button
+          type="button"
+          className="sn-admin-mobile-close"
+          onClick={closeMobileMenu}
+          aria-label="Close navigation menu"
+        >
+          ×
+        </button>
 
-      <div className="sn-admin-profile">
-        <div className="sn-admin-profile-info">
-          <strong>Administrator</strong>
-          <span><i /> System access</span>
+        <div className="sn-admin-hover-arrow">
+          <ChevronRight size={16} />
         </div>
-        <ShieldCheck size={18} />
-      </div>
 
-      <nav className="sn-admin-navigation">
-        {navigation.map((group) => (
-          <div className="sn-admin-nav-group" key={group.title}>
-            <p className="sn-admin-nav-heading">{group.title}</p>
+        <div className="sn-admin-brand">
+          <img src="/logo.jpeg" alt="ShipNext" />
+          <div />
+        </div>
 
-            {group.items.map((item) => {
-              const Icon = item.icon;
-
-              if (item.children) {
-                return (
-                  <div className="sn-admin-dropdown" key={item.label}>
-                    <button
-                      type="button"
-                      className={`sn-admin-nav-link sn-admin-dropdown-btn ${
-                        reportsOpen ? 'active' : ''
-                      }`}
-                      onClick={() => setReportsOpen((prev) => !prev)}
-                    >
-                      <Icon size={18} strokeWidth={1.8} />
-                      <span>{item.label}</span>
-                      <ChevronRight
-                        size={16}
-                        className={`sn-admin-dropdown-arrow ${
-                          reportsOpen ? 'rotated' : ''
-                        }`}
-                      />
-                    </button>
-
-                    {reportsOpen && (
-                      <div className="sn-admin-submenu">
-                        {item.children.map((child) => (
-                          <Link
-                            key={child.path}
-                            to={child.path}
-                            className="sn-admin-submenu-link"
-                          >
-                            {child.label}
-                          </Link>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              }
-
-              return (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  className="sn-admin-nav-link"
-                >
-                  <Icon size={18} strokeWidth={1.8} />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
+        <div className="sn-admin-profile">
+          <div className="sn-admin-profile-info">
+            <strong>Administrator</strong>
+            <span><i /> System access</span>
           </div>
-        ))}
-      </nav>
+          <ShieldCheck size={18} />
+        </div>
 
-     <div className="sn-admin-sidebar-bottom">
-  <Link to="/" className="sn-admin-bottom-link">
-    <Globe size={17} />
-    <span>View Website</span>
-    <ArrowUpRight size={14} className="sn-admin-external-icon" />
-  </Link>
+        <nav className="sn-admin-navigation">
+          {navigation.map((group) => (
+            <div className="sn-admin-nav-group" key={group.title}>
+              <p className="sn-admin-nav-heading">{group.title}</p>
 
-  <Link to="/login" className="sn-admin-bottom-link sn-admin-logout">
-    <LogOut size={17} />
-    <span>Logout</span>
-  </Link>
+              {group.items.map((item) => {
+                const Icon = item.icon;
 
-  <p className="sn-admin-version">
-    SHIPNEXT ADMIN • CONTROL CENTRE
-  </p>
-</div>
-    </aside>
+                if (item.children) {
+                  const isReportsActive = item.children.some(
+                    (child) => location.pathname === child.path
+                  );
+
+                  return (
+                    <div className="sn-admin-dropdown" key={item.label}>
+                      <button
+                        type="button"
+                        className={`sn-admin-nav-link sn-admin-dropdown-btn ${
+                          reportsOpen || isReportsActive ? 'active' : ''
+                        }`}
+                        onClick={() => setReportsOpen((prev) => !prev)}
+                        aria-expanded={reportsOpen}
+                      >
+                        <Icon size={18} strokeWidth={1.8} />
+                        <span>{item.label}</span>
+                        <ChevronRight
+                          size={16}
+                          className={`sn-admin-dropdown-arrow ${
+                            reportsOpen ? 'rotated' : ''
+                          }`}
+                        />
+                      </button>
+
+                      {reportsOpen && (
+                        <div className="sn-admin-submenu">
+                          {item.children.map((child) => (
+                            <NavLink
+                              key={child.path}
+                              to={child.path}
+                              onClick={closeMobileMenu}
+                              className={({ isActive }) =>
+                                `sn-admin-submenu-link ${
+                                  isActive ? 'active' : ''
+                                }`
+                              }
+                            >
+                              {child.label}
+                            </NavLink>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                return (
+                  <NavLink
+                    key={item.path}
+                    to={item.path}
+                    onClick={closeMobileMenu}
+                    className={({ isActive }) =>
+                      `sn-admin-nav-link ${isActive ? 'active' : ''}`
+                    }
+                  >
+                    <Icon size={18} strokeWidth={1.8} />
+                    <span>{item.label}</span>
+                  </NavLink>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+
+        <div className="sn-admin-sidebar-bottom">
+          <Link to="/" className="sn-admin-bottom-link" onClick={closeMobileMenu}>
+            <Globe size={17} />
+            <span>View Website</span>
+            <ArrowUpRight size={14} className="sn-admin-external-icon" />
+          </Link>
+
+          <Link
+            to="/login"
+            className="sn-admin-bottom-link sn-admin-logout"
+            onClick={closeMobileMenu}
+          >
+            <LogOut size={17} />
+            <span>Logout</span>
+          </Link>
+
+          <p className="sn-admin-version">
+            SHIPNEXT ADMIN • CONTROL CENTRE
+          </p>
+        </div>
+      </aside>
+    </>
   );
 }
+
 
 export default AdminSidebar;
