@@ -1,10 +1,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { BrowserMultiFormatReader } from '@zxing/browser';
-import { Link } from 'react-router-dom';
 import Tesseract from 'tesseract.js';
 
-const emptyResult = {
+const EMPTY_RESULT = {
   pickupName: '',
   pickupPhone: '',
   pickupAddress: '',
@@ -18,49 +17,51 @@ const emptyResult = {
   deliveryPincode: '',
 };
 
-function normalizeKey(value) {
-  return String(value || '')
-    .toLowerCase()
-    .replace(/[^a-z]/g, '');
-}
-
-const FIELD_ALIASES = {
-  pickupName: ['pickupname', 'sendername', 'fromname', 'shippername'],
-  pickupPhone: ['pickupphone', 'senderphone', 'fromphone', 'shipperphone'],
-  pickupAddress: ['pickupaddress', 'senderaddress', 'fromaddress'],
+const ALIASES = {
+  pickupName: ['pickupname', 'sendername', 'fromname', 'shippername', 'consignorname'],
+  pickupPhone: ['pickupphone', 'senderphone', 'sendercontact', 'fromphone', 'shipperphone'],
+  pickupAddress: ['pickupaddress', 'senderaddress', 'fromaddress', 'shipperaddress'],
   pickupCity: ['pickupcity', 'sendercity', 'fromcity'],
-  pickupPincode: ['pickuppincode', 'senderpincode', 'frompincode'],
-  deliveryName: ['deliveryname', 'receivername', 'toname', 'consigneename'],
-  deliveryPhone: ['deliveryphone', 'receiverphone', 'tophone', 'consigneephone'],
-  deliveryAddress: ['deliveryaddress', 'receiveraddress', 'toaddress', 'consigneeaddress'],
-  deliveryCity: ['deliverycity', 'receivercity', 'tocity'],
+  pickupPincode: ['pickuppincode', 'senderpincode', 'frompincode', 'senderpostalcode'],
+
+  deliveryName: ['deliveryname', 'receivername', 'recipientname', 'toname', 'consigneename'],
+  deliveryPhone: ['deliveryphone', 'receiverphone', 'recipientphone', 'tophone', 'consigneephone'],
+  deliveryAddress: ['deliveryaddress', 'receiveraddress', 'recipientaddress', 'toaddress', 'consigneeaddress'],
+  deliveryCity: ['deliverycity', 'receivercity', 'recipientcity', 'tocity'],
   deliveryState: ['deliverystate', 'receiverstate', 'tostate'],
-  deliveryPincode: ['deliverypincode', 'receiverpincode', 'topincode'],
+  deliveryPincode: ['deliverypincode', 'receiverpincode', 'topincode', 'recipientpostalcode'],
 };
 
-function cleanOCRLine(line) {
-  return String(line || '')
+const STATES = [
+  'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar',
+  'Chhattisgarh', 'Goa', 'Gujarat', 'Haryana',
+  'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala',
+  'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya',
+  'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 'Rajasthan',
+  'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura',
+  'Uttar Pradesh', 'Uttarakhand', 'West Bengal', 'Delhi',
+];
+
+const cleanLine = (value) =>
+  String(value || '')
     .replace(/[|]/g, ' ')
     .replace(/\s+/g, ' ')
     .replace(/^[\s:;,.-]+|[\s:;,.-]+$/g, '')
     .trim();
-}
 
+const normalizeKey = (value) =>
+  String(value || '').toLowerCase().replace(/[^a-z]/g, '');
 
 function extractPhones(text) {
-  const matches = String(text || '').matchAll(
-    /(?:^|[^\d])(?:\+?91[\s-]*)?([6-9](?:[\s-]*\d){9})(?!\d)/g
-  );
+  const matches = String(text || '').match(
+    /(?:\+?91[\s-]*)?[6-9](?:[\s-]*\d){9}/g
+  ) || [];
 
   return [...new Set(
-    [...matches]
-      .map((match) => match[1].replace(/\D/g, ''))
-      .filter((phone) => /^[6-9]\d{9}$/.test(phone))
+    matches
+      .map(value => value.replace(/\D/g, '').slice(-10))
+      .filter(value => /^[6-9]\d{9}$/.test(value))
   )];
-}
-
-function extractPhone(text) {
-  return extractPhones(text)[0] || '';
 }
 
 function extractPincodes(text) {
@@ -69,66 +70,103 @@ function extractPincodes(text) {
   )];
 }
 
-function extractPincode(text) {
-  return extractPincodes(text)[0] || '';
+function cleanAddressLine(line) {
+  return cleanLine(line)
+    .replace(/(?:\+?91[\s-]*)?[6-9](?:[\s-]*\d){9}/g, ' ')
+    .replace(/\b[1-9]\d{5}\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
+function getHeading(line) {
+  const text = cleanLine(line);
 
-function getPartyHeading(line) {
-  const text = cleanOCRLine(line)
-    .replace(/[|]/g, ' ')
-    .trim();
-
-  const sender = /^(?:from|shipper|sender|consignor|pickup|pick\s*up|return\s*address|origin|dispatch\s*from|seller|sold\s*by|warehouse|fulfilled\s*by)\b\s*[:>\-]*\s*(.*)$/i;
-
-  const receiver = /^(?:to|ship\s*to|deliver\s*to|delivery|receiver|recipient|consignee|customer|buyer|shipping\s*address|destination|deliver\s*at)\b\s*[:>\-]*\s*(.*)$/i;
-
-  const senderMatch = text.match(sender);
-  if (senderMatch) {
-    return { party: 'sender', remainder: senderMatch[1] || '' };
+  if (/^(?:from|ship\s*from|sender|shipper|consignor|pickup|return\s*address|origin|seller|sold\s*by|warehouse)\b/i.test(text)) {
+    return 'sender';
   }
 
-  const receiverMatch = text.match(receiver);
-  if (receiverMatch) {
-    return { party: 'receiver', remainder: receiverMatch[1] || '' };
+  if (/^(?:to|ship\s*to|deliver\s*to|receiver|recipient|consignee|delivery|customer|buyer|shipping\s*address|destination)\b/i.test(text)) {
+    return 'receiver';
   }
 
   return null;
 }
 
-function parseScannedData(rawText) {
-  const result = { ...emptyResult };
+function parseStructuredData(raw) {
+  const result = { ...EMPTY_RESULT };
 
-  if (!rawText || !String(rawText).trim()) return result;
-
-  // 1. Structured JSON labels
   try {
-    const json = JSON.parse(rawText);
-    const source = json.data && typeof json.data === 'object'
-      ? json.data
-      : json;
+    let data = JSON.parse(raw);
 
-    Object.entries(FIELD_ALIASES).forEach(([field, aliases]) => {
-      const key = Object.keys(source).find((item) =>
-        aliases.includes(normalizeKey(item))
-      );
+    if (data.data && typeof data.data === 'object') {
+      data = data.data;
+    }
 
-      if (key && typeof source[key] === 'string') {
-        result[field] = source[key].trim();
-      }
-    });
+    if (typeof data === 'object' && data !== null) {
+      const entries = Object.entries(data);
 
-    if (Object.values(result).some(Boolean)) return result;
+      Object.entries(ALIASES).forEach(([field, aliases]) => {
+        const found = entries.find(([key]) =>
+          aliases.includes(normalizeKey(key))
+        );
+
+        if (found && typeof found[1] === 'string') {
+          result[field] = found[1].trim();
+        }
+      });
+    }
   } catch {
-    // Continue with OCR parsing.
+    // Not JSON.
   }
 
-  const lines = String(rawText)
+  return result;
+}
+
+function parseUrlData(raw) {
+  const result = { ...EMPTY_RESULT };
+
+  try {
+    const url = new URL(raw);
+
+    const params = Object.fromEntries(url.searchParams.entries());
+
+    return parseStructuredData(JSON.stringify(params));
+  } catch {
+    return result;
+  }
+}
+
+function parseScannedData(rawText) {
+  const result = { ...EMPTY_RESULT };
+
+  if (!rawText || !String(rawText).trim()) {
+    return result;
+  }
+
+  const raw = String(rawText).trim();
+
+  // 1. Try structured JSON.
+  Object.assign(result, parseStructuredData(raw));
+
+  if (hasAddressDetails(result)) {
+    return result;
+  }
+
+  // 2. Try a tracking URL.
+  if (/^https?:\/\//i.test(raw)) {
+    Object.assign(result, parseUrlData(raw));
+
+    if (hasAddressDetails(result)) {
+      return result;
+    }
+  }
+
+  // 3. Read ordinary printed label text.
+  const lines = raw
     .split(/\r?\n/)
-    .map(cleanOCRLine)
+    .map(cleanLine)
     .filter(Boolean);
 
-  // 2. Detect sender and receiver sections.
   const parties = {
     sender: [],
     receiver: [],
@@ -137,15 +175,10 @@ function parseScannedData(rawText) {
   let currentParty = null;
 
   lines.forEach((line) => {
-    const heading = getPartyHeading(line);
+    const heading = getHeading(line);
 
     if (heading) {
-      currentParty = heading.party;
-
-      if (heading.remainder) {
-        parties[currentParty].push(heading.remainder);
-      }
-
+      currentParty = heading;
       return;
     }
 
@@ -154,329 +187,320 @@ function parseScannedData(rawText) {
     }
   });
 
-  // 3. Extract fields from each party independently.
   const parseParty = (partyLines, prefix) => {
     if (!partyLines.length) return;
 
     const block = partyLines.join('\n');
-
     const phones = extractPhones(block);
     const pincodes = extractPincodes(block);
 
-    // Remove only phone and pincode values, not their entire lines.
     const remaining = partyLines
-      .map((line) =>
-        line
-          .replace(
-            /(?:\+?91[\s-]*)?[6-9](?:[\s-]*\d){9}/g,
-            ' '
-          )
-          .replace(/\b[1-9]\d{5}\b/g, ' ')
-          .replace(/\b(?:phone|mobile|contact|pin(?:code)?|postal\s*code)\b\s*[:\-]?/gi, ' ')
-          .replace(/\s+/g, ' ')
-          .replace(/^[\s,;:>\-]+|[\s,;:>\-]+$/g, '')
-          .trim()
+      .filter(line =>
+        !/^(?:awb|tracking|order|invoice|weight|cod|date|barcode|qr)\b/i.test(line)
       )
+      .map(cleanAddressLine)
       .filter(Boolean);
 
-    const nameIndex = remaining.findIndex((line) =>
-      /\b(?:name|attn|attention)\s*[:\-]/i.test(line)
+    const nameIndex = remaining.findIndex(line =>
+      /^(?:name|attn|attention)\s*[:\-]/i.test(line)
     );
 
-    const nameLine = nameIndex >= 0
-      ? remaining[nameIndex].replace(
-          /^.*?\b(?:name|attn|attention)\s*[:\-]\s*/i,
-          ''
-        )
-      : remaining[0] || '';
+    let name = '';
 
-    const addressLines = remaining.filter((line, index) => {
-      if (index === nameIndex) return false;
-      if (nameIndex < 0 && index === 0) return false;
-      return true;
-    });
+    if (nameIndex >= 0) {
+      name = remaining[nameIndex]
+        .replace(/^(?:name|attn|attention)\s*[:\-]\s*/i, '');
+      remaining.splice(nameIndex, 1);
+    } else {
+      name = remaining.shift() || '';
+    }
 
-    result[`${prefix}Name`] ||= nameLine;
+    const address = remaining.join(', ');
+
+    result[`${prefix}Name`] ||= name;
     result[`${prefix}Phone`] ||= phones.join(', ');
     result[`${prefix}Pincode`] ||= pincodes[0] || '';
-    result[`${prefix}Address`] ||= addressLines.join(', ');
+    result[`${prefix}Address`] ||= address;
 
-    // 4. Detect Indian state and city conservatively.
-    const addressText = remaining.join(', ');
-
-    const states = [
-      'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar',
-      'Chhattisgarh', 'Goa', 'Gujarat', 'Haryana',
-      'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala',
-      'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya',
-      'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 'Rajasthan',
-      'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura',
-      'Uttar Pradesh', 'Uttarakhand', 'West Bengal', 'Delhi'
-    ];
-
-    const stateRegex = new RegExp(
-      `\\b(${states.join('|')})\\b`,
-      'i'
+    const stateMatch = address.match(
+      new RegExp(`\\b(${STATES.join('|')})\\b`, 'i')
     );
 
-    const stateMatch = addressText.match(stateRegex);
-
     if (stateMatch) {
-      const state = stateMatch[1];
-
       if (prefix === 'delivery') {
-        result.deliveryState ||= state;
+        result.deliveryState ||= stateMatch[1];
       }
 
-      const beforeState = addressText
+      const beforeState = address
         .slice(0, stateMatch.index)
         .split(',')
-        .map((part) => part.trim())
+        .map(cleanLine)
         .filter(Boolean);
 
-      const city = beforeState[beforeState.length - 1] || '';
+      result[`${prefix}City`] ||= beforeState[beforeState.length - 1] || '';
+    }
 
-      if (city && /^[a-zA-Z\s.-]+$/.test(city)) {
-        result[`${prefix}City`] ||= city;
-      }
-    } else if (pincodes.length) {
-      const lastAddressLine = remaining[remaining.length - 1] || '';
-      const cityCandidate = lastAddressLine
-        .replace(/[0-9]/g, '')
-        .replace(/[-,]/g, ' ')
-        .trim();
+    if (!result[`${prefix}City`] && pincodes.length) {
+      const lastLine = remaining[remaining.length - 1] || '';
+      const city = lastLine.replace(/[0-9]/g, '').trim();
 
-      if (
-        cityCandidate &&
-        /^[a-zA-Z\s.]+$/.test(cityCandidate)
-      ) {
-        result[`${prefix}City`] ||= cityCandidate;
+      if (/^[a-zA-Z\s.-]+$/.test(city)) {
+        result[`${prefix}City`] = city;
       }
     }
   };
 
+  // 4. Parse sender and receiver sections.
   parseParty(parties.sender, 'pickup');
   parseParty(parties.receiver, 'delivery');
 
-  // 5. Conservative fallback when no party headings were detected.
+  // 5. Fallback for labels without sender/receiver headings.
   if (!parties.sender.length && !parties.receiver.length) {
-    const phones = extractPhones(rawText);
-    const pincodes = extractPincodes(rawText);
+    const phones = extractPhones(raw);
+    const pincodes = extractPincodes(raw);
 
-    result.deliveryPhone = phones[0] || '';
+    const usefulLines = lines.filter(line =>
+      !/^(?:awb|tracking|order|invoice|weight|cod|date|barcode|qr)\b/i.test(line) &&
+      !extractPhones(line).length &&
+      !extractPincodes(line).length
+    );
+
+    result.pickupPhone = phones[0] || '';
+    result.deliveryPhone = phones[1] || '';
+
     result.pickupPincode = pincodes[0] || '';
     result.deliveryPincode = pincodes[1] || '';
+
+    result.pickupName = usefulLines[0] || '';
+    result.deliveryName = usefulLines[1] || '';
+
+    result.pickupAddress = usefulLines.slice(2, 4).join(', ');
+    result.deliveryAddress = usefulLines.slice(4).join(', ');
   }
 
   return result;
 }
 
+function hasAddressDetails(data) {
+  return Boolean(
+    data.pickupName ||
+    data.pickupPhone ||
+    data.pickupAddress ||
+    data.pickupPincode ||
+    data.deliveryName ||
+    data.deliveryPhone ||
+    data.deliveryAddress ||
+    data.deliveryPincode
+  );
+}
 
 export default function ScanAndShip({ onExtract, onClose }) {
   const videoRef = useRef(null);
   const controlsRef = useRef(null);
+  const streamRef = useRef(null);
 
-  const [mode, setMode] = useState('camera');
+  const [mode, setMode] = useState('photo');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-const [extractedData, setExtractedData] = useState(null);
- 
-useEffect(() => {
-  if (mode !== 'camera') return;
+  const [extractedData, setExtractedData] = useState(null);
 
-  let active = true;
-  let stream = null;
-  let reader = null;
-
-  const startCamera = async () => {
-    try {
-      setError('');
-      setMessage('Requesting camera permission...');
-
-      if (!window.isSecureContext) {
-        throw new Error(
-          'Camera access requires HTTPS. Please open ShipNext using its secure website URL.'
-        );
-      }
-
-      if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error(
-          'Your browser does not support live camera access. Please use an updated Chrome or Safari browser.'
-        );
-      }
-
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          facingMode: { ideal: 'environment' }
-        }
-      });
-
-      if (!active) {
-        stream.getTracks().forEach(track => track.stop());
-        return;
-      }
-
-      const video = videoRef.current;
-
-      if (!video) {
-        throw new Error('Camera preview could not be initialized.');
-      }
-
-      video.srcObject = stream;
-      await video.play();
-
-      if (!active) return;
-
-      setMessage('Camera ready. Point it at the parcel barcode.');
-
-      reader = new BrowserMultiFormatReader();
-
-      controlsRef.current = await reader.decodeFromVideoElement(
-        video,
-        (result) => {
-          if (!active || !result) return;
-
-          const qrText = result.getText();
-
-console.log('SHIPNEXT QR CONTENT:', qrText);
-
-const parsed = parseScannedData(qrText);
-
-console.log('SHIPNEXT QR PARSED DATA:', parsed);
-
-          if (Object.values(parsed).some(Boolean)) {
-            active = false;
-
-            controlsRef.current?.stop();
-            stream?.getTracks().forEach(track => track.stop());
-
-            setExtractedData(parsed);
-            setMessage(
-              'Label scanned successfully. Review the extracted details below.'
-            );
-          } else {
-            setMessage(
-              'Barcode detected, but no shipment details were found.'
-            );
-          }
-        }
-      );
-
-    } catch (err) {
-      console.error('ShipNext camera error:', err);
-
-      if (active) {
-        setError(
-          err.message ||
-          'Unable to open camera. Please check camera permission.'
-        );
-      }
-
-      stream?.getTracks().forEach(track => track.stop());
-    }
-  };
-
-  startCamera();
-
-  return () => {
-    active = false;
-
+  const stopCamera = () => {
     controlsRef.current?.stop();
     controlsRef.current = null;
 
-    stream?.getTracks().forEach(track => track.stop());
+    streamRef.current?.getTracks().forEach(track => track.stop());
+    streamRef.current = null;
 
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
   };
-}, [mode]);
 
-const handleImage = async (event) => {
-  const file = event.target.files?.[0];
-  if (!file) return;
+  useEffect(() => {
+    if (mode !== 'camera') return;
 
-  setLoading(true);
-  setError('');
-  setMessage('Preparing parcel label...');
-  setExtractedData(null);
+    let active = true;
 
-  try {
-    if (!file.type.startsWith('image/')) {
-      throw new Error(
-        'Currently, please upload a JPG, PNG, WEBP or other supported image.'
-      );
-    }
+    const startCamera = async () => {
+      try {
+        setError('');
+        setMessage('Requesting camera permission...');
 
-    const result = await Tesseract.recognize(
-      file,
-      'eng',
-      {
+        if (!navigator.mediaDevices?.getUserMedia) {
+          throw new Error('Live camera access is unavailable. Open ShipNext using HTTPS in an updated browser.');
+        }
+
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: { facingMode: { ideal: 'environment' } },
+        });
+
+        if (!active) {
+          stream.getTracks().forEach(track => track.stop());
+          return;
+        }
+
+        streamRef.current = stream;
+
+        const video = videoRef.current;
+
+        if (!video) {
+          throw new Error('Camera preview could not be initialized.');
+        }
+
+        video.srcObject = stream;
+        await video.play();
+
+        const reader = new BrowserMultiFormatReader();
+
+        controlsRef.current = await reader.decodeFromVideoElement(
+          video,
+          (scanResult) => {
+            if (!active || !scanResult) return;
+
+            const qrText = scanResult.getText();
+
+            console.log('SHIPNEXT SCAN CONTENT:', qrText);
+
+            const parsed = parseScannedData(qrText);
+
+            console.log('SHIPNEXT SCAN RESULT:', parsed);
+
+            if (hasAddressDetails(parsed)) {
+              active = false;
+              stopCamera();
+
+              setExtractedData(parsed);
+              setMessage('Shipment information detected. Please review the details.');
+            } else {
+              setMessage(
+                'Code detected, but it does not contain a complete address. Use Read Label Photo to read the printed address.'
+              );
+            }
+          }
+        );
+
+        if (active) {
+          setMessage('Camera ready. Point it at the QR code or barcode.');
+        }
+      } catch (err) {
+        console.error('ShipNext camera error:', err);
+
+        if (active) {
+          setError(err.message || 'Unable to open camera. Check camera permission.');
+        }
+
+        stopCamera();
+      }
+    };
+
+    startCamera();
+
+    return () => {
+      active = false;
+      stopCamera();
+    };
+  }, [mode]);
+
+  const handleImage = async (event) => {
+    const file = event.target.files?.[0];
+
+    if (!file) return;
+
+    setLoading(true);
+    setError('');
+    setMessage('Preparing parcel label...');
+    setExtractedData(null);
+
+    try {
+      if (!file.type.startsWith('image/')) {
+        throw new Error('Please select a JPG, PNG or WEBP image.');
+      }
+
+      const result = await Tesseract.recognize(file, 'eng', {
         logger: (info) => {
           if (info.status === 'recognizing text') {
             setMessage(
-              `Reading parcel label... ${Math.round(
-                (info.progress || 0) * 100
-              )}%`
+              `Reading label... ${Math.round((info.progress || 0) * 100)}%`
             );
           }
         },
+      });
+
+      const rawText = result.data.text || '';
+
+      console.log('SHIPNEXT OCR TEXT:', rawText);
+
+      const parsed = parseScannedData(rawText);
+
+      console.log('SHIPNEXT OCR RESULT:', parsed);
+
+      if (!hasAddressDetails(parsed)) {
+        setMessage(
+          rawText
+            ? `Text detected, but addresses were not recognized:\n${rawText}`
+            : 'No readable text was detected in this image.'
+        );
+
+        setError(
+          'Could not identify shipment details. Please try a clearer photo.'
+        );
+
+        return;
       }
-    );
 
-    const rawText = result.data.text || '';
+      setExtractedData(parsed);
+      setMessage('Label read successfully. Please review the extracted details.');
+    } catch (err) {
+      console.error('ShipNext OCR error:', err);
+      setError(err.message || 'Unable to read this parcel label.');
+    } finally {
+      setLoading(false);
+      event.target.value = '';
+    }
+  };
 
-    console.log('SHIPNEXT OCR OUTPUT:', rawText);
+  const updateField = (field, value) => {
+    setExtractedData(previous => ({
+      ...previous,
+      [field]: value,
+    }));
+  };
 
-    const parsed = parseScannedData(rawText);
-
-    const hasDetails = Object.values(parsed).some(
-      (value) => String(value || '').trim()
-    );
-
-   if (!hasDetails) {
-  setMessage(
-    `OCR detected text:\n${rawText || 'NO TEXT DETECTED'}`
-  );
-
-  setError(
-    'Text was detected, but shipment details could not be identified.'
-  );
-
-  console.log('RAW OCR TEXT:', rawText);
-  console.log('PARSED RESULT:', parsed);
-
-  return;
-}
-
-    setExtractedData(parsed);
-    setMessage(
-      'Label successfully read. Please review and correct the details.'
-    );
-
-  } catch (err) {
-    console.error('ShipNext scanner error:', err);
-
-    setError(
-      err.message || 'Unable to read this parcel label.'
-    );
-  } finally {
-    setLoading(false);
-    event.target.value = '';
-  }
-};
-
+  const sections = [
+    {
+      title: 'PICKUP / SENDER DETAILS',
+      fields: [
+        ['pickupName', 'Sender Name'],
+        ['pickupPhone', 'Sender Phone'],
+        ['pickupAddress', 'Pickup Address'],
+        ['pickupCity', 'Pickup City'],
+        ['pickupPincode', 'Pickup Pincode'],
+      ],
+    },
+    {
+      title: 'DELIVERY / RECEIVER DETAILS',
+      fields: [
+        ['deliveryName', 'Receiver Name'],
+        ['deliveryPhone', 'Receiver Phone'],
+        ['deliveryAddress', 'Delivery Address'],
+        ['deliveryCity', 'Delivery City'],
+        ['deliveryState', 'Delivery State'],
+        ['deliveryPincode', 'Delivery Pincode'],
+      ],
+    },
+  ];
 
   return (
     <div className="sn-scan-overlay">
       <div className="sn-scan-panel">
+
         <div className="sn-scan-heading">
           <div>
             <span>SHIPNEXT SCAN & SHIP</span>
             <h2>Scan Parcel Label</h2>
-            <p>Scan a QR/barcode or upload a parcel-label photo.</p>
+            <p>Scan a QR/barcode or read a printed parcel label.</p>
           </div>
 
           <button type="button" onClick={onClose}>✕</button>
@@ -489,6 +513,7 @@ const handleImage = async (event) => {
             onClick={() => {
               setError('');
               setMessage('');
+              setExtractedData(null);
               setMode('camera');
             }}
           >
@@ -499,8 +524,10 @@ const handleImage = async (event) => {
             type="button"
             className={mode === 'photo' ? 'active' : ''}
             onClick={() => {
+              stopCamera();
               setError('');
               setMessage('');
+              setExtractedData(null);
               setMode('photo');
             }}
           >
@@ -510,143 +537,107 @@ const handleImage = async (event) => {
 
         {mode === 'camera' ? (
           <div className="sn-scan-camera">
-           <video
-  ref={videoRef}
-  muted
-  playsInline
-  autoPlay
-/>
+            <video
+              ref={videoRef}
+              muted
+              playsInline
+              autoPlay
+            />
             <p>Position the QR code or barcode inside the camera view.</p>
           </div>
         ) : (
-         <div className="sn-scan-upload">
-  <label>
-    <span>📁</span>
-    <strong>Upload Existing Parcel Label</strong>
-    <small>Select a parcel label photo from your gallery.</small>
+          <div className="sn-scan-upload">
+            <label>
+              <span>📁</span>
+              <strong>Upload Existing Parcel Label</strong>
+              <small>Select a label image from your gallery.</small>
 
-    <input
-      type="file"
-      accept="image/*"
-      onChange={handleImage}
-      disabled={loading}
-    />
-  </label>
-
-  <label className="sn-scan-camera-upload">
-    <span>📷</span>
-    <strong>Take Parcel Label Photo</strong>
-    <small>Open your phone camera and capture a new label.</small>
-
-    <input
-      type="file"
-      accept="image/*"
-      capture="environment"
-      onChange={handleImage}
-      disabled={loading}
-    />
-  </label>
-</div>
-        )}
-
-
-{extractedData && (
-  <div className="sn-scan-review">
-    <div className="sn-scan-review-heading">
-      <h3>Review Shipment Details</h3>
-      <p>Check and correct the extracted information before continuing.</p>
-    </div>
-
-    {[
-      {
-        title: 'PICKUP / SENDER DETAILS',
-        fields: [
-          ['pickupName', 'Sender Name'],
-          ['pickupPhone', 'Sender Phone'],
-          ['pickupAddress', 'Pickup Address'],
-          ['pickupCity', 'Pickup City'],
-          ['pickupPincode', 'Pickup Pincode'],
-        ],
-      },
-      {
-        title: 'DELIVERY / RECEIVER DETAILS',
-        fields: [
-          ['deliveryName', 'Receiver Name'],
-          ['deliveryPhone', 'Receiver Phone'],
-          ['deliveryAddress', 'Delivery Address'],
-          ['deliveryCity', 'Delivery City'],
-          ['deliveryState', 'Delivery State'],
-          ['deliveryPincode', 'Delivery Pincode'],
-        ],
-      },
-    ].map((section) => (
-      <div className="sn-scan-review-section" key={section.title}>
-        <h4>{section.title}</h4>
-
-        <div className="sn-scan-review-grid">
-          {section.fields.map(([field, label]) => (
-            <label key={field}>
-              <span>{label}</span>
               <input
-                type="text"
-                value={extractedData[field] || ''}
-                placeholder={`Enter ${label.toLowerCase()}`}
-                onChange={(event) =>
-                  setExtractedData((prev) => ({
-                    ...prev,
-                    [field]: event.target.value,
-                  }))
-                }
+                type="file"
+                accept="image/*"
+                onChange={handleImage}
+                disabled={loading}
               />
             </label>
-          ))}
-        </div>
-      </div>
-    ))}
 
-    <button
-      type="button"
-      className="sn-scan-confirm"
-      onClick={() => {
-        onExtract(extractedData);
-      }}
-    >
-      Confirm & Fill Booking Form
-    </button>
-  </div>
-)}
+            <label className="sn-scan-camera-upload">
+              <span>📷</span>
+              <strong>Take Parcel Label Photo</strong>
+              <small>Capture a new label using your phone camera.</small>
 
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={handleImage}
+                disabled={loading}
+              />
+            </label>
+          </div>
+        )}
 
         {loading && <p>Reading label, please wait...</p>}
-        {message && <p className="sn-scan-message">{message}</p>}
-        {error && (
-  <div className="sn-scan-error">
-    <p>{error}</p>
 
-    {mode === 'camera' && (
-      <button
-        type="button"
-        onClick={() => {
-          setError('');
-          setMessage('');
-          setExtractedData(null);
-          setMode('photo');
-          setTimeout(() => setMode('camera'), 100);
-        }}
-      >
-        Retry Camera
-      </button>
-    )}
-  </div>
-)}
+        {message && (
+          <p className="sn-scan-message">{message}</p>
+        )}
+
+        {error && (
+          <div className="sn-scan-error">
+            <p>{error}</p>
+          </div>
+        )}
+
+        {extractedData && (
+          <div className="sn-scan-review">
+            <div className="sn-scan-review-heading">
+              <h3>Review Shipment Details</h3>
+              <p>Check and correct the information before continuing.</p>
+            </div>
+
+            {sections.map(section => (
+              <div className="sn-scan-review-section" key={section.title}>
+                <h4>{section.title}</h4>
+
+                <div className="sn-scan-review-grid">
+                  {section.fields.map(([field, label]) => (
+                    <label key={field}>
+                      <span>{label}</span>
+                      <input
+                        type="text"
+                        value={extractedData[field] || ''}
+                        placeholder={`Enter ${label.toLowerCase()}`}
+                        onChange={event =>
+                          updateField(field, event.target.value)
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ))}
+
+            <button
+              type="button"
+              className="sn-scan-confirm"
+              onClick={() => onExtract(extractedData)}
+            >
+              Confirm & Fill Booking Form
+            </button>
+          </div>
+        )}
 
         <button
           type="button"
           className="sn-scan-cancel"
-          onClick={onClose}
+          onClick={() => {
+            stopCamera();
+            onClose();
+          }}
         >
           Cancel
         </button>
+
       </div>
     </div>
   );
