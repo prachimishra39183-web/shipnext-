@@ -46,17 +46,54 @@ function cleanOCRLine(line) {
     .trim();
 }
 
-function extractPhone(text) {
-  const match = String(text || '').match(
-    /(?:\+91[\s-]?)?([6-9]\d{9})\b/
+
+function extractPhones(text) {
+  const matches = String(text || '').matchAll(
+    /(?:^|[^\d])(?:\+?91[\s-]*)?([6-9](?:[\s-]*\d){9})(?!\d)/g
   );
 
-  return match ? match[1] : '';
+  return [...new Set(
+    [...matches]
+      .map((match) => match[1].replace(/\D/g, ''))
+      .filter((phone) => /^[6-9]\d{9}$/.test(phone))
+  )];
+}
+
+function extractPhone(text) {
+  return extractPhones(text)[0] || '';
+}
+
+function extractPincodes(text) {
+  return [...new Set(
+    String(text || '').match(/\b[1-9]\d{5}\b/g) || []
+  )];
 }
 
 function extractPincode(text) {
-  const match = String(text || '').match(/\b([1-9]\d{5})\b/);
-  return match ? match[1] : '';
+  return extractPincodes(text)[0] || '';
+}
+
+
+function getPartyHeading(line) {
+  const text = cleanOCRLine(line)
+    .replace(/[|]/g, ' ')
+    .trim();
+
+  const sender = /^(?:from|shipper|sender|consignor|pickup|pick\s*up|return\s*address|origin|dispatch\s*from|seller|sold\s*by|warehouse|fulfilled\s*by)\b\s*[:>\-]*\s*(.*)$/i;
+
+  const receiver = /^(?:to|ship\s*to|deliver\s*to|delivery|receiver|recipient|consignee|customer|buyer|shipping\s*address|destination|deliver\s*at)\b\s*[:>\-]*\s*(.*)$/i;
+
+  const senderMatch = text.match(sender);
+  if (senderMatch) {
+    return { party: 'sender', remainder: senderMatch[1] || '' };
+  }
+
+  const receiverMatch = text.match(receiver);
+  if (receiverMatch) {
+    return { party: 'receiver', remainder: receiverMatch[1] || '' };
+  }
+
+  return null;
 }
 
 function parseScannedData(rawText) {
@@ -64,7 +101,7 @@ function parseScannedData(rawText) {
 
   if (!rawText || !String(rawText).trim()) return result;
 
-  // 1. Try structured JSON first.
+  // 1. Structured JSON labels
   try {
     const json = JSON.parse(rawText);
     const source = json.data && typeof json.data === 'object'
@@ -83,7 +120,7 @@ function parseScannedData(rawText) {
 
     if (Object.values(result).some(Boolean)) return result;
   } catch {
-    // Continue with OCR text.
+    // Continue with OCR parsing.
   }
 
   const lines = String(rawText)
@@ -91,124 +128,144 @@ function parseScannedData(rawText) {
     .map(cleanOCRLine)
     .filter(Boolean);
 
-  const isSenderHeading = (line) =>
-    /\b(ship\s*from|sender|consignor|pickup\s*address|from\s*address)\b/i.test(line);
-
-  const isReceiverHeading = (line) =>
-    /\b(ship\s*to|deliver\s*to|receiver|consignee|recipient|delivery\s*address|to\s*address)\b/i.test(line);
-
-  const senderIndex = lines.findIndex(isSenderHeading);
-  const receiverIndex = lines.findIndex(isReceiverHeading);
-
-  const getSection = (startIndex, otherIndex) => {
-    if (startIndex < 0) return [];
-
-    const endIndex = otherIndex > startIndex
-      ? otherIndex
-      : lines.length;
-
-    return lines.slice(startIndex + 1, endIndex);
+  // 2. Detect sender and receiver sections.
+  const parties = {
+    sender: [],
+    receiver: [],
   };
 
-  let senderLines = [];
-  let receiverLines = [];
-
-  if (senderIndex >= 0 && receiverIndex >= 0) {
-    senderLines = senderIndex < receiverIndex
-      ? getSection(senderIndex, receiverIndex)
-      : getSection(senderIndex, -1);
-
-    receiverLines = senderIndex < receiverIndex
-      ? getSection(receiverIndex, -1)
-      : getSection(receiverIndex, senderIndex);
-  } else if (senderIndex >= 0) {
-    senderLines = getSection(senderIndex, -1);
-  } else if (receiverIndex >= 0) {
-    receiverLines = getSection(receiverIndex, -1);
-  }
-
-  // 2. Extract labelled fields, e.g. "Phone: 9876543210".
-  const labelledFields = {
-    pickupPhone: /\b(?:sender|pickup|from)\s*(?:phone|mobile|contact)\s*[:\-]?\s*(.*)/i,
-    deliveryPhone: /\b(?:receiver|delivery|consignee|recipient|to)\s*(?:phone|mobile|contact)\s*[:\-]?\s*(.*)/i,
-    pickupPincode: /\b(?:pickup|sender|from)\s*(?:pin(?:code)?|postal\s*code)\s*[:\-]?\s*(.*)/i,
-    deliveryPincode: /\b(?:delivery|receiver|consignee|to)\s*(?:pin(?:code)?|postal\s*code)\s*[:\-]?\s*(.*)/i,
-  };
+  let currentParty = null;
 
   lines.forEach((line) => {
-    Object.entries(labelledFields).forEach(([field, pattern]) => {
-      const match = line.match(pattern);
-      if (!match) return;
+    const heading = getPartyHeading(line);
 
-      if (field.toLowerCase().includes('phone')) {
-        result[field] = extractPhone(match[1]);
-      } else {
-        result[field] = extractPincode(match[1]);
+    if (heading) {
+      currentParty = heading.party;
+
+      if (heading.remainder) {
+        parties[currentParty].push(heading.remainder);
       }
-    });
+
+      return;
+    }
+
+    if (currentParty) {
+      parties[currentParty].push(line);
+    }
   });
 
-  // 3. Parse each sender/receiver block independently.
+  // 3. Extract fields from each party independently.
   const parseParty = (partyLines, prefix) => {
     if (!partyLines.length) return;
 
     const block = partyLines.join('\n');
-    const phone = extractPhone(block);
-    const pincode = extractPincode(block);
 
-    const remaining = partyLines.filter((line) =>
-      !/(?:\+91[\s-]?)?[6-9]\d{9}/.test(line) &&
-      !/\b[1-9]\d{5}\b/.test(line) &&
-      !/\b(?:phone|mobile|contact|pin(?:code)?|postal\s*code)\b/i.test(line)
-    );
+    const phones = extractPhones(block);
+    const pincodes = extractPincodes(block);
+
+    // Remove only phone and pincode values, not their entire lines.
+    const remaining = partyLines
+      .map((line) =>
+        line
+          .replace(
+            /(?:\+?91[\s-]*)?[6-9](?:[\s-]*\d){9}/g,
+            ' '
+          )
+          .replace(/\b[1-9]\d{5}\b/g, ' ')
+          .replace(/\b(?:phone|mobile|contact|pin(?:code)?|postal\s*code)\b\s*[:\-]?/gi, ' ')
+          .replace(/\s+/g, ' ')
+          .replace(/^[\s,;:>\-]+|[\s,;:>\-]+$/g, '')
+          .trim()
+      )
+      .filter(Boolean);
 
     const nameIndex = remaining.findIndex((line) =>
       /\b(?:name|attn|attention)\s*[:\-]/i.test(line)
     );
 
     const nameLine = nameIndex >= 0
-      ? remaining[nameIndex].replace(/^.*?\b(?:name|attn|attention)\s*[:\-]\s*/i, '')
+      ? remaining[nameIndex].replace(
+          /^.*?\b(?:name|attn|attention)\s*[:\-]\s*/i,
+          ''
+        )
       : remaining[0] || '';
 
     const addressLines = remaining.filter((line, index) => {
-      if (index === 0 && nameIndex < 0) return false;
       if (index === nameIndex) return false;
+      if (nameIndex < 0 && index === 0) return false;
       return true;
     });
 
     result[`${prefix}Name`] ||= nameLine;
-    result[`${prefix}Phone`] ||= phone;
-    result[`${prefix}Pincode`] ||= pincode;
+    result[`${prefix}Phone`] ||= phones.join(', ');
+    result[`${prefix}Pincode`] ||= pincodes[0] || '';
     result[`${prefix}Address`] ||= addressLines.join(', ');
 
-    const cityStateLine = addressLines.join(' ');
+    // 4. Detect Indian state and city conservatively.
+    const addressText = remaining.join(', ');
 
-    const stateMatch = cityStateLine.match(
-      /\b(Andhra Pradesh|Arunachal Pradesh|Assam|Bihar|Chhattisgarh|Goa|Gujarat|Haryana|Himachal Pradesh|Jharkhand|Karnataka|Kerala|Madhya Pradesh|Maharashtra|Manipur|Meghalaya|Mizoram|Nagaland|Odisha|Punjab|Rajasthan|Sikkim|Tamil Nadu|Telangana|Tripura|Uttar Pradesh|Uttarakhand|West Bengal|Delhi)\b/i
+    const states = [
+      'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar',
+      'Chhattisgarh', 'Goa', 'Gujarat', 'Haryana',
+      'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala',
+      'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya',
+      'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 'Rajasthan',
+      'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura',
+      'Uttar Pradesh', 'Uttarakhand', 'West Bengal', 'Delhi'
+    ];
+
+    const stateRegex = new RegExp(
+      `\\b(${states.join('|')})\\b`,
+      'i'
     );
 
-    if (prefix === 'delivery' && stateMatch) {
-      result.deliveryState ||= stateMatch[0];
+    const stateMatch = addressText.match(stateRegex);
+
+    if (stateMatch) {
+      const state = stateMatch[1];
+
+      if (prefix === 'delivery') {
+        result.deliveryState ||= state;
+      }
+
+      const beforeState = addressText
+        .slice(0, stateMatch.index)
+        .split(',')
+        .map((part) => part.trim())
+        .filter(Boolean);
+
+      const city = beforeState[beforeState.length - 1] || '';
+
+      if (city && /^[a-zA-Z\s.-]+$/.test(city)) {
+        result[`${prefix}City`] ||= city;
+      }
+    } else if (pincodes.length) {
+      const lastAddressLine = remaining[remaining.length - 1] || '';
+      const cityCandidate = lastAddressLine
+        .replace(/[0-9]/g, '')
+        .replace(/[-,]/g, ' ')
+        .trim();
+
+      if (
+        cityCandidate &&
+        /^[a-zA-Z\s.]+$/.test(cityCandidate)
+      ) {
+        result[`${prefix}City`] ||= cityCandidate;
+      }
     }
   };
 
-  parseParty(senderLines, 'pickup');
-  parseParty(receiverLines, 'delivery');
+  parseParty(parties.sender, 'pickup');
+  parseParty(parties.receiver, 'delivery');
 
-  // 4. Conservative fallback: use phone/pincode order only
-  // when the label has no identifiable sender/receiver sections.
-  if (senderIndex < 0 && receiverIndex < 0) {
-    const phones = [...String(rawText).matchAll(
-      /(?:\+91[\s-]?)?([6-9]\d{9})\b/g
-    )].map((match) => match[1]);
+  // 5. Conservative fallback when no party headings were detected.
+  if (!parties.sender.length && !parties.receiver.length) {
+    const phones = extractPhones(rawText);
+    const pincodes = extractPincodes(rawText);
 
-    const pins = [...String(rawText).matchAll(
-      /\b([1-9]\d{5})\b/g
-    )].map((match) => match[1]);
-
-    result.deliveryPhone ||= phones[0] || '';
-    result.pickupPincode ||= pins[0] || '';
-    result.deliveryPincode ||= pins[1] || '';
+    result.deliveryPhone = phones[0] || '';
+    result.pickupPincode = pincodes[0] || '';
+    result.deliveryPincode = pincodes[1] || '';
   }
 
   return result;
@@ -233,9 +290,14 @@ const [extractedData, setExtractedData] = useState(null);
     const startCamera = async () => {
       try {
         controlsRef.current =
-          await reader.decodeFromVideoDevice(
-            undefined,
-            videoRef.current,
+          await reader.decodeFromConstraints(
+  {
+    audio: false,
+    video: {
+      facingMode: { ideal: 'environment' },
+    },
+  },
+  videoRef.current,
             (result) => {
               if (!active || !result) return;
 
@@ -267,36 +329,73 @@ const [extractedData, setExtractedData] = useState(null);
       active = false;
       controlsRef.current?.stop();
     };
-  }, [mode, onExtract]);
+  }, [mode]);
+const handleImage = async (event) => {
+  const file = event.target.files?.[0];
+  if (!file) return;
 
-  const handleImage = async (event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
+  setLoading(true);
+  setError('');
+  setMessage('Preparing parcel label...');
+  setExtractedData(null);
 
-    setLoading(true);
-    setError('');
-    setMessage('Reading parcel label...');
-
-    try {
-      const result = await Tesseract.recognize(file, 'eng');
-      const parsed = parseScannedData(result.data.text);
-
-      if (!Object.values(parsed).some(Boolean)) {
-        setError(
-          'Could not identify address details. Please try a clearer, well-lit photo.'
-        );
-        return;
-      }
-
-      setExtractedData(parsed);
-setMessage('Label read successfully. Please review the extracted details.');
-    } catch (err) {
-      setError('Unable to read this image. Please try another photo.');
-    } finally {
-      setLoading(false);
-      event.target.value = '';
+  try {
+    if (!file.type.startsWith('image/')) {
+      throw new Error(
+        'Currently, please upload a JPG, PNG, WEBP or other supported image.'
+      );
     }
-  };
+
+    const result = await Tesseract.recognize(
+      file,
+      'eng',
+      {
+        logger: (info) => {
+          if (info.status === 'recognizing text') {
+            setMessage(
+              `Reading parcel label... ${Math.round(
+                (info.progress || 0) * 100
+              )}%`
+            );
+          }
+        },
+      }
+    );
+
+    const rawText = result.data.text || '';
+
+    console.log('SHIPNEXT OCR OUTPUT:', rawText);
+
+    const parsed = parseScannedData(rawText);
+
+    const hasDetails = Object.values(parsed).some(
+      (value) => String(value || '').trim()
+    );
+
+    if (!hasDetails) {
+      setError(
+        'We could not identify shipment details. Try a sharper, closer photo with better lighting.'
+      );
+      return;
+    }
+
+    setExtractedData(parsed);
+    setMessage(
+      'Label successfully read. Please review and correct the details.'
+    );
+
+  } catch (err) {
+    console.error('ShipNext scanner error:', err);
+
+    setError(
+      err.message || 'Unable to read this parcel label.'
+    );
+  } finally {
+    setLoading(false);
+    event.target.value = '';
+  }
+};
+
 
   return (
     <div className="sn-scan-overlay">
@@ -339,7 +438,12 @@ setMessage('Label read successfully. Please review the extracted details.');
 
         {mode === 'camera' ? (
           <div className="sn-scan-camera">
-            <video ref={videoRef} muted playsInline />
+           <video
+  ref={videoRef}
+  muted
+  playsInline
+  autoPlay
+/>
             <p>Position the QR code or barcode inside the camera view.</p>
           </div>
         ) : (
@@ -348,13 +452,12 @@ setMessage('Label read successfully. Please review the extracted details.');
               <span>📷</span>
               <strong>Take or upload parcel label photo</strong>
               <small>Keep the sender and receiver addresses clearly visible.</small>
-              <input
-                type="file"
-                accept="image/*"
-                capture="environment"
-                onChange={handleImage}
-                disabled={loading}
-              />
+             <input
+  type="file"
+  accept="image/*"
+  onChange={handleImage}
+  disabled={loading}
+/>
             </label>
           </div>
         )}
