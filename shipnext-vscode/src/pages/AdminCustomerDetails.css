@@ -659,8 +659,10 @@
 }
 
 /* Section scrolling */
-#acd-section-PERFORMANCE,
-#acd-section-COURIER,
+#acd-section-WALLET,
+#acd-section-REFUNDS {
+  scroll-margin-top: 25px;
+}
 #acd-section-REVENUE,
 #acd-section-HISTORY {
   scroll-margin-top: 25px;
@@ -729,4 +731,89 @@
 .acd-analytics-navigation button.active .acd-nav-arrow {
   background: #ffffff;
   color: #1769b5;
+}
+
+/* COLLAPSIBLE SECTION DESIGN */
+
+.acd-info-section {
+  overflow: hidden;
+  border: 1px solid #dce7f3;
+  border-radius: 14px;
+  background: #ffffff;
+  margin-bottom: 18px;
+  box-shadow: 0 4px 14px rgba(35, 75, 120, 0.06);
+}
+
+.acd-section-toggle {
+  width: 100%;
+  min-height: 64px;
+  padding: 18px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  border: none;
+  background: linear-gradient(110deg, #f0f6ff, #ffffff);
+  color: #174477;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  transition: background 0.2s ease;
+}
+
+.acd-section-toggle:hover {
+  background: #e8f2ff;
+}
+
+.acd-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 16px;
+  font-weight: 750;
+}
+
+.acd-section-heading svg {
+  color: #2478c8;
+  flex-shrink: 0;
+}
+
+.acd-section-chevron {
+  color: #2478c8;
+  flex-shrink: 0;
+  transition: transform 0.25s ease;
+}
+
+.acd-section-chevron.rotated {
+  transform: rotate(180deg);
+}
+
+.acd-section-content {
+  padding: 22px;
+  border-top: 1px solid #e5edf6;
+  background: #ffffff;
+}
+
+.acd-section-closed .acd-section-toggle {
+  border-left: 4px solid #287dcc;
+}
+
+.acd-section-open .acd-section-toggle {
+  border-left: 4px solid #1769b5;
+  background: #eaf3ff;
+}
+
+.acd-section-toggle:focus-visible {
+  outline: 3px solid rgba(37, 131, 223, 0.3);
+  outline-offset: -3px;
+}
+
+@media (max-width: 600px) {
+  .acd-section-toggle {
+    padding: 15px;
+  }
+
+  .acd-section-content {
+    padding: 14px;
+  }
 }

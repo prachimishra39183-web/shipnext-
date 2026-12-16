@@ -19,7 +19,9 @@ import {
   FileText,
   Headphones,
   Building2,
-  ShieldCheck
+  ShieldCheck,
+
+  ChevronDown
 } from 'lucide-react';
 
 import API_URL from '../config/api';
@@ -80,14 +82,34 @@ function DetailItem({ label, children }) {
   );
 }
 
-function Section({ title, icon: Icon, children }) {
+
+function Section({ title, icon: Icon, children, defaultOpen = false }) {
+  const [isOpen, setIsOpen] = useState(defaultOpen);
+
   return (
-    <section className="acd-info-section">
-      <h3>
-        {Icon && <Icon size={18} />}
-        {title}
-      </h3>
-      {children}
+    <section className={`acd-info-section ${isOpen ? 'acd-section-open' : 'acd-section-closed'}`}>
+      <button
+        type="button"
+        className="acd-section-toggle"
+        onClick={() => setIsOpen((previous) => !previous)}
+        aria-expanded={isOpen}
+      >
+        <span className="acd-section-heading">
+          {Icon && <Icon size={19} />}
+          {title}
+        </span>
+
+        <ChevronDown
+          size={20}
+          className={`acd-section-chevron ${isOpen ? 'rotated' : ''}`}
+        />
+      </button>
+
+      {isOpen && (
+        <div className="acd-section-content">
+          {children}
+        </div>
+      )}
     </section>
   );
 }
@@ -309,8 +331,7 @@ export default function AdminCustomerDetails() {
 
   const [activeTab, setActiveTab] = useState('ALL');
   const [activeAnalyticsSection, setActiveAnalyticsSection] =
-  useState('PERFORMANCE');
-  
+  useState('WALLET');
 
   useEffect(() => {
     let active = true;
@@ -558,12 +579,13 @@ export default function AdminCustomerDetails() {
         </div>
       </section>
 
-     {/* ANALYTICS SECTION NAVIGATION */}
+
+{/* ANALYTICS SECTION NAVIGATION */}
 <div className="acd-analytics-navigation">
   {[
-    { id: 'PERFORMANCE', label: 'Shipment Performance' },
-    { id: 'COURIER', label: 'Courier Statistics' },
-    { id: 'REVENUE', label: 'Revenue & COD' },
+    { id: 'WALLET', label: 'Wallet and Transactions' },
+    { id: 'REFUNDS', label: 'Refund History' },
+    { id: 'REVENUE', label: 'Revenue and COD Summary' },
     { id: 'HISTORY', label: 'Shipment History' }
   ].map((item) => (
     <button
@@ -578,65 +600,50 @@ export default function AdminCustomerDetails() {
       }}
     >
       <span className="acd-nav-card-content">
-  <span className="acd-nav-card-title">{item.label}</span>
-  <span className="acd-nav-card-action">
-    Click to view <span className="acd-nav-arrow">→</span>
-  </span>
-</span>
+        <span className="acd-nav-card-title">{item.label}</span>
+        <span className="acd-nav-card-action">
+          Click to view <span className="acd-nav-arrow">→</span>
+        </span>
+      </span>
     </button>
   ))}
 </div>
+
+
 {/* SHIPMENT PERFORMANCE */}
 {/* COURIER PERFORMANCE */}
-<div id="acd-section-COURIER">
-  <Section title="Courier and Shipment Statistics" icon={Truck}>
-    <DataGrid
-      items={[
-        ['Total Shipments', shipmentStats.total],
-        ['Pickup Pending', shipmentStats.pending],
-        ['Confirmed', shipmentStats.confirmed],
-        ['Picked Up', shipmentStats.pickedUp],
-        ['In Transit', shipmentStats.inTransit],
-        ['Out for Delivery', shipmentStats.outForDelivery],
-        ['NDR Shipments', shipmentStats.ndr],
-        ['Delivered', shipmentStats.delivered],
-        ['RTO', shipmentStats.rto],
-        ['Cancelled', shipmentStats.cancelled]
-      ]}
-    />
-  </Section>
-  
-</div>
 
-      {/* REVENUE AND COD */}
-        {/* REVENUE AND COD */}
+{/* REVENUE AND COD */}
 <div id="acd-section-REVENUE">
   <Section title="Revenue and COD Summary" icon={IndianRupee}>
-        <DataGrid
-          items={[
-            ['Total Shipping Charges', money(financialStats.totalShipping)],
-            ['COD Shipments', financialStats.codShipments],
-            ['Total COD Amount', money(financialStats.codAmount)],
-            ['Total COD Charges', money(financialStats.codCharges)]
-          ]}
-        />
+    <DataGrid
+      items={[
+        ['Total Shipping Charges', money(financialStats.totalShipping)],
+        ['COD Shipments', financialStats.codShipments],
+        ['Total COD Amount', money(financialStats.codAmount)],
+        ['Total COD Charges', money(financialStats.codCharges)]
+      ]}
+    />
 
-        <h4>COD Shipment Records</h4>
-        <DataTable
-          columns={[
-            { key: 'docketNumber', label: 'Docket' },
-            { key: 'codAmount', label: 'COD Amount', render: money },
-            { key: 'codCharge', label: 'COD Charge', render: money },
-            { key: 'codCollectionStatus', label: 'Collection', render: titleCase },
-            { key: 'codRemittanceStatus', label: 'Courier Remittance', render: titleCase },
-            { key: 'codSettlementStatus', label: 'Customer Settlement', render: titleCase }
-          ]}
-          rows={shipments.filter((s) => s.recipientPaymentMode === 'COD')}
-        />
-      </Section>
+    <h4>COD Shipment Records</h4>
+
+    <DataTable
+      columns={[
+        { key: 'docketNumber', label: 'Docket' },
+        { key: 'codAmount', label: 'COD Amount', render: money },
+        { key: 'codCharge', label: 'COD Charge', render: money },
+        { key: 'codCollectionStatus', label: 'Collection', render: titleCase },
+        { key: 'codRemittanceStatus', label: 'Courier Remittance', render: titleCase },
+        { key: 'codSettlementStatus', label: 'Customer Settlement', render: titleCase }
+      ]}
+      rows={shipments.filter((s) => s.recipientPaymentMode === 'COD')}
+    />
+  </Section>
 </div>
+
       {/* WALLET */}
-      <Section title="Wallet and Transactions" icon={Wallet}>
+      <div id="acd-section-WALLET">
+  <Section title="Wallet and Transactions" icon={Wallet}>
         <DataGrid
           items={[
             ['Current Wallet Balance', money(wallet?.balance)],
@@ -671,9 +678,10 @@ export default function AdminCustomerDetails() {
           rows={rechargeRequests}
         />
       </Section>
+      </div>
 
       {/* INVOICES */}
-      <Section title="Invoice History" icon={FileText}>
+      <Section title="Invoice History" >
         <DataTable
           columns={[
             { key: 'invoiceNumber', label: 'Invoice Number' },
@@ -690,7 +698,8 @@ export default function AdminCustomerDetails() {
       </Section>
 
       {/* REFUNDS */}
-      <Section title="Refund History" icon={RefreshCw}>
+      <div id="acd-section-REFUNDS">
+  <Section title="Refund History" icon={RefreshCw}>
         <DataTable
           columns={[
             { key: 'createdAt', label: 'Request Date', render: date },
@@ -704,9 +713,9 @@ export default function AdminCustomerDetails() {
           rows={refunds}
         />
       </Section>
-
+</div>
       {/* SUPPORT */}
-      <Section title="Customer Support History" icon={Headphones}>
+      <Section title="Customer Support History" >
         <DataGrid
           items={[
             ['Total Tickets', tickets.length],
@@ -732,7 +741,7 @@ export default function AdminCustomerDetails() {
       </Section>
 
       {/* PICKUP LOCATIONS */}
-      <Section title="Saved Pickup Locations" icon={MapPin}>
+      <Section title="Saved Pickup Locations">
         <DataTable
           columns={[
             { key: 'locationName', label: 'Location' },
@@ -750,7 +759,7 @@ export default function AdminCustomerDetails() {
       </Section>
 
       {/* CHILD ACCOUNTS */}
-      <Section title="Child Accounts and Branches" icon={Building2}>
+      <Section title="Child Accounts and Branches" >
         <DataTable
           columns={[
             { key: 'accountName', label: 'Account Name' },
@@ -771,7 +780,7 @@ export default function AdminCustomerDetails() {
       </Section>
 
       {/* DOCUMENTS */}
-      <Section title="Customer Documents" icon={ShieldCheck}>
+      <Section title="Customer Documents">
         <DataTable
           columns={[
             { key: 'documentType', label: 'Document Type', render: titleCase },
@@ -785,7 +794,7 @@ export default function AdminCustomerDetails() {
       </Section>
 
       {/* CUSTOMER SETTINGS */}
-      <Section title="Customer Account Settings" icon={ShieldCheck}>
+      <Section title="Customer Account Settings">
         <h4>Invoice Settings</h4>
         <DataGrid
           items={[
@@ -843,7 +852,7 @@ export default function AdminCustomerDetails() {
       {/* SHIPMENT HISTORY */}
       {/* SHIPMENT HISTORY */}
 <div id="acd-section-HISTORY">
-  <Section title="Shipment History" icon={Package}>
+  <Section title="Shipment History" >
         <div className="acd-tabs">
           {tabs.map((tab) => (
             <button
