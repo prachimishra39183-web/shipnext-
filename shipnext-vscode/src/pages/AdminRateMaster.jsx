@@ -146,6 +146,7 @@ const filteredCards = cards.filter(card => {
 useEffect(() => {
   loadCustomers();
   loadRateCards();
+  loadHistory();
 }, [pricingView]);
 
   async function loadCustomers() {
@@ -219,6 +220,37 @@ async function loadRateCards() {
   } catch (error) {
     console.error('Rate Master loading error:', error);
     notify(error.message || 'Unable to load Rate Master cards.', 'error');
+  }
+}
+
+async function loadHistory() {
+  setHistoryLoading(true);
+  setHistoryError('');
+
+  try {
+    const token = sessionStorage.getItem('shipnextToken');
+
+    const response = await fetch(
+      `${API_URL}/api/admin/rate-master/history`,
+      {
+        headers: token
+          ? { Authorization: `Bearer ${token}` }
+          : {},
+      }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.message || 'Unable to load rate history.');
+    }
+
+    setHistory(result.history || []);
+  } catch (error) {
+    console.error('Rate history loading error:', error);
+    setHistoryError(error.message || 'Unable to load rate history.');
+  } finally {
+    setHistoryLoading(false);
   }
 }
 
@@ -420,9 +452,8 @@ function removeSlab(index) {
   });
 }
 
-// Refresh database history after an action.
 function addHistory() {
-  loadHistory();
+  return loadHistory();
 }
 
 

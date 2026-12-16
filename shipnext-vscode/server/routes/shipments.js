@@ -1142,7 +1142,7 @@ if (
         }
    
       const customerCharges = calculateCustomerCharges({
-  shippingCharge: Number(shippingCharge),
+  shippingCharge: Number(rateMasterShippingCharge),
   paymentMode,
   codAmount: draft.codAmount,
   courier: requestedCourier,
