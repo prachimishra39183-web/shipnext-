@@ -1141,8 +1141,8 @@ if (
           });
         }
    
-        const customerCharges = calculateCustomerCharges({
-  shippingCharge: rateMasterShippingCharge,
+      const customerCharges = calculateCustomerCharges({
+  shippingCharge: Number(shippingCharge),
   paymentMode,
   codAmount: draft.codAmount,
   courier: requestedCourier,
@@ -1261,7 +1261,7 @@ if (
       });
 
    const customerCharges = calculateCustomerCharges({
-  shippingCharge: rateMasterShippingCharge,
+  shippingCharge: Number(shippingCharge),
   paymentMode,
   codAmount: draft.codAmount,
   courier: requestedCourier,
