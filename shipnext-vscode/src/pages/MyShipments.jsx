@@ -510,6 +510,7 @@ const handleCancelShipment = async (event) => {
         <th>COD Amount</th>
         <th>Saved Date</th>
         <th>Status</th>
+        <th>Actions</th>
       </tr>
     </thead>
 
@@ -551,6 +552,15 @@ const handleCancelShipment = async (event) => {
           <td>
             <span className="sn-table-status draft">DRAFT</span>
           </td>
+          <td>
+ <Link
+  to="/book-shipment"
+  state={{ editDraft: draft }}
+  className="sn-edit-draft-btn"
+>
+  <span></span> Edit Draft
+</Link>
+</td>
         </tr>
       ))}
     </tbody>

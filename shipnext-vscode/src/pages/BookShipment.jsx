@@ -127,6 +127,8 @@ const Select = ({
 function BookShipment() {
  const navigate = useNavigate();
 const location = useLocation();
+const editDraft = location.state?.editDraft || null;
+const isEditingDraft = Boolean(editDraft);
 
 const calculatorData = location.state || {};
 console.log('PRICE HANDOFF CHECK:', {
@@ -141,30 +143,96 @@ console.log('RATE CALCULATOR DATA:', calculatorData);
 const fromRateCalculator =
   calculatorData.fromRateCalculator === true;
 
-const [formData, setFormData] = useState(() => ({
-  ...initialData,
-  riskType: calculatorData.riskType || 'OWNER_RISK',
-  pickupPincode: calculatorData.pickupPincode || '',
-  deliveryPincode: calculatorData.deliveryPincode || '',
-  weight: calculatorData.weight || '',
-  productValue: calculatorData.shipmentValue || '',
-  paymentMode: calculatorData.paymentMode || 'PREPAID',
-  codAmount:
-    calculatorData.paymentMode === 'COD'
-      ? String(calculatorData.codAmount || '')
+const [formData, setFormData] = useState(() => {
+  if (!editDraft) {
+    return {
+      ...initialData,
+      riskType: calculatorData.riskType || 'OWNER_RISK',
+      pickupPincode: calculatorData.pickupPincode || '',
+      deliveryPincode: calculatorData.deliveryPincode || '',
+      weight: calculatorData.weight || '',
+      productValue: calculatorData.shipmentValue || '',
+      paymentMode: calculatorData.paymentMode || 'PREPAID',
+      codAmount:
+        calculatorData.paymentMode === 'COD'
+          ? String(calculatorData.codAmount || '')
+          : '',
+    };
+  }
+
+  return {
+    ...initialData,
+
+    paymentMode: editDraft.paymentMode || 'PREPAID',
+    codAmount: editDraft.codAmount ?? '',
+
+    pickupName: editDraft.pickupName || '',
+    pickupPhone: editDraft.pickupPhone || '',
+    pickupAddress: editDraft.pickupAddress || '',
+    pickupCity: editDraft.pickupCity || '',
+    pickupPincode: editDraft.pickupPincode || '',
+
+    deliveryName: editDraft.deliveryName || '',
+    deliveryPhone: editDraft.deliveryPhone || '',
+    deliveryEmail: editDraft.deliveryEmail || '',
+    deliveryAddress: editDraft.deliveryAddress || '',
+    deliveryCity: editDraft.deliveryCity || '',
+    deliveryState: editDraft.deliveryState || '',
+    deliveryPincode: editDraft.deliveryPincode || '',
+
+    rtoName: editDraft.rtoName || '',
+    rtoPhone: editDraft.rtoPhone || '',
+    rtoAddress: editDraft.rtoAddress || '',
+    rtoCity: editDraft.rtoCity || '',
+    rtoPincode: editDraft.rtoPincode || '',
+
+    alternateName: editDraft.alternateName || '',
+    alternatePhone: editDraft.alternatePhone || '',
+    alternateRelation: editDraft.alternateRelation || '',
+
+    pickupDate: editDraft.pickupDate
+      ? String(editDraft.pickupDate).slice(0, 10)
       : '',
-}));
+
+    preferredDeliveryDate: editDraft.preferredDeliveryDate
+      ? String(editDraft.preferredDeliveryDate).slice(0, 10)
+      : '',
+
+    shipmentType: editDraft.shipmentType || 'DOCUMENT',
+    riskType: editDraft.riskType || 'COURIER_RISK',
+    itemCategory: editDraft.itemCategory || '',
+    itemName: editDraft.itemName || '',
+    itemDescription: editDraft.itemDescription || '',
+
+    quantity: String(editDraft.quantity || 1),
+
+    weight: editDraft.weightGrams != null
+      ? String(Number(editDraft.weightGrams) / 1000)
+      : String(editDraft.weight || ''),
+
+    length: editDraft.length ?? '',
+    width: editDraft.width ?? '',
+    height: editDraft.height ?? '',
+
+    productValue: String(editDraft.productValue ?? ''),
+  };
+});
+
   const [pickupLocations, setPickupLocations] = useState([]);
 const [selectedPickupId, setSelectedPickupId] = useState('');
 const [showPickupForm, setShowPickupForm] = useState(false);
 const [pickupLoading, setPickupLoading] = useState(false);
 const [pickupError, setPickupError] = useState('');
-  const [alternateEnabled, setAlternateEnabled] = useState(
-  calculatorData.selectedCourier === 'EKART'
+const [alternateEnabled, setAlternateEnabled] = useState(
+  editDraft
+    ? Boolean(editDraft.alternateEnabled)
+    : calculatorData.selectedCourier === 'EKART'
 );
-  const [sameRto, setSameRto] = useState(true);
+const [sameRto, setSameRto] = useState(
+  editDraft ? (editDraft.sameRto ?? true) : true
+);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [draftId, setDraftId] = useState('');
+const [draftId, setDraftId] = useState(editDraft?.id || '');
 const [showScanner, setShowScanner] = useState(false);
 const [scanNotice, setScanNotice] = useState('');
   // PIN CODE SERVICEABILITY
@@ -184,20 +252,25 @@ const [assignedCodRules, setAssignedCodRules] = useState([]);
 const [assignedRiskRules, setAssignedRiskRules] = useState([]);
   // SHIPPING RATE CALCULATOR
 const [rateMode, setRateMode] = useState(
-  ['AIR', 'SURFACE'].includes(calculatorData.selectedMode)
+  !editDraft && ['AIR', 'SURFACE'].includes(calculatorData.selectedMode)
     ? calculatorData.selectedMode
-    : 'AIR'
+    : 'SURFACE'
 );
 const [selectedCourier, setSelectedCourier] = useState(
-  calculatorData.selectedCourier || ''
+  editDraft ? '' : calculatorData.selectedCourier || ''
 );
 const isSkykingSelected =
   rateMode?.includes('AIR') || selectedCourier === 'SKYKING';
 
-const [shipmentWeight, setShipmentWeight] = useState(
-  calculatorData.weight || '0.5'
-);
+const [shipmentWeight, setShipmentWeight] = useState(() => {
+  if (editDraft) {
+    return editDraft.weightGrams != null
+      ? String(Number(editDraft.weightGrams) / 1000)
+      : String(editDraft.weight || '0.5');
+  }
 
+  return calculatorData.weight || '0.5';
+});
 
 
 const [ekartAccountType, setEkartAccountType] = useState(
@@ -287,6 +360,8 @@ useEffect(() => {
 }, [selectedCourier, shipmentWeight, ekartAccountType]);
 
 const [rateResult, setRateResult] = useState(() => {
+  if (editDraft) return null;
+
   const price = Number(calculatorData.estimatedRate);
 
   console.log('RATE INITIALIZER DIAGNOSTIC:', {
@@ -325,6 +400,8 @@ useEffect(() => {
 }, [isSkykingSelected, formData.paymentMode]);
 
 useEffect(() => {
+  if (editDraft) return;
+
   const price = Number(calculatorData.estimatedRate);
 
   if (
@@ -511,7 +588,7 @@ useEffect(() => {
         locations.find(location => location.isDefault) ||
         locations[0];
 
-      if (defaultLocation && !fromRateCalculator) {
+      if (defaultLocation && !fromRateCalculator && !editDraft) {
   applyPickupLocation(defaultLocation);
 } else {
   setShowPickupForm(true);
@@ -1089,7 +1166,10 @@ deliveryPincode: d.deliveryPincode,
       shipmentType: d.shipmentType,
       riskType: d.riskType,
       itemCategory: d.itemCategory,
-      itemName: d.itemName,
+      itemName:
+  d.shipmentType === 'DOCUMENT'
+    ? 'Document'
+    : d.itemName,
       itemDescription: d.itemDescription,
 
       sameRto,
@@ -1399,7 +1479,7 @@ return (
           <Link to="/dashboard" className="sn-booking-back">
             ← Dashboard
           </Link>
-          <h1>Book a Shipment</h1>
+          <h1>{isEditingDraft ? 'Edit Shipment Draft' : 'Book a Shipment'}</h1>
         </div>
 
         <div className="sn-booking-tabs">
@@ -2246,7 +2326,9 @@ return (
             >
               {isSubmitting
                 ? 'Saving Shipment...'
-                : 'Continue to Payment →'}
+                : isEditingDraft
+  ? 'Save Changes & Continue →'
+  : 'Continue to Payment →'}
             </button>
           </div>
         </div>

@@ -1606,6 +1606,355 @@ return res.status(201).json({
   }
 );
 
+
+// UPDATE AN EXISTING SHIPMENT DRAFT
+
+router.put(
+  '/drafts/:id',
+  authenticateToken,
+  authorizeRole('CUSTOMER'),
+  validateChildAccount,
+  async (req, res) => {
+    try {
+      const customerId = req.user.userId;
+
+      const draft = await prisma.shipmentDraft.findFirst({
+        where: {
+          id: req.params.id,
+          customerId,
+        },
+      });
+
+      if (!draft) {
+        return res.status(404).json({
+          success: false,
+          message: 'Shipment draft not found.',
+        });
+      }
+
+      const {
+        pickupName,
+        pickupPhone,
+        pickupAddress,
+        pickupPincode,
+        pickupCity,
+        deliveryName,
+        deliveryPhone,
+        deliveryEmail,
+        deliveryAddress,
+        deliveryCity,
+        deliveryState,
+        deliveryPincode,
+        weight,
+        productValue,
+        shipmentType,
+        itemCategory,
+        itemName,
+        itemDescription,
+        paymentMode,
+        codAmount,
+        riskType,
+        sameRto,
+        rtoName,
+        rtoPhone,
+        rtoAddress,
+        rtoCity,
+        rtoPincode,
+        alternateEnabled,
+        alternateName,
+        alternatePhone,
+        alternateRelation,
+        pickupDate,
+        preferredDeliveryDate,
+        quantity,
+        length,
+        width,
+        height,
+      } = req.body;
+
+      // REQUIRED FIELD VALIDATION
+      const requiredFields = {
+        pickupName,
+        pickupPhone,
+        pickupAddress,
+        pickupPincode,
+        pickupCity,
+        deliveryName,
+        deliveryPhone,
+        deliveryEmail,
+        deliveryAddress,
+        deliveryCity,
+        deliveryState,
+        deliveryPincode,
+        weight,
+        productValue,
+        itemName,
+      };
+
+      for (const [field, value] of Object.entries(requiredFields)) {
+        if (
+          value === undefined ||
+          value === null ||
+          String(value).trim() === ''
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: `${field} is required.`,
+          });
+        }
+      }
+
+      // PHONE VALIDATION
+      if (
+        !/^[0-9]{10}$/.test(String(pickupPhone)) ||
+        !/^[0-9]{10}$/.test(String(deliveryPhone))
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Both mobile numbers must contain 10 digits.',
+        });
+      }
+
+      // EMAIL VALIDATION
+      if (
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
+          String(deliveryEmail).trim()
+        )
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please enter a valid recipient email address.',
+        });
+      }
+
+      // PINCODE VALIDATION
+      if (
+        !validPincode(pickupPincode) ||
+        !validPincode(deliveryPincode)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Both PIN codes must contain 6 digits.',
+        });
+      }
+
+      // WEIGHT AND PRODUCT VALUE
+      const weightKg = Number(weight);
+      const productValueNumber = Number(productValue);
+
+      if (!Number.isFinite(weightKg) || weightKg < 0.5) {
+        return res.status(400).json({
+          success: false,
+          message: 'Minimum parcel weight is 500 grams.',
+        });
+      }
+
+      if (
+        !Number.isFinite(productValueNumber) ||
+        productValueNumber <= 0
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please enter a valid shipment value.',
+        });
+      }
+
+      // PAYMENT MODE
+      const normalizedPaymentMode = String(
+        paymentMode || 'PREPAID'
+      ).toUpperCase();
+
+      if (!['PREPAID', 'COD'].includes(normalizedPaymentMode)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please select a valid payment mode.',
+        });
+      }
+
+      let normalizedCodAmount = null;
+
+      if (normalizedPaymentMode === 'COD') {
+        const amount = String(codAmount ?? '').trim();
+
+        if (
+          !/^\d+(\.\d{1,2})?$/.test(amount) ||
+          !Number.isFinite(Number(amount)) ||
+          Number(amount) <= 0
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: 'Please enter a valid COD amount.',
+          });
+        }
+
+        normalizedCodAmount = amount;
+      }
+
+      // SHIPMENT TYPE
+      const normalizedType = String(
+        shipmentType || 'DOCUMENT'
+      ).toUpperCase();
+
+      if (!['DOCUMENT', 'NON_DOCUMENT'].includes(normalizedType)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please select a valid shipment type.',
+        });
+      }
+
+      const validCategories = [
+        'Clothes',
+        'Electronics',
+        'Accessories',
+        'Household Items',
+        'Gifts',
+        'Other',
+      ];
+
+      if (
+        normalizedType === 'NON_DOCUMENT' &&
+        !validCategories.includes(itemCategory)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please select a valid item category.',
+        });
+      }
+
+      if (
+        normalizedType === 'NON_DOCUMENT' &&
+        itemCategory === 'Other' &&
+        (!itemName?.trim() || !itemDescription?.trim())
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Item name and description are required for Other.',
+        });
+      }
+
+      // RISK TYPE
+      const normalizedRiskType = String(
+        riskType || 'COURIER_RISK'
+      ).toUpperCase();
+
+      if (!['COURIER_RISK', 'OWNER_RISK'].includes(normalizedRiskType)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please select a valid risk type.',
+        });
+      }
+
+      const ownerRiskCharge =
+        normalizedRiskType === 'COURIER_RISK' &&
+        productValueNumber > 500
+          ? Number((productValueNumber * 0.02).toFixed(2))
+          : 0;
+
+      // UPDATE EXISTING DRAFT
+      const updatedDraft = await prisma.shipmentDraft.update({
+        where: {
+          id: draft.id,
+        },
+        data: {
+          pickupName: pickupName.trim(),
+          pickupPhone: String(pickupPhone),
+          pickupAddress: pickupAddress.trim(),
+          pickupPincode: String(pickupPincode),
+          pickupCity: pickupCity.trim(),
+
+          deliveryName: deliveryName.trim(),
+          deliveryPhone: String(deliveryPhone),
+          deliveryEmail: deliveryEmail.trim().toLowerCase(),
+          deliveryAddress: deliveryAddress.trim(),
+          deliveryCity: deliveryCity.trim(),
+          deliveryState: deliveryState.trim(),
+          deliveryPincode: String(deliveryPincode),
+
+          weightGrams: Math.round(weightKg * 1000),
+          productValue: productValueNumber,
+
+          paymentMode: normalizedPaymentMode,
+          codAmount: normalizedCodAmount,
+
+          shipmentType: normalizedType,
+          itemCategory:
+            normalizedType === 'NON_DOCUMENT' ? itemCategory : null,
+          itemName:
+            normalizedType === 'NON_DOCUMENT'
+              ? itemName.trim()
+              : 'Document',
+          itemDescription:
+            normalizedType === 'NON_DOCUMENT' &&
+            itemCategory === 'Other'
+              ? itemDescription.trim()
+              : null,
+
+          riskType: normalizedRiskType,
+          ownerRiskCharge,
+
+          sameRto: sameRto ?? true,
+          rtoName: sameRto === false ? rtoName || null : null,
+          rtoPhone: sameRto === false ? rtoPhone || null : null,
+          rtoAddress: sameRto === false ? rtoAddress || null : null,
+          rtoCity: sameRto === false ? rtoCity || null : null,
+          rtoPincode: sameRto === false ? rtoPincode || null : null,
+
+          alternateEnabled: alternateEnabled ?? false,
+          alternateName: alternateEnabled ? alternateName || null : null,
+          alternatePhone: alternateEnabled ? alternatePhone || null : null,
+          alternateRelation: alternateEnabled
+            ? alternateRelation || null
+            : null,
+
+          pickupDate: pickupDate ? new Date(pickupDate) : null,
+          preferredDeliveryDate: preferredDeliveryDate
+            ? new Date(preferredDeliveryDate)
+            : null,
+
+          quantity: Number(quantity || 1),
+          length: length ? Number(length) : null,
+          width: width ? Number(width) : null,
+          height: height ? Number(height) : null,
+
+          // Reset previous courier and pricing selection.
+          selectedCourier: null,
+          shippingMode: null,
+          quotedShippingCharge: null,
+          approvedShippingCharge: null,
+          rateApprovalStatus: 'NOT_REQUIRED',
+          selectedRateOption: null,
+          rateApprovedById: null,
+          rateApprovedAt: null,
+          shipNextRate: null,
+          delhiveryExpressRate: null,
+          delhiveryStandardRate: null,
+        },
+      });
+
+      const {
+        shipNextRate,
+        delhiveryExpressRate,
+        delhiveryStandardRate,
+        rateApprovedById,
+        ...safeDraft
+      } = updatedDraft;
+
+      return res.json({
+        success: true,
+        message: 'Shipment draft updated successfully.',
+        draft: safeDraft,
+      });
+    } catch (error) {
+      console.error('Update shipment draft error:', error);
+
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to update shipment draft.',
+      });
+    }
+  }
+);
+
 // CREATE MULTIPLE SHIPMENT DRAFTS FROM CSV UPLOAD
 
 router.post(

@@ -26955,3 +26955,38 @@ outline-offset: -1px !important;
     font-size: 9px !important;
   }
 }
+.sn-edit-draft-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 15px;
+  background: linear-gradient(135deg, #ff4b2b, #e83216);
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 75, 43, 0.5);
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-decoration: none !important;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(255, 59, 31, 0.18);
+  transition: all 0.25s ease;
+}
+
+.sn-edit-draft-btn span {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.sn-edit-draft-btn:hover {
+  background: linear-gradient(135deg, #ff6247, #ff3b1f);
+  color: #ffffff !important;
+  transform: translateY(-2px);
+  box-shadow: 0 7px 18px rgba(255, 59, 31, 0.3);
+}
+
+.sn-edit-draft-btn:active {
+  transform: translateY(0);
+  box-shadow: 0 2px 6px rgba(255, 59, 31, 0.2);
+}
