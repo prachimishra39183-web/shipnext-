@@ -817,3 +817,284 @@
     padding: 14px;
   }
 }
+
+/* =====================================
+   CUSTOMER ANALYTICS - ALIGNMENT FIX
+===================================== */
+
+/* Main page alignment */
+.acd-page {
+  width: 100%;
+  max-width: 1500px;
+  margin: 0 auto;
+  padding: 24px;
+  box-sizing: border-box;
+}
+
+/* Four analytics navigation cards */
+.acd-analytics-navigation {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  width: 100%;
+  margin: 28px 0;
+  align-items: stretch;
+}
+
+.acd-analytics-navigation > button {
+  width: 100%;
+  min-width: 0;
+  min-height: 115px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 20px;
+  box-sizing: border-box;
+  border-radius: 12px;
+}
+
+.acd-nav-card-content {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.acd-nav-card-title {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.acd-nav-card-action {
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Consistent dropdown section alignment */
+.acd-page > div[id^="acd-section-"],
+.acd-page > .acd-info-section,
+.acd-page > section.acd-info-section {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 20px 0;
+}
+
+/* Dropdown cards */
+.acd-info-section {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+/* Dropdown heading */
+.acd-section-toggle {
+  width: 100%;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  padding: 18px 22px;
+  text-align: left;
+}
+
+/* Dropdown content */
+.acd-section-content {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 22px;
+}
+
+/* Consistent detail grids */
+.acd-shipment-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.acd-detail-item {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Tables should stay inside their cards */
+.acd-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  box-sizing: border-box;
+}
+
+/* Shipment cards */
+.acd-shipment-card {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 18px;
+}
+
+/* Responsive tablet */
+@media (max-width: 1000px) {
+  .acd-analytics-navigation {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .acd-shipment-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Responsive mobile */
+@media (max-width: 600px) {
+  .acd-page {
+    padding: 14px;
+  }
+
+  .acd-analytics-navigation {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .acd-analytics-navigation > button {
+    min-height: 85px;
+  }
+
+  .acd-shipment-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .acd-section-content {
+    padding: 14px;
+  }
+}
+
+/* =========================================
+   SHIPNEXT - UNIFORM ANALYTICS DROPDOWNS
+========================================= */
+
+/* Consistent page width */
+.acd-page {
+  width: 100%;
+  max-width: 1500px;
+  margin: 0 auto;
+  padding: 24px;
+  box-sizing: border-box;
+}
+
+/* Normalize all section wrappers */
+.acd-page > div[id^="acd-section-"] {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 20px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  box-sizing: border-box;
+}
+
+/* Every dropdown card gets identical dimensions */
+.acd-page .acd-info-section {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0 0 18px;
+  padding: 0;
+  border: 1px solid #dce7f3;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(35, 75, 120, 0.06);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+/* Direct dropdowns and wrapped dropdowns */
+.acd-page > .acd-info-section {
+  margin: 20px 0;
+}
+
+.acd-page > div[id^="acd-section-"] > .acd-info-section {
+  margin: 0;
+}
+
+/* Identical heading alignment and height */
+.acd-page .acd-section-toggle {
+  width: 100%;
+  min-height: 76px;
+  margin: 0;
+  padding: 18px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  box-sizing: border-box;
+  border: 0;
+  border-left: 4px solid #287dcc;
+  border-radius: 0;
+  text-align: left;
+}
+
+/* Same heading position whether open or closed */
+.acd-page .acd-section-open .acd-section-toggle,
+.acd-page .acd-section-closed .acd-section-toggle {
+  padding-left: 24px;
+}
+
+/* Consistent title */
+.acd-page .acd-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 750;
+  line-height: 1.4;
+}
+
+/* Consistent expanded content */
+.acd-page .acd-section-content {
+  width: 100%;
+  margin: 0;
+  padding: 24px;
+  border-top: 1px solid #e5edf6;
+  box-sizing: border-box;
+}
+
+/* Keep inner shipment cards separate from dropdown styling */
+.acd-page .acd-shipment-card .acd-info-section {
+  margin: 16px 0;
+  padding: 16px;
+}
+
+/* Responsive */
+@media (max-width: 600px) {
+  .acd-page {
+    padding: 14px;
+  }
+
+  .acd-page .acd-section-toggle {
+    min-height: 64px;
+    padding: 15px 16px;
+  }
+
+  .acd-page .acd-section-content {
+    padding: 14px;
+  }
+}

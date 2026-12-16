@@ -613,9 +613,47 @@ export default function AdminCustomerDetails() {
 {/* SHIPMENT PERFORMANCE */}
 {/* COURIER PERFORMANCE */}
 
+
+  
+
+      {/* INVOICES */}
+      <Section title="Invoice History" >
+        <DataTable
+          columns={[
+            { key: 'invoiceNumber', label: 'Invoice Number' },
+            { key: 'invoiceDate', label: 'Date', render: date },
+            { key: 'shippingCharge', label: 'Shipping', render: money },
+            { key: 'codCharge', label: 'COD Charge', render: money },
+            { key: 'taxableAmount', label: 'Taxable Amount', render: money },
+            { key: 'totalTax', label: 'Tax', render: money },
+            { key: 'totalAmount', label: 'Total', render: money },
+            { key: 'paymentStatus', label: 'Payment', render: titleCase }
+          ]}
+          rows={invoices}
+        />
+      </Section>
+
+      {/* REFUNDS */}
+      <div id="acd-section-REFUNDS">
+  <Section title="Refund History" >
+        <DataTable
+          columns={[
+            { key: 'createdAt', label: 'Request Date', render: date },
+            { key: 'shipmentId', label: 'Shipment ID' },
+            { key: 'amount', label: 'Amount', render: money },
+            { key: 'reason', label: 'Reason' },
+            { key: 'status', label: 'Status', render: titleCase },
+            { key: 'adminNote', label: 'Admin Note' },
+            { key: 'processedAt', label: 'Processed Date', render: date }
+          ]}
+          rows={refunds}
+        />
+      </Section>
+</div>
+
 {/* REVENUE AND COD */}
 <div id="acd-section-REVENUE">
-  <Section title="Revenue and COD Summary" icon={IndianRupee}>
+  <Section title="Revenue and COD Summary">
     <DataGrid
       items={[
         ['Total Shipping Charges', money(financialStats.totalShipping)],
@@ -639,80 +677,6 @@ export default function AdminCustomerDetails() {
       rows={shipments.filter((s) => s.recipientPaymentMode === 'COD')}
     />
   </Section>
-</div>
-
-      {/* WALLET */}
-      <div id="acd-section-WALLET">
-  <Section title="Wallet and Transactions" icon={Wallet}>
-        <DataGrid
-          items={[
-            ['Current Wallet Balance', money(wallet?.balance)],
-            ['Total Transactions', walletTransactions.length],
-            ['Recharge Requests', rechargeRequests.length]
-          ]}
-        />
-
-        <h4>Wallet Transaction History</h4>
-        <DataTable
-          columns={[
-            { key: 'createdAt', label: 'Date', render: date },
-            { key: 'type', label: 'Type', render: titleCase },
-            { key: 'amount', label: 'Amount', render: money },
-            { key: 'description', label: 'Description' },
-            { key: 'reference', label: 'Reference' },
-            { key: 'reason', label: 'Admin Reason' }
-          ]}
-          rows={walletTransactions}
-        />
-
-        <h4>Wallet Recharge Requests</h4>
-        <DataTable
-          columns={[
-            { key: 'createdAt', label: 'Date', render: date },
-            { key: 'amount', label: 'Amount', render: money },
-            { key: 'paymentMethod', label: 'Payment Method' },
-            { key: 'status', label: 'Status', render: titleCase },
-            { key: 'upiReference', label: 'UPI Reference' },
-            { key: 'razorpayPaymentId', label: 'Payment ID' }
-          ]}
-          rows={rechargeRequests}
-        />
-      </Section>
-      </div>
-
-      {/* INVOICES */}
-      <Section title="Invoice History" >
-        <DataTable
-          columns={[
-            { key: 'invoiceNumber', label: 'Invoice Number' },
-            { key: 'invoiceDate', label: 'Date', render: date },
-            { key: 'shippingCharge', label: 'Shipping', render: money },
-            { key: 'codCharge', label: 'COD Charge', render: money },
-            { key: 'taxableAmount', label: 'Taxable Amount', render: money },
-            { key: 'totalTax', label: 'Tax', render: money },
-            { key: 'totalAmount', label: 'Total', render: money },
-            { key: 'paymentStatus', label: 'Payment', render: titleCase }
-          ]}
-          rows={invoices}
-        />
-      </Section>
-
-      {/* REFUNDS */}
-      <div id="acd-section-REFUNDS">
-  <Section title="Refund History" icon={RefreshCw}>
-        <DataTable
-          columns={[
-            { key: 'createdAt', label: 'Request Date', render: date },
-            { key: 'shipmentId', label: 'Shipment ID' },
-            { key: 'amount', label: 'Amount', render: money },
-            { key: 'reason', label: 'Reason' },
-            { key: 'status', label: 'Status', render: titleCase },
-            { key: 'adminNote', label: 'Admin Note' },
-            { key: 'processedAt', label: 'Processed Date', render: date }
-          ]}
-          rows={refunds}
-        />
-      </Section>
 </div>
       {/* SUPPORT */}
       <Section title="Customer Support History" >
@@ -778,7 +742,44 @@ export default function AdminCustomerDetails() {
           rows={childAccounts}
         />
       </Section>
+    {/* WALLET */}
+      <div id="acd-section-WALLET">
+  <Section title="Wallet and Transactions">
+        <DataGrid
+          items={[
+            ['Current Wallet Balance', money(wallet?.balance)],
+            ['Total Transactions', walletTransactions.length],
+            ['Recharge Requests', rechargeRequests.length]
+          ]}
+        />
 
+        <h4>Wallet Transaction History</h4>
+        <DataTable
+          columns={[
+            { key: 'createdAt', label: 'Date', render: date },
+            { key: 'type', label: 'Type', render: titleCase },
+            { key: 'amount', label: 'Amount', render: money },
+            { key: 'description', label: 'Description' },
+            { key: 'reference', label: 'Reference' },
+            { key: 'reason', label: 'Admin Reason' }
+          ]}
+          rows={walletTransactions}
+        />
+
+        <h4>Wallet Recharge Requests</h4>
+        <DataTable
+          columns={[
+            { key: 'createdAt', label: 'Date', render: date },
+            { key: 'amount', label: 'Amount', render: money },
+            { key: 'paymentMethod', label: 'Payment Method' },
+            { key: 'status', label: 'Status', render: titleCase },
+            { key: 'upiReference', label: 'UPI Reference' },
+            { key: 'razorpayPaymentId', label: 'Payment ID' }
+          ]}
+          rows={rechargeRequests}
+        />
+      </Section>
+      </div>
       {/* DOCUMENTS */}
       <Section title="Customer Documents">
         <DataTable
