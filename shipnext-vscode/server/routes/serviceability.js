@@ -1072,13 +1072,26 @@ if (courier === 'SKYKING' && paymentMode === 'COD') {
 // Check whether this customer has an individually assigned Rate Master.
 const customerAssignment =
   await prisma.customerRateAssignment.findUnique({
-    where: {
-      customerId: req.user.userId,
-    },
+    where: { customerId: req.user.userId },
     include: {
       couriers: {
         select: {
           courierPartner: true,
+        },
+      },
+      rateMaster: {
+        include: {
+          slabs: {
+            include: {
+              zoneRates: true,
+            },
+            orderBy: {
+              startsAfterWeightGrams: 'asc',
+            },
+          },
+          charges: true,
+          codRules: true,
+          riskRules: true,
         },
       },
     },
@@ -1274,6 +1287,18 @@ if (customerAssignment) {
 }
 
 const selectedQuote = validQuotes[0];
+const rateMasterDetails = customerAssignment?.rateMaster
+  ? {
+      pricingBasis,
+      rateMasterName: customerAssignment.rateMaster.name,
+      slabCalculationMethod:
+        customerAssignment.rateMaster.slabCalculationMethod,
+    }
+  : {
+      pricingBasis: 'NEW_PRICING',
+      rateMasterName: null,
+      slabCalculationMethod: null,
+    };
 
 return res.json({
   success: true,
@@ -1284,7 +1309,7 @@ return res.json({
 base: shippingCharge,
 additionalSlabs: 0,
 additionalCharge: 0,
-pricingBasis,
+...rateMasterDetails,
 rateZone: deliveryZone,
   tat: selectedQuote.partner?.tat || null,
   message: 'Ekart shipping charge calculated successfully.',
@@ -1554,6 +1579,18 @@ if (customerAssignment) {
       message: 'Unable to calculate a valid shipping charge.',
     });
   }
+const rateMasterDetails = customerAssignment?.rateMaster
+  ? {
+      pricingBasis,
+      rateMasterName: customerAssignment.rateMaster.name,
+      slabCalculationMethod:
+        customerAssignment.rateMaster.slabCalculationMethod,
+    }
+  : {
+      pricingBasis: 'NEW_PRICING',
+      rateMasterName: null,
+      slabCalculationMethod: null,
+    };
 const customerCharges = calculateCustomerCharges({
   shippingCharge,
   paymentMode,
@@ -1567,6 +1604,7 @@ console.log('COD GST DEBUG:', {
   codAmount,
   customerCharges,
 });
+
 return res.json({
   success: true,
   courier,
@@ -1574,14 +1612,18 @@ return res.json({
   weight: parcelWeight,
 
   base: customerCharges.shippingCharge,
+  shippingCharge: customerCharges.shippingCharge,
   total: customerCharges.totalPayable,
   ...customerCharges,
 
   additionalSlabs: 0,
   additionalCharge: 0,
-    additionalCharge: 0,
+
   pickupZone,
   deliveryZone,
+
+  ...rateMasterDetails,
+
   message: 'Shipping charge calculated successfully.',
 });
 

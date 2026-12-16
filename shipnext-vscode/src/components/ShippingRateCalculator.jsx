@@ -1,5 +1,4 @@
-
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import API_URL from '../config/api';
 const modeNames = {
@@ -23,6 +22,72 @@ const SURFACE_COURIERS = [
 
 const roundMoney = (amount) =>
   Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
+
+function calculateAssignedCodFee(codAmount, codRules) {
+  const cod = Number(codAmount);
+
+  if (!Number.isFinite(cod) || cod <= 0) return 0;
+
+  const matchingRule = codRules.find(
+    (rule) =>
+      rule.enabled &&
+      cod >= Number(rule.minOrderValue) &&
+      (
+        rule.maxOrderValue == null ||
+        cod <= Number(rule.maxOrderValue)
+      )
+  );
+
+  // Same fallback logic as the working BookShipment.jsx.
+  if (matchingRule) {
+    return roundMoney(
+      matchingRule.type === 'FIXED'
+        ? Number(matchingRule.value)
+        : (cod * Number(matchingRule.value)) / 100
+    );
+  }
+
+  return cod <= 2000
+    ? 35
+    : roundMoney(cod * 0.015);
+}
+
+function calculateAssignedRiskCharge({
+  riskType,
+  shipmentValue,
+  riskRules,
+  rateMaster,
+}) {
+  const value = Number(shipmentValue);
+
+  const selectedRiskType =
+    riskType === 'COURIER_RISK'
+      ? 'COURIER'
+      : 'OWNER';
+
+  const matchingRule = riskRules.find(
+    (rule) =>
+      rule.enabled !== false &&
+      rule.riskType === selectedRiskType &&
+      value >= Number(rule.minOrderValue ?? 0)
+  );
+
+  if (matchingRule) {
+    return roundMoney(
+      matchingRule.type === 'FIXED'
+        ? Number(matchingRule.value || 0)
+        : (value * Number(matchingRule.value || 0)) / 100
+    );
+  }
+
+  // If a Rate Master is assigned, do not apply old risk pricing.
+  if (rateMaster) return 0;
+
+  // Old fallback only when there is no assigned Rate Master.
+  return riskType === 'COURIER_RISK' && value > 500
+    ? roundMoney(value * 0.02)
+    : 0;
+}
 
 function calculateCustomerCharges({
   shippingCharge,
@@ -100,6 +165,57 @@ function ShippingRateCalculator() {
   const [packageHeight, setPackageHeight] = useState('10');
   const [shipmentValue, setShipmentValue] = useState('500');
 const [riskType, setRiskType] = useState('OWNER_RISK');
+const [assignedRateMaster, setAssignedRateMaster] = useState(null);
+const [assignedCodRules, setAssignedCodRules] = useState([]);
+const [assignedRiskRules, setAssignedRiskRules] = useState([]);
+const [assignmentLoading, setAssignmentLoading] = useState(false);
+useEffect(() => {
+  const fetchAssignedRateMaster = async () => {
+    const token =
+      sessionStorage.getItem('shipnextToken') ||
+      localStorage.getItem('shipnextToken');
+
+    if (!token) return;
+
+    setAssignmentLoading(true);
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/admin/rate-master/my-assignment`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = await response.json();
+
+      if (response.status === 404) {
+        setAssignedRateMaster(null);
+        setAssignedCodRules([]);
+        setAssignedRiskRules([]);
+        return;
+      }
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || 'Unable to load assigned rates.');
+      }
+
+      const rateMaster = data.assignment?.rateMaster || null;
+
+      setAssignedRateMaster(rateMaster);
+      setAssignedCodRules(rateMaster?.codRules || []);
+      setAssignedRiskRules(rateMaster?.riskRules || []);
+    } catch (error) {
+      console.error('RATE MASTER ASSIGNMENT ERROR:', error);
+    } finally {
+      setAssignmentLoading(false);
+    }
+  };
+
+  fetchAssignedRateMaster();
+}, []);
   const [availableModes, setAvailableModes] = useState([]);
   const [assignedMode, setAssignedMode] = useState('');
 
@@ -397,6 +513,7 @@ if (quoteRequests.length === 0) {
                 width: packageWidth,
                 height: packageHeight,
                 paymentMode,
+                riskType,
                 codAmount: paymentMode === 'COD' ? Number(codAmount) : 0,
               }),
             }
@@ -415,12 +532,45 @@ if (quoteRequests.length === 0) {
             throw new Error('Invalid rate received');
           }
 
-          return {
-            ...data,
-            courier,
-            mode,
-            total: Number(data.total),
-          };
+          const shippingCharge = Number(
+  data.shippingCharge ?? data.base ?? 0
+);
+
+const gstAmount = roundMoney(shippingCharge * 0.18);
+
+const estimatedCodCharge =
+  paymentMode === 'COD'
+    ? calculateAssignedCodFee(
+        Number(codAmount),
+        assignedCodRules
+      )
+    : 0;
+
+const ownerRiskCharge = calculateAssignedRiskCharge({
+  riskType,
+  shipmentValue: value,
+  riskRules: assignedRiskRules,
+  rateMaster: assignedRateMaster,
+});
+
+const finalTotal = roundMoney(
+  shippingCharge +
+  gstAmount +
+  estimatedCodCharge +
+  ownerRiskCharge
+);
+
+return {
+  ...data,
+  courier,
+  mode,
+  shippingCharge,
+  gstAmount,
+  codFee: estimatedCodCharge,
+  courierRiskCharge: ownerRiskCharge,
+  total: finalTotal,
+  totalPayable: finalTotal,
+};
         })
       );
 
@@ -459,10 +609,12 @@ if (quoteRequests.length === 0) {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     })}`;
-    const courierRiskCharge =
-  riskType === 'COURIER_RISK' && Number(shipmentValue) > 500
-    ? roundMoney(Number(shipmentValue) * 0.02)
-    : 0;
+   const courierRiskCharge = calculateAssignedRiskCharge({
+  riskType,
+  shipmentValue,
+  riskRules: assignedRiskRules,
+  rateMaster: assignedRateMaster,
+});
 
   const getCourierName = (courier) =>
     courierNames[courier] || courier || 'Not available';
@@ -640,12 +792,12 @@ if (quoteRequests.length === 0) {
   </select>
 
   {riskType === 'COURIER_RISK' && (
-    <small className="sn-risk-charge">
-      {Number(shipmentValue) > 500
-        ? `2% Risk Charge: ${formatMoney(courierRiskCharge)}`
-        : 'No additional charge up to ₹500'}
-    </small>
-  )}
+  <small className="sn-risk-charge">
+    {assignmentLoading
+      ? 'Loading assigned risk rules...'
+      : `Courier Risk Charge: ${formatMoney(courierRiskCharge)}`}
+  </small>
+)}
 </div>
               {/* PAYMENT METHOD */}
               <div className="sn-calc-payment">
@@ -701,11 +853,12 @@ if (quoteRequests.length === 0) {
     <span>
       COD Charge:{' '}
       <strong>
-        {formatMoney(
-          Number(codAmount) <= 2000
-            ? 35
-            : roundMoney(Number(codAmount) * 0.015)
-        )}
+       {formatMoney(
+  calculateAssignedCodFee(
+    Number(codAmount),
+    assignedCodRules
+  )
+)}
       </strong>
     </span>
   </div>
@@ -780,6 +933,11 @@ if (quoteRequests.length === 0) {
                         <span className="sn-rate-mode-label">
                           {modeNames[rate.mode]}
                         </span>
+                        {rate.pricingBasis === 'RATE_MASTER' && rate.rateMasterName && (
+  <small>
+    Rate Plan: {rate.rateMasterName}
+  </small>
+)}
 
                         {rate.estimatedDeliveryDays != null && (
                           <small>
@@ -806,17 +964,19 @@ if (quoteRequests.length === 0) {
     </span>
   )}
 
-  {riskType === 'COURIER_RISK' && Number(shipmentValue) > 500 && (
-    <span className="sn-courier-risk-line">
-      Courier Risk Charge (2%): {formatMoney(courierRiskCharge)}
-    </span>
-  )}
+ {Number(rate.courierRiskCharge || 0) > 0 && (
+  <span className="sn-courier-risk-line">
+    {riskType === 'COURIER_RISK'
+      ? 'Courier Risk Charge:'
+      : 'Owner Risk Charge:'}
+    {' '}
+    {formatMoney(rate.courierRiskCharge)}
+  </span>
+)}
 
-  <strong>
-    Total: {formatMoney(
-      Number(rate.totalPayable ?? rate.total) + courierRiskCharge
-    )}
-  </strong>
+ <strong>
+  Total: {formatMoney(rate.totalPayable ?? rate.total)}
+</strong>
 </div>
 
                     <div className="sn-rate-option-action">
@@ -830,12 +990,10 @@ if (quoteRequests.length === 0) {
                           shipmentValue,
                           selectedCourier: rate.courier,
                           selectedMode: rate.mode,
-                          estimatedRate: roundMoney(
-  Number(rate.total) + courierRiskCharge
-),
-baseEstimatedRate: Number(rate.total),
+                          estimatedRate: Number(rate.totalPayable ?? rate.total),
+baseEstimatedRate: Number(rate.totalPayable ?? rate.total),
 riskType,
-ownerRiskCharge: courierRiskCharge,
+ownerRiskCharge: Number(rate.courierRiskCharge || 0),
 paymentMode,
                           codAmount:
                             paymentMode === 'COD' ? Number(codAmount) : 0,
