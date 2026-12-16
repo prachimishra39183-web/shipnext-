@@ -308,6 +308,9 @@ export default function AdminCustomerDetails() {
   const [error, setError] = useState('');
 
   const [activeTab, setActiveTab] = useState('ALL');
+  const [activeAnalyticsSection, setActiveAnalyticsSection] =
+  useState('PERFORMANCE');
+  
 
   useEffect(() => {
     let active = true;
@@ -555,75 +558,60 @@ export default function AdminCustomerDetails() {
         </div>
       </section>
 
-      {/* SHIPMENT OVERVIEW */}
-      <Section title="Shipment Overview" icon={Package}>
-        <div className="acd-summary-grid">
-          {[
-            ['Total Loaded', shipmentStats.total],
-            ['Pickup Pending', shipmentStats.pending + shipmentStats.confirmed],
-            ['Picked Up', shipmentStats.pickedUp],
-            ['In Transit', shipmentStats.inTransit],
-            ['Out for Delivery', shipmentStats.outForDelivery],
-            ['NDR Shipments', shipmentStats.ndr],
-            ['Delivered', shipmentStats.delivered],
-            ['RTO', shipmentStats.rto],
-            ['Cancelled', shipmentStats.cancelled]
-          ].map(([label, count]) => (
-            <div className="acd-summary-card" key={label}>
-              <span>{label}</span>
-              <strong>{count}</strong>
-            </div>
-          ))}
-        </div>
-        <p className="acd-note">
-          Shipment counts above are based on the records returned by the
-          customer-search API.
-        </p>
-      </Section>
-
-      {/* SHIPMENT PERFORMANCE */}
-      <Section title="Shipment Performance" icon={ClipboardList}>
-        <DataGrid
-          items={[
-            ['Total Loaded Shipments', shipmentStats.total],
-            ['Delivered', shipmentStats.delivered],
-            ['Delivery Rate', shipmentStats.total
-              ? `${((shipmentStats.delivered / shipmentStats.total) * 100).toFixed(1)}%`
-              : '—'],
-            ['RTO', shipmentStats.rto],
-            ['RTO Rate', shipmentStats.total
-              ? `${((shipmentStats.rto / shipmentStats.total) * 100).toFixed(1)}%`
-              : '—'],
-            ['NDR Shipments', shipmentStats.ndr],
-            ['Total Shipment Weight', weight(
-              shipments.reduce((total, shipment) => total + Number(shipment.weightGrams || 0), 0)
-            )],
-            ['Average Shipment Weight', shipments.length
-              ? weight(
-                  shipments.reduce((total, shipment) => total + Number(shipment.weightGrams || 0), 0) /
-                  shipments.length
-                )
-              : '—']
-          ]}
-        />
-      </Section>
-
-      {/* COURIER PERFORMANCE */}
-      <Section title="Courier and Shipment Statistics" icon={Truck}>
-        <DataTable
-          columns={[
-            { key: 'courier', label: 'Courier', render: (v) => titleCase(v) },
-            { key: 'total', label: 'Shipments' },
-            { key: 'delivered', label: 'Delivered' },
-            { key: 'ndr', label: 'NDR' },
-            { key: 'rto', label: 'RTO' }
-          ]}
-          rows={courierStats}
-        />
-      </Section>
+     {/* ANALYTICS SECTION NAVIGATION */}
+<div className="acd-analytics-navigation">
+  {[
+    { id: 'PERFORMANCE', label: 'Shipment Performance' },
+    { id: 'COURIER', label: 'Courier Statistics' },
+    { id: 'REVENUE', label: 'Revenue & COD' },
+    { id: 'HISTORY', label: 'Shipment History' }
+  ].map((item) => (
+    <button
+      key={item.id}
+      type="button"
+      className={activeAnalyticsSection === item.id ? 'active' : ''}
+      onClick={() => {
+        setActiveAnalyticsSection(item.id);
+        document
+          .getElementById(`acd-section-${item.id}`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }}
+    >
+      <span className="acd-nav-card-content">
+  <span className="acd-nav-card-title">{item.label}</span>
+  <span className="acd-nav-card-action">
+    Click to view <span className="acd-nav-arrow">→</span>
+  </span>
+</span>
+    </button>
+  ))}
+</div>
+{/* SHIPMENT PERFORMANCE */}
+{/* COURIER PERFORMANCE */}
+<div id="acd-section-COURIER">
+  <Section title="Courier and Shipment Statistics" icon={Truck}>
+    <DataGrid
+      items={[
+        ['Total Shipments', shipmentStats.total],
+        ['Pickup Pending', shipmentStats.pending],
+        ['Confirmed', shipmentStats.confirmed],
+        ['Picked Up', shipmentStats.pickedUp],
+        ['In Transit', shipmentStats.inTransit],
+        ['Out for Delivery', shipmentStats.outForDelivery],
+        ['NDR Shipments', shipmentStats.ndr],
+        ['Delivered', shipmentStats.delivered],
+        ['RTO', shipmentStats.rto],
+        ['Cancelled', shipmentStats.cancelled]
+      ]}
+    />
+  </Section>
+  
+</div>
 
       {/* REVENUE AND COD */}
-      <Section title="Revenue and COD Summary" icon={IndianRupee}>
+        {/* REVENUE AND COD */}
+<div id="acd-section-REVENUE">
+  <Section title="Revenue and COD Summary" icon={IndianRupee}>
         <DataGrid
           items={[
             ['Total Shipping Charges', money(financialStats.totalShipping)],
@@ -646,7 +634,7 @@ export default function AdminCustomerDetails() {
           rows={shipments.filter((s) => s.recipientPaymentMode === 'COD')}
         />
       </Section>
-
+</div>
       {/* WALLET */}
       <Section title="Wallet and Transactions" icon={Wallet}>
         <DataGrid
@@ -853,7 +841,9 @@ export default function AdminCustomerDetails() {
       </Section>
 
       {/* SHIPMENT HISTORY */}
-      <Section title="Shipment History" icon={Package}>
+      {/* SHIPMENT HISTORY */}
+<div id="acd-section-HISTORY">
+  <Section title="Shipment History" icon={Package}>
         <div className="acd-tabs">
           {tabs.map((tab) => (
             <button
@@ -875,8 +865,8 @@ export default function AdminCustomerDetails() {
         ) : (
           <Empty text="No shipments found in this category" />
         )}
-      </Section>
-
+        </Section>
+</div>
       <div className="acd-footer">
         <CheckCircle2 size={16} />
         Customer data is displayed from the available ShipNext records.
