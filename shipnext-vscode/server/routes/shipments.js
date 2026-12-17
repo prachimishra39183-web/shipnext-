@@ -25,6 +25,9 @@ const {
 const {
   checkServiceability: checkEkartServiceability,
   checkV3Serviceability,
+  getEkartShippingRateEstimate,
+  testEkartLargeAccess,
+  checkEkartLargeServiceability,
   createEkartShipment,
   trackEkartShipment,
   generateEkartLabel,
@@ -197,6 +200,39 @@ if (!prefix) {
   return `${prefix}-${yearCode}-${String(sequence.lastNumber).padStart(6, '0')}`;
 }
 
+router.get(
+  '/ekart-large-access-test',
+  authenticateToken,
+  authorizeRole('ADMIN'),
+  async (req, res) => {
+    try {
+      const result = await testEkartLargeAccess();
+
+const records = Array.isArray(result?.serviceability)
+  ? result.serviceability
+  : [];
+
+return res.json({
+  success: true,
+  responseType: typeof result,
+  topLevelKeys: Object.keys(result || {}),
+  totalRecords: records.length,
+  firstRecordKeys: records[0]
+    ? Object.keys(records[0])
+    : [],
+  firstRecord: records[0] || null,
+});
+    } catch (error) {
+      console.error('Ekart LARGE access test failed:', error.message);
+
+      return res.status(502).json({
+        success: false,
+        message: 'Ekart LARGE serviceability access failed.',
+        error: error.message,
+      });
+    }
+  }
+);
 // CUSTOMER-SPECIFIC SHIPPING QUOTE — NO DRAFT REQUIRED
 router.post(
   '/customer-quote',
@@ -897,55 +933,81 @@ if (
         });
       }
 
-      // EKART SERVICEABILITY
-      if (requestedCourier === 'EKART') {
-        if (mode !== 'SURFACE') {
-          return res.status(400).json({
-            success: false,
-            message: 'Ekart supports Surface shipments only.',
-          });
-        }
+// EKART SERVICEABILITY
+if (requestedCourier === 'EKART') {
+  if (mode !== 'SURFACE') {
+    return res.status(400).json({
+      success: false,
+      message: 'Ekart supports Surface shipments only.',
+    });
+  }
 
-        if (
-          !Number.isFinite(Number(draft.length)) ||
-          !Number.isFinite(Number(draft.width)) ||
-          !Number.isFinite(Number(draft.height)) ||
-          Number(draft.length) <= 0 ||
-          Number(draft.width) <= 0 ||
-          Number(draft.height) <= 0
-        ) {
-          return res.status(400).json({
-            success: false,
-            message: 'Parcel dimensions are required for Ekart.',
-          });
-        }
+  if (
+    !Number.isFinite(Number(draft.length)) ||
+    !Number.isFinite(Number(draft.width)) ||
+    !Number.isFinite(Number(draft.height)) ||
+    Number(draft.length) <= 0 ||
+    Number(draft.width) <= 0 ||
+    Number(draft.height) <= 0
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'Parcel dimensions are required for Ekart.',
+    });
+  }
 
-        const ekartResult = await checkV3Serviceability({
-          pickupPincode,
-          dropPincode: deliveryPincode,
-          length: draft.length,
-          width: draft.width,
-          height: draft.height,
-          weight: weightKg,
-          paymentMode: draft.paymentMode,
-          invoiceAmount: draft.productValue,
-          codAmount: draft.codAmount,
-          serviceType: 'SURFACE',
-        });
+  let ekartResult;
 
-        console.log('EKART ACTUAL PRICING RESPONSE:', ekartResult);
+  if (weightKg <= 5) {
+    // B2C: ROUTE-SPECIFIC SERVICEABILITY
+    ekartResult = await checkV3Serviceability({
+      pickupPincode,
+      dropPincode: deliveryPincode,
+      length: draft.length,
+      width: draft.width,
+      height: draft.height,
+      weight: weightKg,
+      paymentMode: draft.paymentMode,
+      invoiceAmount: draft.productValue,
+      codAmount: draft.codAmount,
+      serviceType: 'SURFACE',
+      accountType: 'B2C',
+    });
 
-        if (
-          !ekartResult ||
-          ekartResult.success === false ||
-          ekartResult.serviceable === false
-        ) {
-          return res.status(404).json({
-            success: false,
-            message: 'Ekart is not serviceable for this shipment.',
-          });
-        }
-      }
+    // Ekart V3 returns available courier groups as an array.
+    if (!Array.isArray(ekartResult) || ekartResult.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Ekart B2C is not serviceable for this shipment.',
+      });
+    }
+  } else {
+    // B2B: LARGE PINCODE SERVICEABILITY
+    ekartResult = await checkEkartLargeServiceability({
+      pickupPincode,
+      dropPincode: deliveryPincode,
+      paymentMode: String(draft.paymentMode || 'PREPAID').toUpperCase(),
+    });
+
+    if (!ekartResult.serviceable) {
+      return res.status(404).json({
+        success: false,
+        message: 'Ekart B2B is not serviceable for this shipment.',
+        pickupServiceable: ekartResult.pickupServiceable,
+        deliveryServiceable: ekartResult.deliveryServiceable,
+      });
+    }
+  }
+
+  console.log('EKART SERVICEABILITY VERIFIED:', {
+    draftId: draft.id,
+    weightKg,
+    accountType: weightKg <= 5 ? 'B2C' : 'B2B',
+    pickupPincode,
+    deliveryPincode,
+  });
+}
+
 
       // VERIFY SELECTED COURIER PINCODE COVERAGE
       const locationRecords =
@@ -1307,6 +1369,7 @@ router.post(
   async (req, res) => {
     try {
       const {
+          pickupLocationId,
   pickupName,
   pickupPhone,
   pickupAddress,
@@ -1496,10 +1559,27 @@ if (
     message: 'Pickup city, delivery city, product name and valid product value are required.',
   });
 }
+// VALIDATE SELECTED PICKUP LOCATION
+if (pickupLocationId) {
+  const savedPickup = await prisma.pickupLocation.findFirst({
+    where: {
+      id: pickupLocationId,
+      userId: req.user.userId,
+    },
+  });
+
+  if (!savedPickup) {
+    return res.status(400).json({
+      success: false,
+      message: 'Selected pickup location is invalid.',
+    });
+  }
+}
 
       const draft = await prisma.shipmentDraft.create({
         data: {
           customerId: req.user.userId,
+          pickupLocationId: pickupLocationId || null,
             
           // RTO details
           sameRto: req.body.sameRto ?? true,
@@ -1633,6 +1713,7 @@ router.put(
       }
 
       const {
+          pickupLocationId,
         pickupName,
         pickupPhone,
         pickupAddress,
@@ -1849,13 +1930,29 @@ router.put(
         productValueNumber > 500
           ? Number((productValueNumber * 0.02).toFixed(2))
           : 0;
+// VALIDATE SELECTED PICKUP LOCATION
+if (pickupLocationId) {
+  const savedPickup = await prisma.pickupLocation.findFirst({
+    where: {
+      id: pickupLocationId,
+      userId: customerId,
+    },
+  });
 
+  if (!savedPickup) {
+    return res.status(400).json({
+      success: false,
+      message: 'Selected pickup location is invalid.',
+    });
+  }
+}
       // UPDATE EXISTING DRAFT
       const updatedDraft = await prisma.shipmentDraft.update({
         where: {
           id: draft.id,
         },
         data: {
+          pickupLocationId: pickupLocationId || null,
           pickupName: pickupName.trim(),
           pickupPhone: String(pickupPhone),
           pickupAddress: pickupAddress.trim(),
@@ -1917,9 +2014,12 @@ router.put(
           height: height ? Number(height) : null,
 
           // Reset previous courier and pricing selection.
-          selectedCourier: null,
-          shippingMode: null,
-          quotedShippingCharge: null,
+          selectedCourier: req.body.selectedCourier || null,
+shippingMode: req.body.shippingMode || null,
+quotedShippingCharge:
+  req.body.quotedShippingCharge != null
+    ? Number(req.body.quotedShippingCharge)
+    : null,
           approvedShippingCharge: null,
           rateApprovalStatus: 'NOT_REQUIRED',
           selectedRateOption: null,
@@ -2755,246 +2855,6 @@ router.get(
 );
 
 // UPDATE AN EXISTING SHIPMENT DRAFT
-
-router.put(
-  '/drafts/:id',
-  authenticateToken,
-  authorizeRole('CUSTOMER'),
-  validateChildAccount,
-  async (req, res) => {
-    try {
-      const draft = await prisma.shipmentDraft.findFirst({
-        where: {
-          id: req.params.id,
-          customerId: req.user.userId,
-        },
-      });
-
-      if (!draft) {
-        return res.status(404).json({
-          success: false,
-          message: 'Shipment draft not found.',
-        });
-      }
-
-      const body = req.body;
-      const data = {};
-
-      const stringFields = [
-        'pickupName',
-        'pickupPhone',
-        'pickupAddress',
-        'pickupPincode',
-        'pickupCity',
-        'deliveryName',
-        'deliveryPhone',
-       'deliveryEmail',
-'deliveryAddress',
-'deliveryPincode',
-'deliveryCity',
-'deliveryState',
-        'rtoName',
-        'rtoPhone',
-        'rtoAddress',
-        'rtoCity',
-        'rtoPincode',
-        'alternateName',
-        'alternatePhone',
-        'alternateRelation',
-        'itemCategory',
-        'itemName',
-        'itemDescription',
-        'selectedCourier',
-      ];
-
-      for (const field of stringFields) {
-        if (body[field] !== undefined) {
-          data[field] =
-            body[field] === '' || body[field] === null
-              ? null
-              : String(body[field]).trim();
-        }
-      }
-      if (body.deliveryEmail !== undefined) {
-  const email = String(body.deliveryEmail).trim();
-
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return res.status(400).json({
-      success: false,
-      message: 'Please enter a valid recipient email address.',
-    });
-  }
-
-  data.deliveryEmail = email.toLowerCase();
-}
-
-      if (body.weight !== undefined) {
-        const weight = Number(body.weight);
-
-        if (!Number.isFinite(weight) || weight < 0.5) {
-          return res.status(400).json({
-            success: false,
-            message: 'Minimum parcel weight is 500 grams.',
-          });
-        }
-
-        data.weightGrams = Math.round(weight * 1000);
-      }
-
-      if (body.productValue !== undefined) {
-        const value = Number(body.productValue);
-
-        if (!Number.isFinite(value) || value <= 0) {
-          return res.status(400).json({
-            success: false,
-            message: 'Enter a valid product value.',
-          });
-        }
-
-        data.productValue = value;
-      }
-
-      if (body.paymentMode !== undefined) {
-        if (!['PREPAID', 'COD'].includes(body.paymentMode)) {
-          return res.status(400).json({
-            success: false,
-            message: 'Invalid payment mode.',
-          });
-        }
-
-        data.paymentMode = body.paymentMode;
-      }
-
-      const paymentMode = data.paymentMode || draft.paymentMode;
-
-      if (paymentMode === 'COD') {
-        const amount = body.codAmount !== undefined
-          ? String(body.codAmount).trim()
-          : String(draft.codAmount ?? '');
-
-        if (
-          !/^\d+(\.\d{1,2})?$/.test(amount) ||
-          !Number.isFinite(Number(amount)) ||
-          Number(amount) <= 0
-        ) {
-          return res.status(400).json({
-            success: false,
-            message: 'Enter a valid COD amount.',
-          });
-        }
-
-        data.codAmount = amount;
-      } else if (paymentMode === 'PREPAID') {
-        data.codAmount = null;
-      }
-
-      if (body.shipmentType !== undefined) {
-        const type = String(body.shipmentType).toUpperCase();
-
-        if (!['DOCUMENT', 'NON_DOCUMENT'].includes(type)) {
-          return res.status(400).json({
-            success: false,
-            message: 'Invalid shipment type.',
-          });
-        }
-
-        data.shipmentType = type;
-      }
-
-   if (body.shippingMode !== undefined) {
-  const modes = [
-    'AIR',
-    'SURFACE',
-  ];
-        if (!modes.includes(body.shippingMode)) {
-          return res.status(400).json({
-            success: false,
-            message: 'Invalid shipping mode.',
-          });
-        }
-
-        data.shippingMode = body.shippingMode;
-      }
-
-      for (const field of ['sameRto', 'alternateEnabled']) {
-        if (body[field] !== undefined) {
-          data[field] = Boolean(body[field]);
-        }
-      }
-
-      if (body.quantity !== undefined) {
-        const quantity = Number(body.quantity);
-
-        if (!Number.isInteger(quantity) || quantity < 1) {
-          return res.status(400).json({
-            success: false,
-            message: 'Quantity must be at least 1.',
-          });
-        }
-
-        data.quantity = quantity;
-      }
-
-      for (const field of ['length', 'width', 'height']) {
-        if (body[field] !== undefined) {
-          if (body[field] === '' || body[field] === null) {
-            data[field] = null;
-          } else {
-            const value = Number(body[field]);
-
-            if (!Number.isFinite(value) || value <= 0) {
-              return res.status(400).json({
-                success: false,
-                message: `Invalid ${field}.`,
-              });
-            }
-
-            data[field] = value;
-          }
-        }
-      }
-
-      for (const field of ['pickupDate', 'preferredDeliveryDate']) {
-        if (body[field] !== undefined) {
-          if (!body[field]) {
-            data[field] = null;
-          } else {
-            const date = new Date(body[field]);
-
-            if (Number.isNaN(date.getTime())) {
-              return res.status(400).json({
-                success: false,
-                message: `Invalid ${field}.`,
-              });
-            }
-
-            data[field] = date;
-          }
-        }
-      }
-
-         // Do not accept client-side shipping prices during draft updates.
-// Final shipping charges are recalculated securely during confirmation.
-      const updatedDraft = await prisma.shipmentDraft.update({
-        where: { id: draft.id },
-        data,
-      });
-
-      return res.json({
-        success: true,
-        message: 'Shipment draft updated successfully.',
-        draft: updatedDraft,
-      });
-    } catch (error) {
-      console.error('Update shipment draft error:', error);
-
-      return res.status(500).json({
-        success: false,
-        message: 'Unable to update shipment draft.',
-      });
-    }
-  }
-);
 
 
 // GET A CUSTOMER'S OWN SHIPMENT DRAFT
@@ -4426,6 +4286,39 @@ if (requestedCourier === 'EKART') {
       .toISOString()
       .slice(0, 10);
 
+
+      const ekartWeightGrams = Number(result.shipment.weightGrams);
+
+if (!Number.isFinite(ekartWeightGrams) || ekartWeightGrams <= 0) {
+  throw new Error('Invalid shipment weight for Ekart booking.');
+}
+
+const ekartAccountType =
+  ekartWeightGrams > 5000 ? 'B2B' : 'B2C';
+  // FETCH CUSTOMER'S REGISTERED EKART PICKUP ALIAS
+if (!draft.pickupLocationId) {
+  throw new Error(
+    'Please select a saved pickup location before booking.'
+  );
+}
+
+const pickupRegistration =
+  await prisma.ekartPickupRegistration.findFirst({
+    where: {
+      pickupLocationId: draft.pickupLocationId,
+      accountType: ekartAccountType,
+      status: 'REGISTERED',
+    },
+  });
+
+if (!pickupRegistration?.alias) {
+  throw new Error(
+    `Your selected pickup location is not registered with Ekart ${ekartAccountType}. Please register it before booking.`
+  );
+}
+
+const selectedPickupAlias = pickupRegistration.alias;
+  
     const ekartPayload = {
       seller_name: sellerName,
       seller_address: sellerAddress,
@@ -4473,14 +4366,16 @@ if (requestedCourier === 'EKART') {
         : 'SURFACE',
 
       // Both locations use the registered Ekart warehouse alias.
-      pickup_location: {
-        name: 'KRISHNA ENTERPRISE15',
-      },
+      // Customer's registered Ekart pickup alias.
+pickup_location: {
+  name: selectedPickupAlias,
+},
 
-      return_location: {
-        name: 'KRISHNA ENTERPRISE15',
-      },
-
+return_location: {
+  name: ekartAccountType === 'B2B'
+    ? 'LAXMI CARGO'
+    : 'KRISHNA ENTERPRISE15',
+},
       // Recipient's address is dynamic for every shipment.
       drop_location: {
         name: draft.deliveryName,
@@ -4498,15 +4393,13 @@ if (requestedCourier === 'EKART') {
       result.shipment.trackingId
     );
 
-   const ekartWeightGrams = Number(result.shipment.weightGrams);
+   
 
-if (!Number.isFinite(ekartWeightGrams) || ekartWeightGrams <= 0) {
-  throw new Error('Invalid shipment weight for Ekart booking.');
-}
-
-const ekartAccountType =
-  ekartWeightGrams > 5000 ? 'B2B' : 'B2C';
-
+  console.log('EKART LIVE BOOKING ACCOUNT:', {
+  trackingId: result.shipment.trackingId,
+  weightKg: ekartWeightGrams / 1000,
+  accountType: ekartAccountType,
+});
 if (result.shipment.ekartAccountType !== ekartAccountType) {
   throw new Error(
     `Ekart account mismatch. Expected ${ekartAccountType}, saved ${result.shipment.ekartAccountType}.`
@@ -4516,6 +4409,8 @@ if (result.shipment.ekartAccountType !== ekartAccountType) {
 if (!['B2C', 'B2B'].includes(ekartAccountType)) {
   throw new Error('Invalid Ekart account type.');
 }
+
+
 
 const ekartResult = await createEkartShipment(
   ekartPayload,

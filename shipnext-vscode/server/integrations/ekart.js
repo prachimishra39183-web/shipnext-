@@ -3,6 +3,13 @@ require('dotenv').config();
 
 const BASE_URL = 'https://app.elite.ekartlogistics.in';
 
+// EKART LARGE SERVICEABILITY CACHE
+let ekartLargeServiceabilityCache = {
+  records: null,
+  expiresAt: 0,
+};
+
+const EKART_LARGE_CACHE_DURATION = 6 * 60 * 60 * 1000;
 // Separate token caches for B2C and B2B
 const tokenCache = {
   B2C: {
@@ -284,6 +291,212 @@ const selectedAccountType =
   );
 }
 
+// TEST EKART LARGE SHIPMENT SERVICEABILITY ACCESS
+// TEST EKART LARGE SHIPMENT SERVICEABILITY ACCESS
+async function testEkartLargeAccess() {
+  return ekartRequest(
+    '/data/serviceability/bulk/LARGE?format=JSON',
+    {},
+    'B2C'
+  );
+}
+// CHECK EKART LARGE PINCODE SERVICEABILITY
+async function checkEkartLargeServiceability({
+  pickupPincode,
+  dropPincode,
+  paymentMode,
+}) {
+  const now = Date.now();
+
+  // DOWNLOAD DATA ONLY WHEN CACHE IS EMPTY OR EXPIRED
+  if (
+    !ekartLargeServiceabilityCache.records ||
+    now >= ekartLargeServiceabilityCache.expiresAt
+  ) {
+    const data = await testEkartLargeAccess();
+
+    const records = Array.isArray(data?.serviceability)
+      ? data.serviceability
+      : [];
+
+    if (!records.length) {
+      throw new Error(
+        'Ekart LARGE serviceability data is unavailable.'
+      );
+    }
+
+    ekartLargeServiceabilityCache.records = new Map(
+      records.map(item => [
+        String(item.pincode),
+        item,
+      ])
+    );
+
+    ekartLargeServiceabilityCache.expiresAt =
+      now + EKART_LARGE_CACHE_DURATION;
+  }
+
+  const records = ekartLargeServiceabilityCache.records;
+
+  const pickup = records.get(String(pickupPincode));
+  const delivery = records.get(String(dropPincode));
+
+  const isCOD = paymentMode === 'COD';
+
+  const pickupServiceable = pickup?.fm === true;
+
+  const deliveryServiceable = isCOD
+    ? delivery?.lmCod === true
+    : delivery?.lmPrepaid === true;
+
+  return {
+    serviceable: pickupServiceable && deliveryServiceable,
+    pickupServiceable,
+    deliveryServiceable,
+    pickupPincode,
+    dropPincode,
+  };
+}
+// GET EKART B2B SHIPPING RATE ESTIMATE
+async function getEkartShippingRateEstimate({
+  pickupPincode,
+  dropPincode,
+  invoiceAmount,
+  weight,
+  length,
+  width,
+  height,
+  serviceType,
+  codAmount,
+  accountType = 'B2B',
+}) {
+  const pickupPin = String(pickupPincode || '').trim();
+  const dropPin = String(dropPincode || '').trim();
+  const weightKg = Number(weight);
+
+  if (!/^\d{6}$/.test(pickupPin) || !/^\d{6}$/.test(dropPin)) {
+    throw new Error('Valid pickup and delivery PIN codes are required.');
+  }
+
+  if (!Number.isFinite(weightKg) || weightKg <= 0) {
+    throw new Error('Invalid shipment weight.');
+  }
+
+  if (!['SURFACE', 'EXPRESS'].includes(serviceType)) {
+    throw new Error('Invalid Ekart service type.');
+  }
+
+  const payload = {
+    pickupPincode: Number(pickupPin),
+    dropPincode: Number(dropPin),
+    invoiceAmount: Number(invoiceAmount || 0),
+    weight: Math.round(weightKg * 1000),
+    length: Number(length),
+    height: Number(height),
+    width: Number(width),
+    serviceType,
+  };
+
+  if (codAmount !== undefined && codAmount !== null) {
+    payload.codAmount = Number(codAmount);
+  }
+
+  return ekartRequest(
+    '/data/pricing/estimate',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    accountType
+  );
+}
+
+// REGISTER PICKUP ADDRESS WITH EKART
+async function registerEkartPickupLocation(
+  pickupLocation,
+  accountType = 'B2C'
+) {
+  const type = String(accountType).toUpperCase();
+
+  if (!['B2C', 'B2B'].includes(type)) {
+    throw new Error('Invalid Ekart account type.');
+  }
+
+  if (!pickupLocation || typeof pickupLocation !== 'object') {
+    throw new Error('Pickup location details are required.');
+  }
+
+  const {
+    locationName,
+    contactName,
+    phone,
+    address,
+    landmark,
+    city,
+    state,
+    pincode,
+  } = pickupLocation;
+
+  const pin = String(pincode || '').trim();
+  const phoneNumber = String(phone || '').trim();
+
+  if (!/^\d{6}$/.test(pin)) {
+    throw new Error('Valid 6-digit pickup PIN code is required.');
+  }
+
+  if (!/^\d{10}$/.test(phoneNumber)) {
+    throw new Error('Valid 10-digit pickup phone number is required.');
+  }
+
+  if (!address || !city || !state) {
+    throw new Error('Pickup address, city and state are required.');
+  }
+
+  const alias = String(locationName || contactName || '').trim();
+
+  if (!alias) {
+    throw new Error('Pickup location name is required.');
+  }
+
+  const payload = {
+    alias,
+    phone: Number(phoneNumber),
+    address_line1: String(address).trim(),
+    address_line2: String(landmark || '').trim(),
+    pincode: Number(pin),
+    city: String(city).trim(),
+    state: String(state).trim(),
+    country: 'India',
+  };
+
+  const response = await ekartRequest(
+    '/api/v2/address',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    },
+    type
+  );
+
+  if (response?.status !== true) {
+    throw new Error(
+      response?.message || 'Ekart pickup registration failed.'
+    );
+  }
+
+  return {
+    success: true,
+    alias: response.alias || alias,
+    accountType: type,
+    response,
+  };
+}
+
+
 // CREATE EKART SHIPMENT
 async function createEkartShipment(
   shipmentPayload,
@@ -392,6 +605,10 @@ module.exports = {
   ekartRequest,
   checkServiceability,
   checkV3Serviceability,
+  testEkartLargeAccess,
+  checkEkartLargeServiceability,
+  getEkartShippingRateEstimate,
+  registerEkartPickupLocation,
   createEkartShipment,
   cancelEkartShipment,
   trackEkartShipment,

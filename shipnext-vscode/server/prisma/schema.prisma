@@ -240,6 +240,7 @@ model Enquiry {
 model ShipmentDraft {
   id                     String        @id @default(uuid())
   customerId             String
+  pickupLocationId       String?
   pickupName             String
   pickupPhone            String
   pickupAddress          String
@@ -508,6 +509,7 @@ model PickupLocation {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ekartRegistrations EkartPickupRegistration[]
 
   @@index([userId])
 }
@@ -1060,4 +1062,22 @@ model ShopifyOAuthState {
 
   @@index([expiresAt])
   @@index([customerId])
+}
+
+model EkartPickupRegistration {
+  id               String   @id @default(uuid())
+  pickupLocationId String
+  accountType      String   // B2C or B2B
+  alias            String?
+  status           String   @default("PENDING")
+  error            String?
+  registeredAt     DateTime?
+
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  pickupLocation   PickupLocation @relation(fields: [pickupLocationId], references: [id], onDelete: Cascade)
+
+  @@unique([pickupLocationId, accountType])
+  @@index([status])
 }

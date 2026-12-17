@@ -12,7 +12,7 @@ import './CustomerSettings.css';
 
 const settingsItems = [
   { id: 'company', title: 'KYC Details', description: 'Manage company name, GST, PAN, address and contact details.', icon: Building2 },
-  { id: 'pickup', title: 'Pickup Locations', description: 'Manage warehouses and pickup addresses.', icon: MapPin },
+  { id: 'pickup', title: 'Pickup Locations', description: '', icon: MapPin },
   { id: 'invoices', title: 'Invoice Templates', description: 'Configure your invoice format and branding.', icon: FileText },
   { id: 'labels', title: 'Shipping Label Configuration', description: 'Customize shipping labels and printing preferences.', icon: Printer },
   { id: 'api', title: 'API & Integrations', description: 'Manage API access and integrations.', icon: Code },
@@ -1067,33 +1067,65 @@ const connectShopify = async (e) => {
         <button onClick={() => openPickupForm()}>Add First Location</button>
       </div>
     ) : (
-      <div className="pickup-location-grid">
-        {pickupLocations.map(location => (
-          <div className="pickup-location-card" key={location.id}>
-            <div className="pickup-card-top">
-              <div className="pickup-card-icon"><MapPin size={20} /></div>
-              {location.isDefault && <span className="pickup-default-badge">DEFAULT</span>}
-            </div>
+      <div className="pickup-location-grid compact">
+  {pickupLocations.map(location => (
+    <div className="pickup-location-card compact-card" key={location.id}>
+      <div className="compact-card-header">
+        <div className="pickup-card-icon">
+          <MapPin size={16} />
+        </div>
 
-            <h3>{location.locationName}</h3>
-            <p className="pickup-contact">{location.contactName} · {location.phone}</p>
-            <p className="pickup-address">
-              {location.address}
-              {location.landmark ? `, ${location.landmark}` : ''}
-              <br />
-              {location.city}, {location.state} - {location.pincode}
-            </p>
+        <div className="compact-card-title">
+          <h3>{location.locationName}</h3>
+          <span>{location.contactName} · {location.phone}</span>
+        </div>
 
-            <div className="pickup-card-actions">
-              <button onClick={() => openPickupForm(location)}>Edit</button>
-              {!location.isDefault && (
-                <button onClick={() => setDefaultPickup(location.id)}>Set Default</button>
-              )}
-              <button className="pickup-delete" onClick={() => deletePickup(location.id)}>Delete</button>
-            </div>
-          </div>
-        ))}
+        {location.isDefault && (
+          <span className="pickup-default-badge">DEFAULT</span>
+        )}
       </div>
+
+      <p className="compact-address">
+        {location.address}
+        {location.landmark ? `, ${location.landmark}` : ''}
+        · {location.city}, {location.state} - {location.pincode}
+      </p>
+
+      <div className="compact-ekart-status">
+        {['B2C', 'B2B'].map(type => {
+          const registration = location.ekartRegistrations?.find(
+            item => item.accountType === type
+          );
+
+          return (
+            <span key={type} className={
+              registration?.status === 'REGISTERED'
+                ? 'ekart-status registered'
+                : 'ekart-status failed'
+            }>
+              {type}: {registration?.status || 'NOT REGISTERED'}
+            </span>
+          );
+        })}
+      </div>
+
+      <div className="compact-card-actions">
+        <button onClick={() => openPickupForm(location)}>Edit</button>
+        {!location.isDefault && (
+          <button onClick={() => setDefaultPickup(location.id)}>
+            Set Default
+          </button>
+        )}
+        <button
+          className="pickup-delete"
+          onClick={() => deletePickup(location.id)}
+        >
+          Delete
+        </button>
+      </div>
+    </div>
+  ))}
+</div>
     )}
   </div>
 

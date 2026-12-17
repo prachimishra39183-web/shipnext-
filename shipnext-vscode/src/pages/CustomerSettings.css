@@ -2143,3 +2143,100 @@
     grid-template-columns: 1fr;
   }
 }
+/* COMPACT PICKUP LOCATION CARDS */
+
+.pickup-location-grid.compact {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.pickup-location-card.compact-card {
+  padding: 12px;
+  border-radius: 10px;
+  min-width: 0;
+}
+
+.compact-card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.compact-card-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.compact-card-title h3 {
+  font-size: 13px;
+  margin: 0 0 3px;
+}
+
+.compact-card-title span {
+  font-size: 11px;
+  color: #999;
+}
+
+.compact-card-header .pickup-card-icon {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+}
+
+.compact-card-header .pickup-default-badge {
+  font-size: 9px;
+  padding: 3px 6px;
+}
+
+.compact-address {
+  font-size: 11px;
+  line-height: 1.45;
+  margin: 9px 0;
+  color: #aaa;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.compact-ekart-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 9px;
+}
+
+.ekart-status {
+  font-size: 9px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  background: rgba(255,255,255,0.06);
+}
+
+.ekart-status.registered {
+  color: #22c55e;
+}
+
+.ekart-status.failed {
+  color: #f59e0b;
+}
+
+.compact-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.compact-card-actions button {
+  font-size: 10px;
+  padding: 5px 8px;
+  border-radius: 5px;
+}
+
+@media (max-width: 600px) {
+  .pickup-location-grid.compact {
+    grid-template-columns: 1fr;
+  }
+}

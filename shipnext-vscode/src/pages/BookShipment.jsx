@@ -350,7 +350,7 @@ useEffect(() => {
   if (selectedCourier !== 'EKART') return;
 
   const requiredAccountType =
-    Number(shipmentWeight) >= 5 ? 'B2B' : 'B2C';
+  Number(shipmentWeight) > 5 ? 'B2B' : 'B2C';
 
   if (ekartAccountType !== requiredAccountType) {
     setEkartAccountType(requiredAccountType);
@@ -808,16 +808,12 @@ const defaultMode =
       item.pickup?.available === true &&
       item.delivery?.available === true
   );
-    if (
-      calculatorData.selectedCourier === 'EKART' &&
-      ekartAvailable
-    ) {
-      setSelectedCourier('EKART');
-      setAlternateEnabled(true);
-    } else {
-      // Surface courier must be selected manually.
-      setSelectedCourier('');
-    }
+   if (ekartAvailable) {
+  setSelectedCourier('EKART');
+  setAlternateEnabled(true);
+} else {
+  setSelectedCourier('');
+}
   }
 }
 
@@ -842,11 +838,13 @@ const handleRateCalculation = async () => {
   const isEkart = selectedCourier === 'EKART';
 if (
   isEkart &&
-  Number(shipmentWeight) >= 5 &&
+  Number(shipmentWeight) > 5 &&
   ekartAccountType !== 'B2B'
 ) {
   setEkartAccountType('B2B');
-  setRateError('B2B is mandatory for Ekart shipments of 10 kg or more. Please calculate again.');
+  setRateError(
+    'B2B is mandatory for Ekart shipments above 5 kg. Please calculate again.'
+  );
   return;
 }
   if (isEkart) {
@@ -1136,9 +1134,16 @@ setRateResult({
 
   const buildDraftPayload = () => {
     const d = formData;
+console.log('DRAFT STATE CHECK:', {
+  rateMode,
+  selectedCourier,
+  shipmentWeight,
+  ekartAccountType,
+});
+   return {
+  pickupLocationId: selectedPickupId || null,
 
-    return {
-      pickupName: d.pickupName,
+  pickupName: d.pickupName,
       pickupPhone: d.pickupPhone,
       pickupAddress: d.pickupAddress,
       pickupCity: d.pickupCity,
@@ -1225,7 +1230,14 @@ quotedShippingCharge:
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(buildDraftPayload()),
+       body: JSON.stringify((() => {
+  const payload = buildDraftPayload();
+  
+
+  console.log('DRAFT PAYLOAD BEFORE SAVE:', payload);
+
+  return payload;
+})()),
       }
     );
 

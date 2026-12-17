@@ -45,7 +45,9 @@ const {
 const {
   checkServiceability: checkEkartServiceability,
   checkV3Serviceability,
+  checkEkartLargeServiceability,
 } = require('../integrations/ekart');
+
 const router = express.Router();
 
 const VALID_MODES = ['AIR', 'SURFACE'];
@@ -2147,88 +2149,33 @@ router.post(
   authorizeRole('CUSTOMER'),
   async (req, res) => {
     try {
-     const {
-  pickupPincode,
-  deliveryPincode,
-  length,
-  width,
-  height,
-  weight,
-  paymentMode,
-  productValue,
-  codAmount,
-  mode,
-} = req.body;
+      const {
+        pickupPincode,
+        deliveryPincode,
+        length,
+        width,
+        height,
+        weight,
+        paymentMode,
+        productValue,
+        codAmount,
+        mode,
+      } = req.body;
 
-const weightKg = Number(weight);
-const assignment = await prisma.customerRateAssignment.findUnique({
-  where: {
-    customerId: req.user.userId,
-  },
-  include: {
-    rateMaster: {
-      select: {
-        isActive: true,
-        effectiveFrom: true,
-        effectiveTo: true,
-      },
-    },
-    couriers: {
-      select: {
-        courierPartner: true,
-      },
-    },
-  },
-});
+      const weightKg = Number(weight);
 
-// No special Rate Master means normal customer.
-const assignedCouriers = assignment
-  ? new Set(
-      assignment.couriers.map((item) =>
-        String(item.courierPartner).trim().toUpperCase()
-      )
-    )
-  : null;
+      // Validate weight
+      if (!Number.isFinite(weightKg) || weightKg <= 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'Enter a valid shipment weight.',
+        });
+      }
 
-// An existing but inactive or expired Rate Master must not
-// silently fall back to normal pricing.
-if (assignment) {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+      // Select account based on weight
+      const accountType = weightKg <= 5 ? 'B2C' : 'B2B';
 
-  const rateMaster = assignment.rateMaster;
-
-  if (
-    !rateMaster ||
-    !rateMaster.isActive ||
-    (rateMaster.effectiveFrom &&
-      new Date(rateMaster.effectiveFrom) > today) ||
-    (rateMaster.effectiveTo &&
-      new Date(rateMaster.effectiveTo) < today)
-  ) {
-    return res.status(403).json({
-      success: false,
-      message: 'Your assigned Rate Master is inactive or expired. Please contact ShipNext Admin.',
-    });
-  }
-
-  if (assignedCouriers.size === 0) {
-    return res.status(403).json({
-      success: false,
-      message: 'No courier companies have been assigned to your special Rate Master. Please contact ShipNext Admin.',
-    });
-  }
-}
-
-if (!Number.isFinite(weightKg) || weightKg <= 0) {
-  return res.status(400).json({
-    success: false,
-    message: 'Enter a valid shipment weight.',
-  });
-}
-
-// Automatically select Ekart account type by weight.
-const accountType = weightKg <= 5 ? 'B2C' : 'B2B';
+      // Validate PIN codes
       if (
         !validPincode(pickupPincode) ||
         !validPincode(deliveryPincode)
@@ -2239,6 +2186,7 @@ const accountType = weightKg <= 5 ? 'B2C' : 'B2B';
         });
       }
 
+      // Ekart supports Surface only
       if (mode !== 'SURFACE') {
         return res.status(400).json({
           success: false,
@@ -2246,56 +2194,163 @@ const accountType = weightKg <= 5 ? 'B2C' : 'B2B';
         });
       }
 
-   const result = await checkV3Serviceability({
-  pickupPincode,
-  dropPincode: deliveryPincode,
-  length,
-  width,
-  height,
-  weight,
-  paymentMode,
-  invoiceAmount: productValue,
-  codAmount,
-  serviceType: 'SURFACE',
-  accountType,
-});
+      // Validate assigned Rate Master
+      const assignment =
+        await prisma.customerRateAssignment.findUnique({
+          where: {
+            customerId: req.user.userId,
+          },
+          include: {
+            rateMaster: {
+              select: {
+                isActive: true,
+                effectiveFrom: true,
+                effectiveTo: true,
+              },
+            },
+            couriers: {
+              select: {
+                courierPartner: true,
+              },
+            },
+          },
+        });
 
-      console.log(
-        'EKART V3 ROUTE RESPONSE:',
-        JSON.stringify(result, null, 2)
-      );
+      const assignedCouriers = assignment
+        ? new Set(
+            assignment.couriers.map((item) =>
+              String(item.courierPartner)
+                .trim()
+                .toUpperCase()
+            )
+          )
+        : null;
 
-      const partners = Array.isArray(result)
-        ? result
-        : Array.isArray(result?.data)
-          ? result.data
-          : [];
+      if (assignment) {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
 
-      if (partners.length === 0) {
+        const rateMaster = assignment.rateMaster;
+
+        if (
+          !rateMaster ||
+          !rateMaster.isActive ||
+          (rateMaster.effectiveFrom &&
+            new Date(rateMaster.effectiveFrom) > today) ||
+          (rateMaster.effectiveTo &&
+            new Date(rateMaster.effectiveTo) < today)
+        ) {
+          return res.status(403).json({
+            success: false,
+            message:
+              'Your assigned Rate Master is inactive or expired. Please contact ShipNext Admin.',
+          });
+        }
+
+        if (assignedCouriers.size === 0) {
+          return res.status(403).json({
+            success: false,
+            message:
+              'No courier companies have been assigned to your special Rate Master. Please contact ShipNext Admin.',
+          });
+        }
+
+        if (!assignedCouriers.has('EKART')) {
+          return res.status(403).json({
+            success: false,
+            message:
+              'Ekart is not assigned to your special Rate Master.',
+          });
+        }
+      }
+
+      let serviceable = false;
+      let serviceabilityDetails = null;
+
+      if (weightKg <= 5) {
+        // B2C: Route-specific V3 serviceability
+        const result = await checkV3Serviceability({
+          pickupPincode,
+          dropPincode: deliveryPincode,
+          length,
+          width,
+          height,
+          weight: weightKg,
+          paymentMode,
+          invoiceAmount: productValue,
+          codAmount,
+          serviceType: 'SURFACE',
+          accountType: 'B2C',
+        });
+
+        console.log(
+          'EKART B2C V3 ROUTE RESPONSE:',
+          JSON.stringify(result, null, 2)
+        );
+
+        const partners = Array.isArray(result)
+          ? result
+          : Array.isArray(result?.data)
+            ? result.data
+            : [];
+
+        serviceable = partners.length > 0;
+
+        serviceabilityDetails = {
+          accountType: 'B2C',
+          availablePartners: partners.length,
+        };
+      } else {
+        // B2B: LARGE pincode dataset serviceability
+        const result = await checkEkartLargeServiceability({
+          pickupPincode,
+          dropPincode: deliveryPincode,
+          paymentMode: String(paymentMode || 'PREPAID')
+            .trim()
+            .toUpperCase(),
+        });
+
+        console.log('EKART B2B LARGE ROUTE RESPONSE:', result);
+
+        serviceable = result.serviceable === true;
+
+        serviceabilityDetails = {
+          accountType: 'B2B',
+          pickupServiceable: result.pickupServiceable,
+          deliveryServiceable: result.deliveryServiceable,
+        };
+      }
+
+      if (!serviceable) {
         return res.status(422).json({
           success: false,
           serviceable: false,
-          message: 'Ekart does not currently return an available service for this PIN-to-PIN route and parcel.',
+          message:
+            `Ekart ${accountType} is not serviceable for this PIN-to-PIN route.`,
+          ...serviceabilityDetails,
         });
       }
 
       return res.json({
         success: true,
         serviceable: true,
+        accountType,
         message: 'Ekart route verified successfully.',
+        ...serviceabilityDetails,
       });
-
     } catch (error) {
       console.error('Ekart route verification error:', error);
 
       return res.status(400).json({
         success: false,
         serviceable: false,
-        message: error.message || 'Ekart route verification failed.',
+        message:
+          error.message || 'Ekart route verification failed.',
       });
     }
   }
 );
+
 // =====================================================
 // ADMIN: Add one shipping mode to a PIN-to-PIN route
 // =====================================================

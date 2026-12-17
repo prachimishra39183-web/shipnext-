@@ -80,6 +80,14 @@ function ShippingCharges() {
 
         const draft = data.draft;
 
+console.log('SAVED SHIPMENT DRAFT:', {
+  id: draft.id,
+  shippingMode: draft.shippingMode,
+  selectedCourier: draft.selectedCourier,
+  weightGrams: draft.weightGrams,
+  fullDraft: draft,
+});
+
 setShipment(draft);
 
 if (draft.shippingMode && draft.selectedCourier) {

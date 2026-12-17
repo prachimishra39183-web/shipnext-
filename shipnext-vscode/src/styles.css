@@ -14416,10 +14416,33 @@ box-sizing: border-box !important;
 
 /* Table action buttons */
 
+/* SHIPMENT TABLE ACTION BUTTON ALIGNMENT */
+
 .sn-table-actions {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
   gap: 7px;
+  width: 145px;
+  min-width: 145px;
+}
+
+.sn-table-actions .sn-table-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 32px;
+  box-sizing: border-box;
+  white-space: nowrap;
+  text-align: center;
+  margin: 0;
+}
+
+.sn-shipment-table td:last-child {
+  min-width: 165px;
+  vertical-align: middle;
 }
 
 .sn-table-action {
