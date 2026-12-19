@@ -312,24 +312,46 @@ async function createDelhiveryHeavyShipment(shipment, pickupWarehouseName) {
 
 
  
-async function generateDelhiveryLabel(awbNumber) {
+async function generateDelhiveryLabel(
+  awbNumber,
+  accountType = 'B2C'
+) {
   if (!awbNumber || !String(awbNumber).trim()) {
     throw new Error('Delhivery AWB number is required.');
   }
 
-  const token = process.env.DELHIVERY_API_TOKEN;
+  const isHeavy = accountType === 'B2C_HEAVY';
+
+  const token = isHeavy
+    ? process.env.DELHIVERY_HEAVY_API_TOKEN
+    : process.env.DELHIVERY_API_TOKEN;
+
+  const baseUrl = isHeavy
+    ? DELHIVERY_HEAVY_BASE_URL
+    : BASE_URL;
 
   if (!token) {
-    throw new Error('Delhivery API token is missing.');
+    throw new Error(
+      `Delhivery ${accountType} API token is missing.`
+    );
   }
 
   const url = new URL(
-    'https://track.delhivery.com/api/p/packing_slip'
+    '/api/p/packing_slip',
+    baseUrl
   );
 
   url.searchParams.set('wbns', String(awbNumber).trim());
   url.searchParams.set('pdf', 'True');
 
+  console.log('DELHIVERY LABEL API DEBUG:', {
+  accountType,
+  awb: String(awbNumber).trim(),
+  baseUrl,
+  endpoint: url.toString(),
+  heavyTokenConfigured: Boolean(process.env.DELHIVERY_HEAVY_API_TOKEN),
+  standardTokenConfigured: Boolean(process.env.DELHIVERY_API_TOKEN),
+});
   // Request the label from Delhivery
   const response = await fetch(url, {
     method: 'GET',
@@ -362,7 +384,11 @@ async function generateDelhiveryLabel(awbNumber) {
   // CASE 2: Delhivery returns JSON with a PDF download link
   else if (contentType.includes('application/json')) {
     const data = await response.json();
-
+console.log('DELHIVERY LABEL API RESPONSE:', {
+  accountType,
+  awb: String(awbNumber).trim(),
+  response: data,
+});
     const pdfUrl =
       data?.packages?.[0]?.pdf_download_link;
 

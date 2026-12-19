@@ -4875,17 +4875,21 @@ if (accountType === 'B2B') {
     );
   }
 
-  result.shipment = await prisma.shipment.update({
-    where: { id: result.shipment.id },
-    data: {
-      courierAwb: String(delhiveryAwb),
-      awbAssignedAt: new Date(),
-      status: 'CONFIRMED',
-    },
-  });
+ result.shipment = await prisma.shipment.update({
+  where: { id: result.shipment.id },
+  data: {
+    courierAwb: String(delhiveryAwb),
+    delhiveryAccountType: accountType,
+    awbAssignedAt: new Date(),
+    status: 'CONFIRMED',
+  },
+});
 
   try {
-    await generateDelhiveryLabel(String(delhiveryAwb));
+   await generateDelhiveryLabel(
+  String(delhiveryAwb),
+  accountType === 'B2C' ? 'B2C' : 'B2C_HEAVY'
+);
     console.log('Delhivery label generated successfully');
   } catch (labelError) {
     console.error(
@@ -6967,7 +6971,18 @@ router.get(
 
       // DELHIVERY
       if (courier === 'DELHIVERY') {
-        const pdf = await generateDelhiveryLabel(awb);
+  const accountType =
+  String(shipment.delhiveryAccountType || '').toUpperCase() === 'B2C_HEAVY'
+    ? 'B2C_HEAVY'
+    : 'B2C';
+console.log('DELHIVERY LABEL DEBUG:', {
+  awb,
+  accountType,
+  courier: shipment.courierPartner,
+  shipmentId: shipment.id,
+  shipmentAccountType: shipment.shipmentAccountType,
+});
+  const pdf = await generateDelhiveryLabel(awb, accountType);
 
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader(
