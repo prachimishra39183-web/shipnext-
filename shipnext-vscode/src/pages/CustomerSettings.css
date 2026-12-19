@@ -2240,3 +2240,94 @@
     grid-template-columns: 1fr;
   }
 }
+
+
+/* =========================================
+   E-WAY BILL MANAGEMENT
+========================================= */
+
+.ewaybill-settings-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  width: 100%;
+  color: #1f2937;
+}
+
+.ewaybill-intro,
+.ewaybill-form-card,
+.ewaybill-list-card {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  padding: 24px;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+}
+
+.ewaybill-intro {
+  background: linear-gradient(135deg, #fff7f4, #ffffff);
+  border-color: #ffe0d6;
+}
+
+.ewaybill-intro h3,
+.ewaybill-form-card h3,
+.ewaybill-list-card h3 {
+  margin: 0 0 10px;
+  font-size: 19px;
+  font-weight: 700;
+  color: #172033;
+}
+
+.ewaybill-intro p,
+.ewaybill-form-card p,
+.ewaybill-list-card p {
+  margin: 0 0 14px;
+  color: #64748b;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.ewaybill-intro a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 5px;
+  color: #f04424;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.ewaybill-intro a:hover {
+  text-decoration: underline;
+}
+
+.ewaybill-form-card,
+.ewaybill-list-card {
+  transition: box-shadow 0.2s ease;
+}
+
+.ewaybill-form-card:hover,
+.ewaybill-list-card:hover {
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.07);
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .ewaybill-settings-wrapper {
+    gap: 16px;
+  }
+
+  .ewaybill-intro,
+  .ewaybill-form-card,
+  .ewaybill-list-card {
+    padding: 18px;
+    border-radius: 12px;
+  }
+
+  .ewaybill-intro h3,
+  .ewaybill-form-card h3,
+  .ewaybill-list-card h3 {
+    font-size: 17px;
+  }
+}

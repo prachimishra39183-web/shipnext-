@@ -79,6 +79,14 @@ function ShippingCharges() {
         }
 
         const draft = data.draft;
+        console.log('FINAL PAYMENT PARCEL DATA:', {
+  productValue: draft.productValue,
+  riskType: draft.riskType,
+  additionalShipments: draft.additionalShipments,
+  additionalParcelCount: Array.isArray(draft.additionalShipments)
+    ? draft.additionalShipments.length
+    : 0,
+});
 
 console.log('SAVED SHIPMENT DRAFT:', {
   id: draft.id,
@@ -103,13 +111,17 @@ if (draft.shippingMode && draft.selectedCourier) {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          mode: draft.shippingMode,
-          courier: draft.selectedCourier,
-        }),
+  mode: draft.shippingMode,
+  courier: draft.selectedCourier,
+  productValue: draft.productValue,
+  riskType: draft.riskType,
+  additionalShipments: draft.additionalShipments || [],
+}),
       }
     );
 
     const quoteData = await quoteResponse.json();
+    console.log('PREPARE RATES RESPONSE:', quoteData);
 
     if (!quoteResponse.ok || !quoteData.success) {
       throw new Error(
@@ -131,7 +143,9 @@ if (draft.shippingMode && draft.selectedCourier) {
     }
 
     const ownerRiskCharge = Number(
-  quoteData.courierRiskCharge || 0
+  quoteData.ownerRiskCharge ??
+  quoteData.courierRiskCharge ??
+  0
 );
 
 setQuote({
@@ -273,9 +287,12 @@ const calculateCharge = async () => {
           Authorization: `Bearer ${sessionStorage.getItem('shipnextToken')}`,
         },
         body: JSON.stringify({
-          mode: selectedMode,
-          courier: courierForMode,
-        }),
+  mode: selectedMode,
+  courier: courierForMode,
+  productValue: shipment.productValue,
+  riskType: shipment.riskType,
+  additionalShipments: shipment.additionalShipments || [],
+}),
       }
     );
 
@@ -292,13 +309,28 @@ const calculateCharge = async () => {
     }
 
    setQuote({
-  shippingCharge,
-  totalPayable: Number(data.totalPayable ?? data.total ?? shippingCharge),
-  gstAmount: Number(data.gstAmount ?? data.totalTax ?? 0),
- codFee: Number(data.codFee ?? 0),
-ownerRiskCharge: Number(data.courierRiskCharge ?? 0),
-  shippingMode: selectedMode,
-  courier: courierForMode,
+  shippingCharge: Number(data.shippingCharge ?? 0),
+
+  totalPayable: Number(
+    data.totalPayable ?? data.total ?? 0
+  ),
+
+  gstAmount: Number(
+    data.gstAmount ?? data.totalTax ?? 0
+  ),
+
+  codFee: Number(
+    data.codFee ?? data.codCharge ?? 0
+  ),
+
+  ownerRiskCharge: Number(
+    data.ownerRiskCharge ??
+    data.courierRiskCharge ??
+    0
+  ),
+
+  shippingMode: data.shippingMode ?? selectedMode,
+  courier: data.selectedCourier ?? courierForMode,
 });
 
     setShipment((prev) => ({
@@ -422,6 +454,14 @@ const confirmBooking = async () => {
   }
 
   const weightKg = (Number(shipment.weightGrams) / 1000).toFixed(2);
+  const totalWeight =
+  Number(shipment.weightGrams || 0) / 1000 +
+  (Array.isArray(shipment.additionalShipments)
+    ? shipment.additionalShipments.reduce(
+        (total, parcel) => total + Number(parcel.weight || 0),
+        0
+      )
+    : 0);
 const eligibleCouriers = courierResults.filter(
   (courier) =>
     courier.serviceable === true &&
@@ -597,13 +637,59 @@ const eligibleCouriers = courierResults.filter(
             <strong>{shipment.deliveryPincode}</strong>
           </div>
 
-          <h2>Parcel Details</h2>
+          <div className="parcel-details-section">
+  <div className="parcel-details-header">
+    <h2>Parcel Details</h2>
+    <span>
+      {1 + (Array.isArray(shipment.additionalShipments)
+        ? shipment.additionalShipments.length
+        : 0)} Parcels
+    </span>
+  </div>
 
-          <div className="charge-row">
-            <span>Parcel Weight</span>
-            <strong>{weightKg} kg</strong>
-          </div>
+  <div className="parcel-details-grid">
+    {[
+      {
+        itemName: shipment.itemName || 'Primary Parcel',
+        shipmentType: shipment.shipmentType,
+        weight: Number(shipment.weightGrams || 0) / 1000,
+        productValue: Number(shipment.productValue || 0),
+        riskType: shipment.riskType || 'OWNER_RISK',
+      },
+      ...(Array.isArray(shipment.additionalShipments)
+        ? shipment.additionalShipments
+        : []
+      ).map((parcel, index) => ({
+        itemName: parcel.itemName || `Additional Parcel ${index + 1}`,
+        shipmentType: parcel.shipmentType,
+        weight: Number(parcel.weight || 0),
+        productValue: Number(parcel.productValue || 0),
+        riskType: parcel.riskType || 'OWNER_RISK',
+      })),
+    ].map((parcel, index) => (
+      <div className="parcel-compact-card" key={index}>
+        <div className="parcel-card-heading">
+          <strong>
+            {index === 0 ? 'Primary Parcel' : `Additional ${index}`}
+          </strong>
+          <span>{parcel.weight.toFixed(2)} kg</span>
+        </div>
 
+        <div className="parcel-card-info">
+          <span>{parcel.itemName}</span>
+          <span>{parcel.shipmentType}</span>
+          <strong>₹{parcel.productValue.toFixed(2)}</strong>
+        </div>
+
+        <div className="parcel-card-risk">
+          {parcel.riskType === 'COURIER_RISK'
+  ? 'Carrier Risk'
+  : 'Owner Risk'}
+        </div>
+      </div>
+    ))}
+  </div>
+</div>
           <div style={{ marginTop: '30px' }}>
            
             
@@ -675,7 +761,7 @@ const eligibleCouriers = courierResults.filter(
 
 {quote.ownerRiskCharge > 0 && (
   <div className="charge-row">
-<span>Courier Risk Charge</span>
+<span>Carrier Risk Charge</span>
     <strong>₹{quote.ownerRiskCharge.toFixed(2)}</strong>
   </div>
 )}

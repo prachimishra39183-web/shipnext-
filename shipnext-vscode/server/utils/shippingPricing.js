@@ -541,7 +541,9 @@ function calculateDelhiveryB2B({
   if (!Number.isFinite(actual) || actual <= 0) {
     throw new Error('Valid actual shipment weight is required.');
   }
-
+if (actual < rates.minimumWeight) {
+  throw new Error('Delhivery B2B minimum weight is 20 kg.');
+}
   if (
     !Number.isFinite(l) || l <= 0 ||
     !Number.isFinite(b) || b <= 0 ||

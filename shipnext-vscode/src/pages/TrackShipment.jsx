@@ -44,6 +44,16 @@ setCourierTracking(data.courierTracking || null);
 setCourierTrackingError(data.courierTrackingError || '');
 
 console.log('SHIPNEXT SHIPMENT:', data.shipment);
+
+console.log('PRIMARY WEIGHT:', data.shipment.weightGrams);
+
+console.log(
+  'PARCEL WEIGHTS:',
+  data.shipment.parcels?.map(parcel => ({
+    id: parcel.id,
+    weightGrams: parcel.weightGrams,
+  }))
+);
 console.log('SHADOWFAX TRACKING RESPONSE:', data.courierTracking);
 console.log(
   'SHADOWFAX TRACKING EVENTS:',
@@ -94,6 +104,7 @@ const trackingEvents =
           location: scan.ScannedLocation || '',
         };
       })
+
     : shipment?.courierPartner?.toUpperCase() === 'EKART'
     ? (
         Array.isArray(courierTracking?.track)
@@ -107,6 +118,60 @@ const trackingEvents =
           remarks: item.desc || item.status || '',
           location: item.location || '',
         }))
+
+    : shipment?.courierPartner?.toUpperCase() === 'SHIPPINGXPRESS'
+    ? (() => {
+        const response = courierTracking?.data || courierTracking || {};
+
+        const events =
+          response.tracking_details ||
+          response.events ||
+          response.track ||
+          response.data?.tracking_details ||
+          response.data?.events ||
+          response.data?.track ||
+          [];
+
+        const eventList = Array.isArray(events)
+          ? events
+          : events
+            ? [events]
+            : [];
+
+        return eventList.map((item) => ({
+          status:
+            item.status ||
+            item.current_status ||
+            item.activity ||
+            item.event ||
+            item.description ||
+            'Shipment update',
+
+          created:
+            item.created_at ||
+            item.date ||
+            item.datetime ||
+            item.timestamp ||
+            item.updated_at ||
+            item.ctime,
+
+          remarks:
+            item.remarks ||
+            item.description ||
+            item.message ||
+            item.activity ||
+            item.status ||
+            'Shipment status updated.',
+
+          location:
+            item.location ||
+            item.city ||
+            item.current_location ||
+            item.scan_location ||
+            '',
+        }));
+      })()
+
     : courierTracking?.tracking_details || [];
   return (
     <main className="sn-track-page">
@@ -227,15 +292,20 @@ const trackingEvents =
             <h3>Booking details</h3>
           </div>
 
-          <div className="sn-track-details-grid">
-            <div className="sn-track-detail">
-              <span>Shipment weight</span>
-              <strong>
-                {typeof shipment.weightGrams === 'number'
-                  ? `${(shipment.weightGrams / 1000).toFixed(2)} kg`
-                  : 'Not available'}
-              </strong>
-            </div>
+       <div className="sn-track-details-grid">
+  <div className="sn-track-detail">
+    <span>Shipment weight</span>
+ <strong>
+  {(
+    (shipment.parcels || []).reduce(
+      (total, parcel) =>
+        total + Number(parcel.weightGrams || 0),
+      0
+    ) / 1000
+  ).toFixed(2)} kg
+</strong>
+  </div>
+
 
             <div className="sn-track-detail">
               <span>Booking date</span>
@@ -255,7 +325,7 @@ const trackingEvents =
 
 {/* COURIER TRACKING TIMELINE */}
 {/* COURIER TRACKING TIMELINE */}
-{['SHADOWFAX', 'DELHIVERY', 'EKART', 'SKYKING'].includes(
+{['SHADOWFAX', 'DELHIVERY', 'EKART', 'SKYKING', 'SHIPPINGXPRESS'].includes(
   shipment.courierPartner?.toUpperCase()
 ) && (
   <div className="sn-live-tracking">
@@ -269,7 +339,9 @@ const trackingEvents =
       </div>
 
       <span className="sn-live-badge">
-  {shipment.courierPartner?.toUpperCase()}
+  {shipment.courierPartner?.toUpperCase() === 'SHIPPINGXPRESS'
+  ? 'SHIPPINGXPRESS B2B'
+  : shipment.courierPartner?.toUpperCase()}
 </span>
     </div>
 

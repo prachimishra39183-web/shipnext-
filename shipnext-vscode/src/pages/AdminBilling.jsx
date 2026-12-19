@@ -16,7 +16,7 @@ import './AdminBilling.css';
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 function AdminBilling() {
-  const { pricingView } = useOutletContext();
+  const { pricingView, refreshKey } = useOutletContext();
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');

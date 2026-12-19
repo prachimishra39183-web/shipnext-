@@ -193,15 +193,23 @@ function AdminSidebar({ mobileMenuOpen = false, setMobileMenuOpen = () => {} }) 
             <span>View Website</span>
             <ArrowUpRight size={14} className="sn-admin-external-icon" />
           </Link>
+             <button
+  type="button"
+  className="sn-admin-bottom-link sn-admin-logout"
+  onClick={() => {
+    localStorage.removeItem('shipnextToken');
+    localStorage.removeItem('shipnextUser');
+    localStorage.removeItem('shipnextDraftId');
 
-          <Link
-            to="/login"
-            className="sn-admin-bottom-link sn-admin-logout"
-            onClick={closeMobileMenu}
-          >
-            <LogOut size={17} />
-            <span>Logout</span>
-          </Link>
+    sessionStorage.clear();
+
+    closeMobileMenu();
+    window.location.replace('/login');
+  }}
+>
+  <LogOut size={17} />
+  <span>Logout</span>
+</button>
 
           <p className="sn-admin-version">
             SHIPNEXT ADMIN • CONTROL CENTRE

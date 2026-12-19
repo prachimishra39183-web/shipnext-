@@ -563,3 +563,85 @@ a.charges-edit[href="/wallet"]:hover {
     scroll-behavior: auto !important;
   }
 }
+.parcel-details-section {
+  margin-top: 20px;
+}
+
+.parcel-details-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.parcel-details-header h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.parcel-details-header > span {
+  font-size: 11px;
+  padding: 5px 10px;
+  border-radius: 20px;
+  background: #fff1ed;
+  color: #ff4b2b;
+  font-weight: 700;
+}
+
+.parcel-details-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.parcel-compact-card {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.parcel-card-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #1e293b;
+}
+
+.parcel-card-heading span {
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.parcel-card-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 9px;
+  margin-top: 8px;
+  font-size: 11px;
+  color: #64748b;
+}
+
+.parcel-card-info strong {
+  color: #1e293b;
+}
+
+.parcel-card-risk {
+  display: inline-block;
+  margin-top: 9px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: #fff1ed;
+  color: #ff4b2b;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+@media (max-width: 600px) {
+  .parcel-details-grid {
+    grid-template-columns: 1fr;
+  }
+}

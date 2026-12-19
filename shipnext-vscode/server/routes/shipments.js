@@ -16,10 +16,12 @@ const {
 } = require('../integrations/shadowfax');
 
 const {
-  trackDelhiveryShipment,
+  checkServiceability: checkDelhiveryServiceability,
+  registerDelhiveryPickupLocation,
   createDelhiveryShipment,
   createDelhiveryHeavyShipment,
   generateDelhiveryLabel,
+  trackDelhiveryShipment,
 } = require('../integrations/delhivery');
 
 const {
@@ -233,6 +235,116 @@ return res.json({
     }
   }
 );
+
+
+function validateAdditionalShipments(shipments) {
+  if (shipments === undefined || shipments === null) {
+    return { error: null, data: [] };
+  }
+
+  if (!Array.isArray(shipments) || shipments.length > 20) {
+    return {
+      error: 'Invalid additional shipment list. Maximum 20 additional parcels allowed.',
+    };
+  }
+
+  const validCategories = [
+    'Clothes',
+    'Electronics',
+    'Accessories',
+    'Household Items',
+    'Gifts',
+    'Other',
+  ];
+
+  const normalized = [];
+
+  for (let i = 0; i < shipments.length; i++) {
+    const parcel = shipments[i];
+
+    if (!parcel || typeof parcel !== 'object' || Array.isArray(parcel)) {
+      return { error: `Additional parcel ${i + 1} is invalid.` };
+    }
+
+    const shipmentType = String(parcel.shipmentType || 'DOCUMENT')
+      .trim()
+      .toUpperCase();
+
+    const riskType = String(parcel.riskType || 'OWNER_RISK')
+      .trim()
+      .toUpperCase();
+
+    const productValue = Number(parcel.productValue);
+    const weight = Number(parcel.weight);
+    const quantity = Number(parcel.quantity || 1);
+
+    if (!['DOCUMENT', 'NON_DOCUMENT'].includes(shipmentType)) {
+      return { error: `Select a valid shipment type for parcel ${i + 1}.` };
+    }
+
+    if (!['COURIER_RISK', 'OWNER_RISK'].includes(riskType)) {
+      return { error: `Select a valid risk type for parcel ${i + 1}.` };
+    }
+
+    if (!Number.isFinite(productValue) || productValue <= 0) {
+      return { error: `Enter a valid shipment value for parcel ${i + 1}.` };
+    }
+
+    if (!Number.isFinite(weight) || weight < 0.5) {
+      return { error: `Parcel ${i + 1} must weigh at least 0.5 kg.` };
+    }
+
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      return { error: `Enter a valid quantity for parcel ${i + 1}.` };
+    }
+
+    const category =
+      shipmentType === 'NON_DOCUMENT' ? parcel.itemCategory : null;
+
+    if (
+      shipmentType === 'NON_DOCUMENT' &&
+      !validCategories.includes(category)
+    ) {
+      return { error: `Select a valid item category for parcel ${i + 1}.` };
+    }
+
+    const name =
+      shipmentType === 'DOCUMENT'
+        ? 'Document'
+        : String(parcel.itemName || '').trim();
+
+    if (shipmentType === 'NON_DOCUMENT' && !name) {
+      return { error: `Enter an item name for parcel ${i + 1}.` };
+    }
+
+    const description =
+      shipmentType === 'NON_DOCUMENT'
+        ? String(parcel.itemDescription || '').trim()
+        : null;
+
+    if (
+      shipmentType === 'NON_DOCUMENT' &&
+      category === 'Other' &&
+      !description
+    ) {
+      return { error: `Enter an item description for parcel ${i + 1}.` };
+    }
+
+    normalized.push({
+      shipmentType,
+      productValue,
+      riskType,
+      itemName: name,
+      itemCategory: category,
+      itemDescription: description,
+      quantity,
+      weight,
+    });
+  }
+
+  return { error: null, data: normalized };
+}
+
 // CUSTOMER-SPECIFIC SHIPPING QUOTE — NO DRAFT REQUIRED
 router.post(
   '/customer-quote',
@@ -288,7 +400,28 @@ router.post(
           message: 'Minimum shipment weight is 500 grams.',
         });
       }
+const additionalValidation = validateAdditionalShipments(
+  req.body.additionalShipments || []
+);
 
+if (additionalValidation.error) {
+  return res.status(400).json({
+    success: false,
+    message: additionalValidation.error,
+  });
+}
+
+const parcels = [
+  {
+    shipmentType: req.body.shipmentType || 'NON_DOCUMENT',
+    weight: weightKg,
+    productValue: Number(
+      req.body.shipmentValue ?? req.body.productValue ?? 0
+    ),
+    riskType: req.body.riskType || 'OWNER_RISK',
+  },
+  ...additionalValidation.data,
+];
 const paymentMode = String(
   req.body.paymentMode || 'PREPAID'
 ).toUpperCase();
@@ -552,199 +685,222 @@ if (!isCourierAssigned) {
           });
         }
 
-        const weightGrams = weightKg * 1000;
-
-        const applicableSlab = rateMaster.slabs.find(
-          slab =>
-            weightGrams > Number(slab.startsAfterWeightGrams) &&
-            weightGrams <= Number(slab.endsAtWeightGrams)
-        );
-
-        if (!applicableSlab) {
-          return res.status(400).json({
-            success: false,
-            message: 'No matching weight slab exists in your assigned Rate Master.',
-          });
-        }
-
-        const applicableZoneRate =
-          applicableSlab.zoneRates.find(
-            item => item.zone === deliveryZone
-          );
-
-        if (!applicableZoneRate) {
-          return res.status(400).json({
-            success: false,
-            message: `No rate is configured for delivery Zone ${deliveryZone}.`,
-          });
-        }
-
+        // Calculate shipping separately for every parcel.
         let shippingCharge = 0;
+        const parcelCharges = [];
 
-        if (rateMaster.slabCalculationMethod === 'CUMULATIVE') {
-          const slabsToCharge = rateMaster.slabs.filter(
+        for (let i = 0; i < parcels.length; i++) {
+          const parcel = parcels[i];
+          const parcelWeightGrams = Number(parcel.weight) * 1000;
+
+          const applicableSlab = rateMaster.slabs.find(
             slab =>
-              Number(slab.endsAtWeightGrams) <=
-              Number(applicableSlab.endsAtWeightGrams)
+              parcelWeightGrams > Number(slab.startsAfterWeightGrams) &&
+              parcelWeightGrams <= Number(slab.endsAtWeightGrams)
           );
 
-          for (const slab of slabsToCharge) {
-            const zoneRate = slab.zoneRates.find(
+          if (!applicableSlab) {
+            return res.status(400).json({
+              success: false,
+              message: `No matching weight slab exists for parcel ${i + 1} in your assigned Rate Master.`,
+            });
+          }
+
+          const applicableZoneRate =
+            applicableSlab.zoneRates.find(
               item => item.zone === deliveryZone
             );
 
-            if (!zoneRate) {
-              return res.status(400).json({
-                success: false,
-                message: `Zone ${deliveryZone} rate is missing in a cumulative weight slab.`,
-              });
-            }
-
-            shippingCharge += Number(zoneRate.rate);
+          if (!applicableZoneRate) {
+            return res.status(400).json({
+              success: false,
+              message: `No rate is configured for delivery Zone ${deliveryZone}, parcel ${i + 1}.`,
+            });
           }
-        } else {
-          shippingCharge = Number(applicableZoneRate.rate);
-        }
 
-        if (
-          !Number.isFinite(shippingCharge) ||
-          shippingCharge <= 0
-        ) {
-          return res.status(400).json({
-            success: false,
-            message: 'The assigned Rate Master has an invalid shipping rate.',
+          let parcelShippingCharge = 0;
+
+          if (rateMaster.slabCalculationMethod === 'CUMULATIVE') {
+            const slabsToCharge = rateMaster.slabs.filter(
+              slab =>
+                Number(slab.endsAtWeightGrams) <=
+                Number(applicableSlab.endsAtWeightGrams)
+            );
+
+            for (const slab of slabsToCharge) {
+              const zoneRate = slab.zoneRates.find(
+                item => item.zone === deliveryZone
+              );
+
+              if (!zoneRate) {
+                return res.status(400).json({
+                  success: false,
+                  message: `Zone ${deliveryZone} rate is missing in a cumulative weight slab.`,
+                });
+              }
+
+              parcelShippingCharge += Number(zoneRate.rate);
+            }
+          } else {
+            parcelShippingCharge = Number(applicableZoneRate.rate);
+          }
+
+          if (
+            !Number.isFinite(parcelShippingCharge) ||
+            parcelShippingCharge <= 0
+          ) {
+            return res.status(400).json({
+              success: false,
+              message: `Invalid shipping rate for parcel ${i + 1}.`,
+            });
+          }
+
+          shippingCharge += parcelShippingCharge;
+
+          parcelCharges.push({
+            parcelNumber: i + 1,
+            weight: Number(parcel.weight),
+            shippingCharge: Number(parcelShippingCharge.toFixed(2)),
           });
         }
 
-       // ================================================
-// CALCULATE GST — ONLY ON SHIPPING CHARGE
-// ================================================
+        shippingCharge = Number(shippingCharge.toFixed(2));
 
-const gstAmount = Number(
-  (shippingCharge * 0.18).toFixed(2)
-);
+        // GST is calculated once on combined shipping charges.
+        const gstAmount = Number(
+          (shippingCharge * 0.18).toFixed(2)
+        );
 
-// ================================================
-// CALCULATE COD CHARGE FROM RATE MASTER
-// ================================================
+        // COD fee is calculated once for the complete shipment.
+        let codFee = 0;
 
-let codFee = 0;
+        if (paymentMode === 'COD') {
+          const matchingCodRule = (rateMaster.codRules || []).find(rule =>
+            rule.enabled &&
+            codAmount >= Number(rule.minOrderValue) &&
+            (
+              rule.maxOrderValue == null ||
+              codAmount <= Number(rule.maxOrderValue)
+            )
+          );
 
-if (paymentMode === 'COD') {
-  const matchingCodRule = (rateMaster.codRules || []).find(rule =>
-    rule.enabled &&
-    codAmount >= Number(rule.minOrderValue) &&
-    (
-      rule.maxOrderValue == null ||
-      codAmount <= Number(rule.maxOrderValue)
-    )
-  );
+          if (matchingCodRule) {
+            codFee = matchingCodRule.type === 'FIXED'
+              ? Number(matchingCodRule.value)
+              : Number(
+                  (
+                    codAmount * Number(matchingCodRule.value) / 100
+                  ).toFixed(2)
+                );
+          }
+        }
 
-  if (matchingCodRule) {
-    codFee = matchingCodRule.type === 'FIXED'
-      ? Number(matchingCodRule.value)
-      : Number(
+        // Calculate risk protection separately for each parcel.
+        let ownerRiskCharge = 0;
+        let courierRiskCharge = 0;
+
+        for (const parcel of parcels) {
+          const productValue = Number(parcel.productValue);
+
+          const requestedRiskType = String(
+            parcel.riskType || 'OWNER_RISK'
+          ).toUpperCase();
+
+          const selectedRiskType =
+            requestedRiskType === 'COURIER_RISK'
+              ? 'COURIER'
+              : 'OWNER';
+
+          if (
+            !Number.isFinite(productValue) ||
+            productValue <= 0
+          ) {
+            continue;
+          }
+
+          const matchingRiskRule = (rateMaster.riskRules || []).find(rule =>
+            rule.enabled &&
+            rule.riskType === selectedRiskType &&
+            productValue >= Number(rule.minOrderValue)
+          );
+
+          if (!matchingRiskRule) {
+            continue;
+          }
+
+          const parcelRiskCharge =
+            matchingRiskRule.type === 'FIXED'
+              ? Number(matchingRiskRule.value)
+              : Number(
+                  (
+                    productValue *
+                    Number(matchingRiskRule.value) / 100
+                  ).toFixed(2)
+                );
+
+          if (selectedRiskType === 'OWNER') {
+            ownerRiskCharge += parcelRiskCharge;
+          } else {
+            courierRiskCharge += parcelRiskCharge;
+          }
+        }
+
+        codFee = Number(codFee.toFixed(2));
+        ownerRiskCharge = Number(ownerRiskCharge.toFixed(2));
+        courierRiskCharge = Number(courierRiskCharge.toFixed(2));
+
+        const riskCharge = Number(
+          (ownerRiskCharge + courierRiskCharge).toFixed(2)
+        );
+
+        const totalPayable = Number(
           (
-            codAmount * Number(matchingCodRule.value) / 100
+            shippingCharge +
+            gstAmount +
+            codFee +
+            riskCharge
           ).toFixed(2)
         );
-  }
-}
 
-// ================================================
-// CALCULATE COURIER / OWNER RISK PROTECTION
-// ================================================
+        return res.json({
+          success: true,
+          courier,
+          mode,
 
-const productValue = Number(
-  req.body.shipmentValue ?? req.body.productValue ?? 0
-);
+          weight: weightKg,
+          parcelCount: parcels.length,
+          parcelCharges,
 
-const requestedRiskType = String(
-  req.body.riskType || ''
-).toUpperCase();
+          shippingCharge,
+          base: shippingCharge,
 
-const selectedRiskType =
-  requestedRiskType === 'COURIER_RISK'
-    ? 'COURIER'
-    : requestedRiskType === 'OWNER_RISK'
-      ? 'OWNER'
-      : null;
+          gstRate: 18,
+          gstAmount,
 
-let riskCharge = 0;
+          paymentMode,
+          codAmount: paymentMode === 'COD' ? codAmount : 0,
+          codFee,
+          codCharge: codFee,
 
-if (
-  selectedRiskType &&
-  Number.isFinite(productValue) &&
-  productValue > 0
-) {
-  const matchingRiskRule = (rateMaster.riskRules || []).find(rule =>
-    rule.enabled &&
-    rule.riskType === selectedRiskType &&
-    productValue >= Number(rule.minOrderValue)
-  );
+          riskType: req.body.riskType || 'OWNER_RISK',
+          ownerRiskCharge,
+          courierRiskCharge,
 
-  if (matchingRiskRule) {
-    riskCharge = matchingRiskRule.type === 'FIXED'
-      ? Number(matchingRiskRule.value)
-      : Number(
-          (
-            productValue * Number(matchingRiskRule.value) / 100
-          ).toFixed(2)
-        );
-  }
-}
+          total: totalPayable,
+          totalPayable,
 
-// ================================================
-// FINAL PAYABLE AMOUNT
-// ================================================
+          additionalSlabs: 0,
+          additionalCharge: 0,
 
-codFee = Number(codFee.toFixed(2));
-riskCharge = Number(riskCharge.toFixed(2));
+          pricingBasis: 'RATE_MASTER',
+          rateMasterName: rateMaster.name,
+          deliveryZone,
+          slabCalculationMethod: rateMaster.slabCalculationMethod,
 
-const totalPayable = Number(
-  (
-    shippingCharge +
-    gstAmount +
-    codFee +
-    riskCharge
-  ).toFixed(2)
-);
-
-return res.json({
-  success: true,
-  courier,
-  mode,
-  weight: weightKg,
-
-  shippingCharge,
-  base: shippingCharge,
-
-  gstRate: 18,
-  gstAmount,
-
-  paymentMode,
-  codAmount: paymentMode === 'COD' ? codAmount : 0,
-  codFee,
-  codCharge: codFee,
-
-  riskType: requestedRiskType,
-  ownerRiskCharge: riskCharge,
-  courierRiskCharge: riskCharge,
-
-  total: totalPayable,
-  totalPayable,
-
-  additionalSlabs: 0,
-  additionalCharge: 0,
-
-  pricingBasis: 'RATE_MASTER',
-  rateMasterName: rateMaster.name,
-  deliveryZone,
-  slabCalculationMethod: rateMaster.slabCalculationMethod,
-
-  message: 'Your assigned shipping rate was calculated successfully.',
-});
+          message: 'Combined shipping rates calculated successfully.',
+        });
       }
+
 
       // No assigned Rate Master: use existing courier pricing.
       const rateResult = calculateCourierRate({
@@ -779,6 +935,8 @@ return res.json({
         courier,
         mode,
         weight: weightKg,
+          parcelCount: parcels.length,
+  parcelCharges,
         total: Number(shippingCharge),
         base: Number(shippingCharge),
         additionalSlabs: 0,
@@ -932,7 +1090,25 @@ if (
           message: 'Minimum shipment weight is 500 grams.',
         });
       }
+// Validate and prepare all parcels.
+const additionalValidation = validateAdditionalShipments(
+  req.body.additionalShipments || []
+);
 
+if (additionalValidation.error) {
+  return res.status(400).json({
+    success: false,
+    message: additionalValidation.error,
+  });
+}
+
+const parcels = [
+  {
+    shipmentType: draft.shipmentType || 'NON_DOCUMENT',
+    weight: weightKg,
+  },
+  ...additionalValidation.data,
+];
 // EKART SERVICEABILITY
 if (requestedCourier === 'EKART') {
   if (mode !== 'SURFACE') {
@@ -1096,6 +1272,70 @@ if (
             },
           },
         });
+
+
+// ================================================
+// CALCULATE RISK PROTECTION FOR ALL SAVED PARCELS
+// ================================================
+
+const riskRateMaster = customerRateAssignment?.rateMaster;
+
+const riskParcelInputs = [
+  {
+    productValue: Number(draft.productValue || 0),
+    riskType: String(draft.riskType || 'OWNER_RISK').toUpperCase(),
+  },
+  ...(Array.isArray(draft.additionalShipments)
+    ? draft.additionalShipments
+    : []
+  ).map(parcel => ({
+    productValue: Number(parcel.productValue || 0),
+    riskType: String(parcel.riskType || 'OWNER_RISK').toUpperCase(),
+  })),
+];
+
+let totalRiskCharge = 0;
+
+for (const parcel of riskParcelInputs) {
+  const selectedRiskType =
+    parcel.riskType === 'COURIER_RISK' ? 'COURIER' : 'OWNER';
+
+  const matchingRiskRule = (
+    riskRateMaster?.riskRules || []
+  ).find(rule =>
+    rule.enabled !== false &&
+    rule.riskType === selectedRiskType &&
+    parcel.productValue >= Number(rule.minOrderValue ?? 0)
+  );
+
+  let parcelRiskCharge = 0;
+
+  if (matchingRiskRule) {
+    parcelRiskCharge =
+      matchingRiskRule.type === 'FIXED'
+        ? Number(matchingRiskRule.value || 0)
+        : (
+            parcel.productValue *
+            Number(matchingRiskRule.value || 0)
+          ) / 100;
+  } else if (
+    !riskRateMaster &&
+    parcel.riskType === 'COURIER_RISK' &&
+    parcel.productValue > 500
+  ) {
+    parcelRiskCharge = parcel.productValue * 0.02;
+  }
+
+  totalRiskCharge += roundMoney(parcelRiskCharge);
+}
+
+totalRiskCharge = roundMoney(totalRiskCharge);
+
+console.log('PREPARED ALL-PARCEL RISK CHARGE:', {
+  parcelCount: riskParcelInputs.length,
+  totalRiskCharge,
+});
+
         const assignedCouriers =
   customerRateAssignment?.couriers.map(
     (item) => item.courierPartner
@@ -1202,15 +1442,14 @@ if (
             message: 'The assigned Rate Master has an invalid shipping rate.',
           });
         }
-   
-      const customerCharges = calculateCustomerCharges({
+       const customerCharges = calculateCustomerCharges({
   shippingCharge: Number(rateMasterShippingCharge),
   paymentMode,
   codAmount: draft.codAmount,
   courier: requestedCourier,
-  rateMaster: customerRateAssignment?.rateMaster || null,
-  riskType: draft.riskType,
-  productValue: draft.productValue,
+  courierRiskCharge: totalRiskCharge,
+  riskParcels: riskParcelInputs,
+  rateMaster,
 });
         // Save the customer's assigned Rate Master price
         await prisma.shipmentDraft.update({
@@ -1262,33 +1501,69 @@ if (
   slabCalculationMethod: rateMaster.slabCalculationMethod,
 });
       }
-      // CALCULATE ALL COURIER RATES USING NEW PRICING
-      const rateResult = calculateCourierRate({
-        courier: requestedCourier,
-        weight: weightKg,
-        deliveryZone,
-        pickupZone,
-        shipmentType: draft.shipmentType || 'NON_DOCUMENT',
-        mode,
-        length: Number(draft.length),
-        breadth: Number(draft.width),
-        height: Number(draft.height),
-      });
 
-      const shippingCharge =
-        typeof rateResult === 'number'
-          ? rateResult
-          : rateResult?.total ?? rateResult?.shippingCharge;
+// ================================================
+// CALCULATE SHIPPING CHARGE FOR EVERY PARCEL
+// ================================================
 
-      if (
-        !Number.isFinite(Number(shippingCharge)) ||
-        Number(shippingCharge) <= 0
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: `No applicable ${requestedCourier} rate is available for this shipment.`,
-        });
-      }
+let shippingCharge = 0;
+const parcelShippingBreakdown = [];
+
+for (let index = 0; index < parcels.length; index++) {
+  const parcel = parcels[index];
+
+  const parcelWeight = Number(parcel.weight);
+
+  if (!Number.isFinite(parcelWeight) || parcelWeight < 0.5) {
+    return res.status(400).json({
+      success: false,
+      message: `Invalid weight for parcel ${index + 1}.`,
+    });
+  }
+
+  const rateResult = calculateCourierRate({
+    courier: requestedCourier,
+    weight: parcelWeight,
+    deliveryZone,
+    pickupZone,
+    shipmentType: parcel.shipmentType || 'NON_DOCUMENT',
+    mode,
+    length: Number(parcel.length ?? draft.length),
+    breadth: Number(parcel.width ?? draft.width),
+    height: Number(parcel.height ?? draft.height),
+  });
+
+  const parcelCharge = Number(
+    typeof rateResult === 'number'
+      ? rateResult
+      : rateResult?.total ?? rateResult?.shippingCharge
+  );
+
+  if (!Number.isFinite(parcelCharge) || parcelCharge <= 0) {
+    return res.status(400).json({
+      success: false,
+      message: `No applicable ${requestedCourier} rate is available for parcel ${index + 1}.`,
+    });
+  }
+
+  shippingCharge = roundMoney(shippingCharge + parcelCharge);
+
+  parcelShippingBreakdown.push({
+    parcelNumber: index + 1,
+    weight: parcelWeight,
+    shippingCharge: roundMoney(parcelCharge),
+  });
+}
+
+shippingCharge = roundMoney(shippingCharge);
+
+console.log('ALL PARCEL SHIPPING CALCULATION:', {
+  draftId: draft.id,
+  parcelCount: parcels.length,
+  parcelShippingBreakdown,
+  totalShippingCharge: shippingCharge,
+});
+
 
       const pricingBasis = 'NEW_PRICING';
 
@@ -1322,15 +1597,15 @@ if (
         },
       });
 
-   const customerCharges = calculateCustomerCharges({
+  const customerCharges = calculateCustomerCharges({
   shippingCharge: Number(shippingCharge),
   paymentMode,
   codAmount: draft.codAmount,
   courier: requestedCourier,
-  rateMaster: customerRateAssignment?.rateMaster || null,
-  riskType: draft.riskType,
-  productValue: draft.productValue,
+  courierRiskCharge: totalRiskCharge,
+  riskParcels: riskParcelInputs,
 });
+
 return res.json({
   success: true,
   message: 'Shipping charge calculated successfully.',
@@ -1343,7 +1618,9 @@ return res.json({
   totalPayable: customerCharges.totalPayable,
 
   ...customerCharges,
-
+  ownerRiskCharge: totalRiskCharge,
+courierRiskCharge: totalRiskCharge,
+parcelShippingBreakdown,
   pricingBasis,
 });
 
@@ -1559,6 +1836,21 @@ if (
     message: 'Pickup city, delivery city, product name and valid product value are required.',
   });
 }
+
+// VALIDATE ADDITIONAL PARCELS
+const additionalParcelValidation = validateAdditionalShipments(
+  req.body.additionalShipments
+);
+
+if (additionalParcelValidation.error) {
+  return res.status(400).json({
+    success: false,
+    message: additionalParcelValidation.error,
+  });
+}
+
+const normalizedAdditionalShipments =
+  additionalParcelValidation.data;
 // VALIDATE SELECTED PICKUP LOCATION
 if (pickupLocationId) {
   const savedPickup = await prisma.pickupLocation.findFirst({
@@ -1600,6 +1892,8 @@ if (pickupLocationId) {
           preferredDeliveryDate: req.body.preferredDeliveryDate
             ? new Date(req.body.preferredDeliveryDate)
             : null,
+                
+            additionalShipments: normalizedAdditionalShipments,
 
           // Parcel details
           quantity: Number(req.body.quantity || 1),
@@ -1930,6 +2224,21 @@ router.put(
         productValueNumber > 500
           ? Number((productValueNumber * 0.02).toFixed(2))
           : 0;
+
+          // VALIDATE ADDITIONAL PARCELS
+const additionalParcelValidation = validateAdditionalShipments(
+  req.body.additionalShipments
+);
+
+if (additionalParcelValidation.error) {
+  return res.status(400).json({
+    success: false,
+    message: additionalParcelValidation.error,
+  });
+}
+
+const normalizedAdditionalShipments =
+  additionalParcelValidation.data;
 // VALIDATE SELECTED PICKUP LOCATION
 if (pickupLocationId) {
   const savedPickup = await prisma.pickupLocation.findFirst({
@@ -2007,6 +2316,8 @@ if (pickupLocationId) {
           preferredDeliveryDate: preferredDeliveryDate
             ? new Date(preferredDeliveryDate)
             : null,
+
+            additionalShipments: normalizedAdditionalShipments,
 
           quantity: Number(quantity || 1),
           length: length ? Number(length) : null,
@@ -2887,8 +3198,10 @@ router.get(
           deliveryCity: true,
 
           weightGrams: true,
-          productValue: true,
-          shipmentType: true,
+productValue: true,
+riskType: true,
+additionalShipments: true,
+shipmentType: true,
           itemCategory: true,
           itemName: true,
           itemDescription: true,
@@ -3075,6 +3388,79 @@ if (requestedCourier === 'SHADOWFAX') {
           });
 
             const weightKg = Number(draft.weightGrams) / 1000;
+
+// ================================================
+// LOAD AND VALIDATE ADDITIONAL PARCELS
+// ================================================
+
+const additionalParcels = Array.isArray(draft.additionalShipments)
+  ? draft.additionalShipments
+  : [];
+
+if (additionalParcels.length > 20) {
+  const error = new Error('Maximum 20 additional parcels are allowed.');
+  error.code = 'INVALID_PARCELS';
+  throw error;
+}
+
+for (let i = 0; i < additionalParcels.length; i++) {
+  const parcel = additionalParcels[i];
+  const parcelNumber = i + 2;
+
+  const parcelWeight = Number(parcel.weight);
+  const parcelValue = Number(parcel.productValue);
+  const parcelQuantity = Number(parcel.quantity || 1);
+
+  const parcelRiskType = String(
+    parcel.riskType || 'OWNER_RISK'
+  ).toUpperCase();
+
+  if (!['DOCUMENT', 'NON_DOCUMENT'].includes(parcel.shipmentType)) {
+    throw Object.assign(
+      new Error(`Invalid shipment type for parcel ${parcelNumber}.`),
+      { code: 'INVALID_PARCELS' }
+    );
+  }
+
+  if (!Number.isFinite(parcelWeight) || parcelWeight < 0.5) {
+    throw Object.assign(
+      new Error(`Parcel ${parcelNumber} must weigh at least 0.5 kg.`),
+      { code: 'INVALID_PARCELS' }
+    );
+  }
+
+  if (!Number.isFinite(parcelValue) || parcelValue <= 0) {
+    throw Object.assign(
+      new Error(`Enter a valid value for parcel ${parcelNumber}.`),
+      { code: 'INVALID_PARCELS' }
+    );
+  }
+
+  if (!['OWNER_RISK', 'COURIER_RISK'].includes(parcelRiskType)) {
+    throw Object.assign(
+      new Error(`Invalid risk type for parcel ${parcelNumber}.`),
+      { code: 'INVALID_PARCELS' }
+    );
+  }
+
+  if (!Number.isInteger(parcelQuantity) || parcelQuantity < 1) {
+    throw Object.assign(
+      new Error(`Invalid quantity for parcel ${parcelNumber}.`),
+      { code: 'INVALID_PARCELS' }
+    );
+  }
+
+  if (
+    parcel.shipmentType === 'NON_DOCUMENT' &&
+    (!String(parcel.itemName || '').trim() || !parcel.itemCategory)
+  ) {
+    throw Object.assign(
+      new Error(`Complete item details for parcel ${parcelNumber}.`),
+      { code: 'INVALID_PARCELS' }
+    );
+  }
+}
+
 
 if (!Number.isFinite(weightKg) || weightKg < 0.5) {
   const error = new Error('Minimum shipment weight is 500 grams.');
@@ -3267,11 +3653,33 @@ const customerRateAssignment =
     },
   });
 
-let shippingCharge = 0;
+
+// =====================================================
+// CALCULATE SHIPPING PRICE FOR EVERY PARCEL
+// =====================================================
+
+const rateMaster = customerRateAssignment?.rateMaster;
+
+const parcelInputs = [
+  {
+    shipmentType: draft.shipmentType || 'NON_DOCUMENT',
+    weightGrams: Number(draft.weightGrams),
+    length: Number(draft.length),
+    breadth: Number(draft.width),
+    height: Number(draft.height),
+  },
+  ...additionalParcels.map(parcel => ({
+    shipmentType: parcel.shipmentType,
+    weightGrams: Math.round(Number(parcel.weight) * 1000),
+    length: null,
+    breadth: null,
+    height: null,
+  })),
+];
+
 let pricingBasis = 'NEW_PRICING';
 
 if (customerRateAssignment) {
-  const rateMaster = customerRateAssignment.rateMaster;
   const now = new Date();
 
   if (
@@ -3290,110 +3698,157 @@ if (customerRateAssignment) {
     throw error;
   }
 
-  const weightGrams = Number(draft.weightGrams);
+  pricingBasis = 'RATE_MASTER';
+}
 
-  const applicableSlab = rateMaster.slabs.find(
-    slab =>
-      weightGrams > Number(slab.startsAfterWeightGrams) &&
-      weightGrams <= Number(slab.endsAtWeightGrams)
-  );
+const parcelShippingCharges = [];
 
-  if (!applicableSlab) {
-    const error = new Error(
-      'No matching weight slab exists in your assigned Rate Master.'
-    );
-    error.code = 'INVALID_SHIPPING_CHARGE';
-    throw error;
-  }
-
-  const applicableZoneRate =
-    applicableSlab.zoneRates.find(
-      item => item.zone === deliveryZone
-    );
-
-  if (!applicableZoneRate) {
-    const error = new Error(
-      `No rate is configured for delivery Zone ${deliveryZone}.`
-    );
-    error.code = 'INVALID_SHIPPING_CHARGE';
-    throw error;
-  }
+for (let i = 0; i < parcelInputs.length; i++) {
+  const parcel = parcelInputs[i];
+  const parcelNumber = i + 1;
+  const parcelWeightKg = parcel.weightGrams / 1000;
 
   if (
-    rateMaster.slabCalculationMethod === 'CUMULATIVE'
+    !Number.isFinite(parcelWeightKg) ||
+    parcelWeightKg < 0.5
   ) {
-    const slabsToCharge = rateMaster.slabs.filter(
+    const error = new Error(
+      `Invalid weight for parcel ${parcelNumber}.`
+    );
+    error.code = 'INVALID_WEIGHT';
+    throw error;
+  }
+
+  let parcelShippingCharge = 0;
+
+  if (rateMaster) {
+    const applicableSlab = rateMaster.slabs.find(
       slab =>
-        Number(slab.endsAtWeightGrams) <=
-        Number(applicableSlab.endsAtWeightGrams)
+        parcel.weightGrams >
+          Number(slab.startsAfterWeightGrams) &&
+        parcel.weightGrams <=
+          Number(slab.endsAtWeightGrams)
     );
 
-    for (const slab of slabsToCharge) {
-      const zoneRate = slab.zoneRates.find(
+    if (!applicableSlab) {
+      const error = new Error(
+        `No matching Rate Master weight slab exists for parcel ${parcelNumber}.`
+      );
+      error.code = 'INVALID_SHIPPING_CHARGE';
+      throw error;
+    }
+
+    const applicableZoneRate =
+      applicableSlab.zoneRates.find(
         item => item.zone === deliveryZone
       );
 
-      if (!zoneRate) {
-        const error = new Error(
-          `Zone ${deliveryZone} rate is missing in a cumulative weight slab.`
-        );
-        error.code = 'INVALID_SHIPPING_CHARGE';
-        throw error;
-      }
+    if (!applicableZoneRate) {
+      const error = new Error(
+        `No rate is configured for parcel ${parcelNumber} in delivery Zone ${deliveryZone}.`
+      );
+      error.code = 'INVALID_SHIPPING_CHARGE';
+      throw error;
+    }
 
-      shippingCharge += Number(zoneRate.rate);
+    if (
+      rateMaster.slabCalculationMethod === 'CUMULATIVE'
+    ) {
+      const slabsToCharge = rateMaster.slabs.filter(
+        slab =>
+          Number(slab.endsAtWeightGrams) <=
+          Number(applicableSlab.endsAtWeightGrams)
+      );
+
+      for (const slab of slabsToCharge) {
+        const zoneRate = slab.zoneRates.find(
+          item => item.zone === deliveryZone
+        );
+
+        if (!zoneRate) {
+          const error = new Error(
+            `Zone ${deliveryZone} rate is missing in a cumulative slab for parcel ${parcelNumber}.`
+          );
+          error.code = 'INVALID_SHIPPING_CHARGE';
+          throw error;
+        }
+
+        parcelShippingCharge += Number(zoneRate.rate);
+      }
+    } else {
+      parcelShippingCharge = Number(
+        applicableZoneRate.rate
+      );
     }
   } else {
-    shippingCharge = Number(applicableZoneRate.rate);
+    // Preserve existing courier pricing for each parcel.
+    // Do not reuse the primary parcel's dimensions for extras.
+    if (
+      requestedCourier === 'DELHIVERY' &&
+      parcelWeightKg >= 20 &&
+      !parcel.length
+    ) {
+      const error = new Error(
+        `Parcel ${parcelNumber} requires its own length, breadth and height for Delhivery B2B pricing.`
+      );
+      error.code = 'INVALID_SHIPPING_CHARGE';
+      throw error;
+    }
+
+    const rateResult = calculateCourierRate({
+      courier: requestedCourier,
+      weight: parcelWeightKg,
+      deliveryZone,
+      pickupZone,
+      shipmentType: parcel.shipmentType,
+      mode,
+      length: parcel.length,
+      breadth: parcel.breadth,
+      height: parcel.height,
+    });
+
+    parcelShippingCharge =
+      typeof rateResult === 'number'
+        ? rateResult
+        : Number(
+            rateResult?.total ??
+            rateResult?.shippingCharge
+          );
   }
 
-  pricingBasis = 'RATE_MASTER';
+  if (
+    !Number.isFinite(parcelShippingCharge) ||
+    parcelShippingCharge <= 0
+  ) {
+    const error = new Error(
+      `Unable to calculate shipping charge for parcel ${parcelNumber}.`
+    );
+    error.code = 'INVALID_SHIPPING_CHARGE';
+    throw error;
+  }
 
-  console.log('FINAL CUSTOMER RATE MASTER PRICE:', {
-    customerId,
-    rateMasterName: rateMaster.name,
-    deliveryZone,
-    weightGrams,
-    shippingCharge,
-  });
-
-} else {
-  // No assigned Rate Master: retain existing courier pricing.
-  const rateResult = calculateCourierRate({
-    courier: requestedCourier,
-    weight: weightKg,
-    deliveryZone,
-    pickupZone,
-    shipmentType: draft.shipmentType || 'NON_DOCUMENT',
-    mode,
-    length: Number(draft.length),
-    breadth: Number(draft.width),
-    height: Number(draft.height),
-  });
-
-  shippingCharge =
-    typeof rateResult === 'number'
-      ? rateResult
-      : Number(
-          rateResult?.total ??
-          rateResult?.shippingCharge
-        );
-}
-
-if (
-  !Number.isFinite(shippingCharge) ||
-  shippingCharge <= 0
-) {
-  const error = new Error(
-    'Unable to calculate a valid shipping charge.'
+  parcelShippingCharges.push(
+    Number(parcelShippingCharge.toFixed(2))
   );
-  error.code = 'INVALID_SHIPPING_CHARGE';
-  throw error;
 }
+
+const shippingCharge = Number(
+  parcelShippingCharges
+    .reduce((total, charge) => total + charge, 0)
+    .toFixed(2)
+);
 
 const charge = {
   total: shippingCharge,
 };
+
+console.log('MULTI-PARCEL SHIPPING PRICE:', {
+  courier: requestedCourier,
+  pricingBasis,
+  parcelShippingCharges,
+  totalShippingCharge: charge.total,
+});
+
 
 console.log('FINAL BOOKING PRICE:', {
   courier: requestedCourier,
@@ -3451,61 +3906,121 @@ if (!Number.isFinite(grossCharge) || grossCharge <= 0) {
 // VALIDATE RISK TYPE AND SHIPMENT VALUE
 // ================================================
 
+// ================================================
+// CALCULATE RISK PROTECTION FOR EVERY PARCEL
+// ================================================
+
+const riskParcelInputs = [
+  {
+    productValue: Number(draft.productValue || 0),
+    riskType: draft.riskType || 'OWNER_RISK',
+  },
+  ...additionalParcels.map(parcel => ({
+    productValue: Number(parcel.productValue),
+    riskType: parcel.riskType || 'OWNER_RISK',
+  })),
+];
+
+// Keep the primary parcel's risk type for the Shipment record.
 const normalizedRiskType = String(
-  draft.riskType || 'OWNER_RISK'
+  riskParcelInputs[0].riskType
 ).toUpperCase();
 
-if (!['COURIER_RISK', 'OWNER_RISK'].includes(normalizedRiskType)) {
-  const error = new Error('Invalid shipment risk type.');
-  error.code = 'INVALID_RISK_TYPE';
-  throw error;
+const parcelRiskDetails = [];
+
+for (let i = 0; i < riskParcelInputs.length; i++) {
+  const parcel = riskParcelInputs[i];
+  const parcelNumber = i + 1;
+
+  const parcelRiskType = String(
+    parcel.riskType
+  ).toUpperCase();
+
+  const parcelProductValue = Number(
+    parcel.productValue
+  );
+
+  if (
+    !['COURIER_RISK', 'OWNER_RISK'].includes(parcelRiskType)
+  ) {
+    const error = new Error(
+      `Invalid risk type for parcel ${parcelNumber}.`
+    );
+    error.code = 'INVALID_RISK_TYPE';
+    throw error;
+  }
+
+  if (
+    !Number.isFinite(parcelProductValue) ||
+    parcelProductValue <= 0
+  ) {
+    const error = new Error(
+      `Invalid shipment value for parcel ${parcelNumber}.`
+    );
+    error.code = 'INVALID_SHIPMENT_VALUE';
+    throw error;
+  }
+
+  const selectedRiskType =
+    parcelRiskType === 'COURIER_RISK'
+      ? 'COURIER'
+      : 'OWNER';
+
+  const matchingRiskRule = (
+    rateMaster?.riskRules || []
+  ).find(rule =>
+    rule.enabled &&
+    rule.riskType === selectedRiskType &&
+    parcelProductValue >= Number(rule.minOrderValue)
+  );
+
+  let parcelRiskCharge = 0;
+
+  if (matchingRiskRule) {
+    parcelRiskCharge =
+      matchingRiskRule.type === 'FIXED'
+        ? Number(matchingRiskRule.value)
+        : Number(
+            (
+              parcelProductValue *
+              Number(matchingRiskRule.value) /
+              100
+            ).toFixed(2)
+          );
+  } else if (
+    !rateMaster &&
+    parcelRiskType === 'COURIER_RISK'
+  ) {
+    parcelRiskCharge =
+      parcelProductValue > 500
+        ? Number((parcelProductValue * 0.02).toFixed(2))
+        : 0;
+  }
+
+  parcelRiskCharge = Number(
+    parcelRiskCharge.toFixed(2)
+  );
+
+  parcelRiskDetails.push({
+    riskType: parcelRiskType,
+    productValue: parcelProductValue,
+    ownerRiskCharge: parcelRiskCharge,
+  });
 }
 
-const productValue = Number(draft.productValue || 0);
-
-if (!Number.isFinite(productValue) || productValue <= 0) {
-  const error = new Error('Invalid shipment value.');
-  error.code = 'INVALID_SHIPMENT_VALUE';
-  throw error;
-}
-
-// ================================================
-// CALCULATE RISK PROTECTION
-// ================================================
-
-const selectedRiskType =
-  normalizedRiskType === 'COURIER_RISK'
-    ? 'COURIER'
-    : 'OWNER';
-
-const rateMaster = customerRateAssignment?.rateMaster;
-
-const matchingRiskRule = (rateMaster?.riskRules || []).find(rule =>
-  rule.enabled &&
-  rule.riskType === selectedRiskType &&
-  productValue >= Number(rule.minOrderValue)
+// Total risk charge across all parcels.
+const ownerRiskCharge = Number(
+  parcelRiskDetails
+    .reduce(
+      (total, parcel) => total + parcel.ownerRiskCharge,
+      0
+    )
+    .toFixed(2)
 );
 
-let ownerRiskCharge = 0;
+console.log('MULTI-PARCEL RISK BREAKDOWN:', parcelRiskDetails);
+console.log('TOTAL PARCEL RISK CHARGE:', ownerRiskCharge);
 
-if (matchingRiskRule) {
-  ownerRiskCharge =
-    matchingRiskRule.type === 'FIXED'
-      ? Number(matchingRiskRule.value)
-      : Number(
-          (
-            productValue * Number(matchingRiskRule.value) / 100
-          ).toFixed(2)
-        );
-} else if (!rateMaster && normalizedRiskType === 'COURIER_RISK') {
-  // Normal customer fallback only.
-  ownerRiskCharge =
-    productValue > 500
-      ? Number((productValue * 0.02).toFixed(2))
-      : 0;
-}
-
-ownerRiskCharge = Number(ownerRiskCharge.toFixed(2));
 
 // ================================================
 // VALIDATE COD AMOUNT
@@ -3725,7 +4240,11 @@ awbAssignedAt:
     ? new Date()
     : null,
 
-              courierPartner: selectedCourier,
+              courierPartner:
+  requestedCourier === 'DELHIVERY' &&
+  delhiveryAccountTypeForShipment === 'B2B'
+    ? 'SHIPPINGXPRESS'
+    : selectedCourier,
               ekartAccountType: ekartAccountTypeForShipment,
               delhiveryAccountType: delhiveryAccountTypeForShipment,
                processingDate: getProcessingDate(),
@@ -3771,6 +4290,66 @@ codRemittanceStatus: isCod ? 'REMITTANCE_PENDING' : null,
 codSettlementStatus: isCod ? 'PENDING' : null,
             },
           });
+          // ================================================
+// SAVE ALL PARCELS UNDER THE SAME SHIPMENT
+// ================================================
+
+const shipmentParcelRecords = [
+  // PRIMARY PARCEL
+  {
+    shipmentId: shipment.id,
+    shipmentType: draft.shipmentType || 'DOCUMENT',
+
+    itemName:
+      draft.itemName ||
+      (draft.shipmentType === 'DOCUMENT' ? 'Document' : null),
+
+    itemCategory: draft.itemCategory || null,
+    itemDescription: draft.itemDescription || null,
+
+    quantity: Number(draft.quantity || 1),
+    weightGrams: Number(draft.weightGrams),
+    productValue: Number(draft.productValue),
+
+    riskType: String(
+      draft.riskType || 'OWNER_RISK'
+    ).toUpperCase(),
+
+    shippingCharge: parcelShippingCharges[0],
+    ownerRiskCharge: parcelRiskDetails[0].ownerRiskCharge,
+  },
+
+  // ADDITIONAL PARCELS
+  ...additionalParcels.map((parcel, index) => ({
+    shipmentId: shipment.id,
+    shipmentType: parcel.shipmentType,
+
+    itemName: parcel.itemName || null,
+    itemCategory: parcel.itemCategory || null,
+    itemDescription: parcel.itemDescription || null,
+
+    quantity: Number(parcel.quantity || 1),
+    weightGrams: Math.round(Number(parcel.weight) * 1000),
+    productValue: Number(parcel.productValue),
+
+    riskType: String(
+      parcel.riskType || 'OWNER_RISK'
+    ).toUpperCase(),
+
+    shippingCharge: parcelShippingCharges[index + 1],
+    ownerRiskCharge:
+      parcelRiskDetails[index + 1].ownerRiskCharge,
+  })),
+];
+
+await tx.shipmentParcel.createMany({
+  data: shipmentParcelRecords,
+});
+
+console.log('SAVED SHIPMENT PARCELS:', {
+  shipmentId: shipment.id,
+  parcelCount: shipmentParcelRecords.length,
+});
 
 if (requestedCourier === 'SKYKING') {
   await tx.skykingDocket.update({
@@ -4112,18 +4691,124 @@ console.log('DELHIVERY ACCOUNT TYPE DEBUG:', {
 });
 let delhiveryResult;
 
-if (accountType === 'B2C') {
-  console.log('Booking through Delhivery B2C');
+if (accountType === 'B2C' || accountType === 'B2C_HEAVY') {
+  console.log('Booking through Delhivery:', accountType);
 
-  delhiveryResult = await createDelhiveryShipment(
-    delhiveryPayload
-  );
-} else if (accountType === 'B2C_HEAVY') {
-  console.log('Booking through Delhivery B2C Heavy');
+  if (!draft.pickupLocationId) {
+    throw new Error(
+      'Please select a saved pickup location before booking.'
+    );
+  }
 
-  delhiveryResult = await createDelhiveryHeavyShipment(
-    delhiveryPayload
-  );
+  // Fetch customer's saved pickup address
+  const pickupLocation = await prisma.pickupLocation.findFirst({
+    where: {
+      id: draft.pickupLocationId,
+      userId: draft.customerId,
+      isActive: true,
+    },
+  });
+
+  if (!pickupLocation) {
+    throw new Error('Selected pickup location is invalid or inactive.');
+  }
+
+  // Determine return address
+  const returnAddress =
+    draft.sameRto === false
+      ? draft.rtoAddress
+      : pickupLocation.address;
+
+  const returnCity =
+    draft.sameRto === false
+      ? draft.rtoCity
+      : pickupLocation.city;
+
+  const returnPincode =
+    draft.sameRto === false
+      ? draft.rtoPincode
+      : pickupLocation.pincode;
+
+  if (!returnAddress || !returnCity || !returnPincode) {
+    throw new Error('Complete return address details are required.');
+  }
+
+  // Check whether this pickup location is already registered
+  let pickupRegistration =
+    await prisma.delhiveryPickupRegistration.findUnique({
+      where: {
+        pickupLocationId_accountType: {
+          pickupLocationId: pickupLocation.id,
+          accountType,
+        },
+      },
+    });
+
+  // Register with Delhivery if not already registered
+  if (
+    !pickupRegistration ||
+    pickupRegistration.status !== 'REGISTERED' ||
+    !pickupRegistration.warehouseName
+  ) {
+    const warehouseName =
+      `SN-${pickupLocation.id.replace(/-/g, '').slice(0, 20)}-${accountType}`;
+
+    const registrationResponse =
+      await registerDelhiveryPickupLocation(
+        {
+          name: warehouseName,
+          phone: pickupLocation.phone,
+          pincode: pickupLocation.pincode,
+          address: pickupLocation.address,
+          city: pickupLocation.city,
+          returnAddress,
+          returnCity,
+          returnPincode,
+        },
+        accountType
+      );
+
+    console.log(
+      'Delhivery pickup registration response:',
+      JSON.stringify(registrationResponse, null, 2)
+    );
+
+    pickupRegistration =
+      await prisma.delhiveryPickupRegistration.upsert({
+        where: {
+          pickupLocationId_accountType: {
+            pickupLocationId: pickupLocation.id,
+            accountType,
+          },
+        },
+        create: {
+          pickupLocationId: pickupLocation.id,
+          accountType,
+          warehouseName,
+          status: 'REGISTERED',
+          registeredAt: new Date(),
+        },
+        update: {
+          warehouseName,
+          status: 'REGISTERED',
+          error: null,
+          registeredAt: new Date(),
+        },
+      });
+  }
+
+  // Create shipment using the registered customer pickup address
+  delhiveryResult =
+    accountType === 'B2C'
+      ? await createDelhiveryShipment(
+          delhiveryPayload,
+          pickupRegistration.warehouseName
+        )
+      : await createDelhiveryHeavyShipment(
+          delhiveryPayload,
+          pickupRegistration.warehouseName
+        );
+
 } else if (accountType === 'B2B') {
   console.log('Booking through ShippingXpress B2B');
 
@@ -4137,57 +4822,78 @@ if (accountType === 'B2C') {
   delhiveryResult = await createShippingXpressOrder(
     shippingXpressPayload
   );
+
 } else {
   throw new Error(
     `Invalid Delhivery account type: ${accountType}`
   );
 }
-
 console.log(
   'Delhivery REST API response:',
   JSON.stringify(delhiveryResult, null, 2)
 );
+if (accountType === 'B2B') {
+  // ShippingXpress confirms booking without generating an AWB.
+  if (
+    delhiveryResult?.status !== true ||
+    !delhiveryResult?.data?.order_id
+  ) {
+    throw new Error(
+      delhiveryResult?.message ||
+      'ShippingXpress booking was not confirmed.'
+    );
+  }
 
-// Extract AWB from Delhivery's shipment creation response.
-const delhiveryAwb =
-  delhiveryResult?.packages?.[0]?.waybill ||
-  delhiveryResult?.waybill ||
-  delhiveryResult?.awb ||
-  delhiveryResult?.awb_number;
+  console.log('ShippingXpress booking successfully confirmed:', {
+    shipNextTrackingId: result.shipment.trackingId,
+    shippingXpressOrderId: delhiveryResult.data.order_id,
+  });
 
-if (!delhiveryAwb) {
-  console.error(
-    'Delhivery did not return an AWB:',
-    JSON.stringify(delhiveryResult, null, 2)
-  );
+  result.shipment = await prisma.shipment.update({
+    where: { id: result.shipment.id },
+    data: {
+      courierPartner: 'SHIPPINGXPRESS',
+      courierAwb: null,
+      awbAssignedAt: null,
+      status: 'CONFIRMED',
+    },
+  });
 
-  throw new Error(
-    delhiveryResult?.rmk ||
-    delhiveryResult?.message ||
-    'Delhivery did not return an AWB. Check the order before retrying.'
-  );
+} else {
+  // Direct Delhivery B2C and B2C Heavy bookings.
+  const delhiveryAwb =
+    delhiveryResult?.packages?.[0]?.waybill ||
+    delhiveryResult?.waybill ||
+    delhiveryResult?.awb ||
+    delhiveryResult?.awb_number;
+
+  if (!delhiveryAwb) {
+    throw new Error(
+      delhiveryResult?.rmk ||
+      delhiveryResult?.message ||
+      'Delhivery did not return an AWB.'
+    );
+  }
+
+  result.shipment = await prisma.shipment.update({
+    where: { id: result.shipment.id },
+    data: {
+      courierAwb: String(delhiveryAwb),
+      awbAssignedAt: new Date(),
+      status: 'CONFIRMED',
+    },
+  });
+
+  try {
+    await generateDelhiveryLabel(String(delhiveryAwb));
+    console.log('Delhivery label generated successfully');
+  } catch (labelError) {
+    console.error(
+      'Delhivery label generation failed:',
+      labelError.message
+    );
+  }
 }
-
-// Save Delhivery AWB in ShipNext.
-result.shipment = await prisma.shipment.update({
-  where: { id: result.shipment.id },
-  data: {
-    courierAwb: String(delhiveryAwb),
-    awbAssignedAt: new Date(),
-    status: 'CONFIRMED',
-  },
-});
-// Generate official Delhivery shipping label
-try {
-  const delhiveryLabel = await generateDelhiveryLabel(
-    String(delhiveryAwb)
-  );
-
-  console.log('Delhivery label generated successfully');
-} catch (labelError) {
-  console.error('Delhivery label generation failed:', labelError.message);
-}
-
   } catch (delhiveryError) {
     console.error(
       'Delhivery live booking error:',
@@ -4734,7 +5440,6 @@ return res.status(201).json({
     }
   }
 );
-
 router.post(
   '/shippingxpress/track',
   authenticateToken,
@@ -4765,34 +5470,29 @@ router.post(
         });
       }
 
-      if (!shipment.courierAwb) {
-        return res.status(409).json({
-          success: false,
-          message: 'ShippingXpress AWB has not been assigned yet.',
-          trackingId: shipment.trackingId,
-        });
-      }
-
+      // ShippingXpress uses the ShipNext tracking ID as order_id.
       const trackingResult =
-        await trackShippingXpressOrder(shipment.courierAwb);
+        await getShippingXpressOrderDetails(
+          shipment.trackingId
+        );
 
       return res.json({
         success: true,
         trackingId: shipment.trackingId,
-        awbNumber: shipment.courierAwb,
+        courier: 'SHIPPINGXPRESS',
         tracking: trackingResult,
       });
+
     } catch (error) {
       console.error('ShippingXpress tracking error:', error);
 
       return res.status(502).json({
         success: false,
-        message: 'Unable to fetch ShippingXpress tracking.',
+        message: 'Unable to fetch ShippingXpress order details.',
       });
     }
   }
 );
-
 router.post(
   '/shippingxpress/order-details',
   authenticateToken,
@@ -6123,11 +6823,47 @@ if (
       'Unable to fetch the latest Skyking tracking update.';
   }
 }
+// Fetch live order details from ShippingXpress B2B.
+// ShippingXpress does not generate an AWB.
+// ShipNext tracking ID is used as its order_id.
+if (
+  shipment.courierPartner?.toUpperCase() === 'SHIPPINGXPRESS'
+) {
+  try {
+    console.log('FETCHING SHIPPINGXPRESS ORDER DETAILS:', {
+      trackingId: shipment.trackingId,
+      orderId: shipment.trackingId,
+    });
+
+    courierTracking = await getShippingXpressOrderDetails(
+      shipment.trackingId
+    );
+
+    console.log(
+      'SHIPPINGXPRESS ORDER DETAILS RESPONSE:',
+      JSON.stringify(courierTracking, null, 2)
+    );
+
+  } catch (error) {
+    console.error(
+      'ShippingXpress tracking error:',
+      error.message
+    );
+
+    courierTrackingError =
+      'Unable to fetch the latest ShippingXpress order details. Please try again later.';
+  }
+}
+const trackedShipment = await prisma.shipment.findUnique({
+  where: { trackingId },
+  include: {
+    parcels: true,
+  },
+});
+
 return res.json({
   success: true,
-  shipment: await prisma.shipment.findUnique({
-    where: { trackingId },
-  }),
+  shipment: trackedShipment,
   courierTracking,
   courierTrackingError,
 });

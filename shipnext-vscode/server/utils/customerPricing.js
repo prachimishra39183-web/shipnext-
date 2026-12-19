@@ -1,6 +1,7 @@
 
 const roundMoney = (amount) =>
   Math.round((Number(amount) + Number.EPSILON) * 100) / 100;
+
 function calculateCustomerCharges({
   shippingCharge,
   paymentMode,
@@ -10,6 +11,7 @@ function calculateCustomerCharges({
   rateMaster = null,
   riskType = 'OWNER_RISK',
   productValue = 0,
+    riskParcels = [],
 }) {
   const shipping = Number(shippingCharge);
   const mode = String(paymentMode || '').toUpperCase();
@@ -81,34 +83,62 @@ function calculateCustomerCharges({
   // ================================================
   // COURIER RISK PROTECTION
   // ================================================
+  // ================================================
+  // COURIER RISK PROTECTION — ALL PARCELS
+  // ================================================
+
+  const parcelsForRisk = riskParcels.length
+    ? riskParcels
+    : [{ riskType, productValue }];
 
   let finalCourierRiskCharge = 0;
 
-  if (normalizedRiskType === 'COURIER_RISK') {
-    if (rateMaster) {
-      const matchingRiskRule = (rateMaster.riskRules || []).find(rule =>
-        rule.enabled &&
-        ['COURIER', 'COURIER_RISK'].includes(
-          String(rule.riskType).toUpperCase()
-        ) &&
-        value >= Number(rule.minOrderValue)
-      );
+  const parcelRiskCharges = parcelsForRisk.map((parcel, index) => {
+    const parcelRiskType = String(
+      parcel.riskType || 'OWNER_RISK'
+    ).toUpperCase();
 
-      if (matchingRiskRule) {
-        finalCourierRiskCharge =
-          String(matchingRiskRule.type).toUpperCase() === 'FIXED'
-            ? Number(matchingRiskRule.value)
-            : roundMoney(
-                value * Number(matchingRiskRule.value) / 100
-              );
+    const parcelValue = Number(parcel.productValue || 0);
+
+    let charge = 0;
+
+    if (parcelRiskType === 'COURIER_RISK') {
+      if (rateMaster) {
+        const matchingRiskRule = (rateMaster.riskRules || []).find(rule =>
+          rule.enabled &&
+          ['COURIER', 'COURIER_RISK'].includes(
+            String(rule.riskType).toUpperCase()
+          ) &&
+          parcelValue >= Number(rule.minOrderValue)
+        );
+
+        if (matchingRiskRule) {
+          charge =
+            String(matchingRiskRule.type).toUpperCase() === 'FIXED'
+              ? Number(matchingRiskRule.value)
+              : roundMoney(
+                  parcelValue * Number(matchingRiskRule.value) / 100
+                );
+        }
+      } else {
+        charge = parcelValue > 500
+          ? roundMoney(parcelValue * 0.02)
+          : index === 0
+            ? Number(courierRiskCharge || 0)
+            : 0;
       }
-    } else {
-      // Normal customer fallback only.
-      finalCourierRiskCharge = value > 500
-        ? roundMoney(value * 0.02)
-        : Number(courierRiskCharge || 0);
     }
-  }
+
+    charge = roundMoney(charge);
+    finalCourierRiskCharge += charge;
+
+    return {
+      parcelNumber: index + 1,
+      riskType: parcelRiskType,
+      productValue: parcelValue,
+      courierRiskCharge: charge,
+    };
+  });
 
   finalCourierRiskCharge = roundMoney(finalCourierRiskCharge);
 
@@ -116,21 +146,22 @@ function calculateCustomerCharges({
   // FINAL TOTAL
   // ================================================
 
-  return {
-    paymentMode: mode,
-    shippingCharge: roundMoney(shipping),
-    courierRiskCharge: finalCourierRiskCharge,
-    gstRate: 18,
-    gstAmount,
-    codFee,
-    codAmount: mode === 'COD' ? roundMoney(cod) : 0,
-    totalPayable: roundMoney(
-      shipping +
-      gstAmount +
-      codFee +
-      finalCourierRiskCharge
-    ),
-  };
+ return {
+  paymentMode: mode,
+  shippingCharge: roundMoney(shipping),
+  courierRiskCharge: finalCourierRiskCharge,
+  parcelRiskCharges,
+  gstRate: 18,
+  gstAmount,
+  codFee,
+  codAmount: mode === 'COD' ? roundMoney(cod) : 0,
+  totalPayable: roundMoney(
+    shipping +
+    gstAmount +
+    codFee +
+    finalCourierRiskCharge
+  ),
+};
 }
 
 module.exports = {

@@ -422,21 +422,89 @@
    ACTIVITY LIST
 ========================================== */
 
-.rm-activity-list,
-.rm-history-list {
+.rm-activity-list
+ {
   display: flex;
   flex-direction: column;
 }
 
-.rm-activity-row,
-.rm-history-row {
+.rm-activity-row
+ {
   display: flex;
   align-items: center;
   gap: 14px;
   padding: 15px 5px;
   border-bottom: 1px solid #eff0f6;
 }
+.rm-history-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+}
 
+.rm-history-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid #eff0f6;
+  border-radius: 9px;
+  background: #ffffff;
+}
+
+.rm-history-row:last-child {
+  border-bottom: 1px solid #eff0f6;
+}
+
+.rm-history-icon {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 7px;
+}
+
+.rm-history-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.rm-history-main strong {
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rm-history-main p {
+  margin: 3px 0 0;
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rm-history-meta {
+  display: none;
+}
+
+@media (max-width: 1200px) {
+  .rm-history-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .rm-history-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .rm-history-list {
+    grid-template-columns: 1fr;
+  }
+}
 .rm-activity-row:last-child,
 .rm-history-row:last-child {
   border-bottom: none;
@@ -2090,4 +2158,160 @@
 
 .rm-risk-section .rm-cod-rule-card {
   border-color: rgba(255, 75, 44, 0.2);
+}
+/* ==========================================
+   RATE HISTORY - COMPACT 4 COLUMN GRID
+========================================== */
+
+.rm-history-panel {
+  padding: 18px;
+}
+
+.rm-history-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.rm-history-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid #e8eaf3;
+  border-radius: 9px;
+  background: #fafaff;
+}
+
+.rm-history-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #eeefff;
+  color: #6558c7;
+}
+
+.rm-history-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.rm-history-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.rm-history-main strong {
+  display: block;
+  overflow: hidden;
+  color: #35405f;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rm-history-main p {
+  margin: 3px 0 0;
+  overflow: hidden;
+  color: #9298aa;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rm-history-meta {
+  display: none;
+}
+
+@media (max-width: 1200px) {
+  .rm-history-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .rm-history-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .rm-history-list {
+    grid-template-columns: 1fr;
+  }
+}
+.rm-history-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.rm-history-row {
+  gap: 9px;
+  padding: 11px;
+  border-radius: 10px;
+}
+
+.rm-history-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+
+.rm-history-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.rm-history-main {
+  gap: 5px;
+}
+
+.rm-history-main strong {
+  font-size: 11px;
+}
+
+.rm-history-main p {
+  font-size: 11px;
+}
+
+.rm-history-meta {
+  gap: 3px;
+  padding: 7px 8px;
+}
+
+.rm-history-meta span,
+.rm-history-meta small,
+.rm-history-main > small {
+  font-size: 9px;
+}
+
+.rm-history-main > small:last-child {
+  padding-top: 5px;
+  font-size: 8px;
+}
+
+@media (max-width: 1200px) {
+  .rm-history-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .rm-history-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .rm-history-list {
+    grid-template-columns: 1fr;
+  }
 }

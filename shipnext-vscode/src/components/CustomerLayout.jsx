@@ -35,11 +35,16 @@ const [businessType, setBusinessType] = useState('B2C');
   );
 
   const handleLogout = () => {
-    sessionStorage.removeItem('shipnextToken');
-    sessionStorage.removeItem('shipnextUser');
+  localStorage.removeItem('shipnextToken');
+  localStorage.removeItem('shipnextUser');
+  localStorage.removeItem('shipnextDraftId');
 
-    navigate('/login', { replace: true });
-  };
+  sessionStorage.removeItem('shipnextToken');
+  sessionStorage.removeItem('shipnextUser');
+  sessionStorage.removeItem('shipnextDraftId');
+
+  window.location.replace('/login');
+};
 
   const navClass = ({ isActive }) =>
     `sn-customer-nav-link${isActive ? ' active' : ''}`;

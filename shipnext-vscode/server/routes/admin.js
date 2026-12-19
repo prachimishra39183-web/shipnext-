@@ -81,7 +81,8 @@ router.get(
     try {
       const businessType = getAdminBusinessType(req, res);
       if (!businessType) return;
-
+     
+ 
       const customers = await prisma.user.findMany({
      where: {
   role: 'CUSTOMER',
@@ -317,6 +318,7 @@ router.get(
     }
   }
 );
+
 // GET SHIPMENTS FOR SELECTED BUSINESS CATEGORY
 router.get(
   '/shipments',

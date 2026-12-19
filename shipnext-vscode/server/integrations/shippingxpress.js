@@ -49,7 +49,25 @@ async function shippingXpressRequest(endpoint, payload) {
 }
 
 async function createShippingXpressOrder(orderData) {
-  return shippingXpressRequest('/api/order/store', orderData);
+  console.log('ShippingXpress B2B booking request:', {
+    order_id: orderData.order_id,
+    weight: orderData.weight,
+    shipping_mode: orderData.shipping_mode,
+    pickup_pincode: orderData.pickup_location?.pincode,
+    delivery_pincode: orderData.customer?.zip_code,
+  });
+
+  const result = await shippingXpressRequest(
+    '/api/order/store',
+    orderData
+  );
+
+  console.log(
+    'ShippingXpress B2B booking response:',
+    JSON.stringify(result, null, 2)
+  );
+
+  return result;
 }
 
 async function trackShippingXpressOrder(awbNumber) {

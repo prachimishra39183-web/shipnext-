@@ -7,7 +7,7 @@ import './AdminWallet.css';
 
 function AdminWallet() {
     const navigate = useNavigate();
-    const { pricingView } = useOutletContext();
+   const { pricingView, refreshKey } = useOutletContext();
   const [wallets, setWallets] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [stats, setStats] = useState({

@@ -60,7 +60,7 @@ const getCourierEvents = (tracking) => {
   );
 };
 function AdminShipments() {
-  const { pricingView } = useOutletContext();
+ const { pricingView, refreshKey } = useOutletContext();
   const [shipments, setShipments] = useState([]);
   const navigate = useNavigate();
   const [stats, setStats] = useState({
@@ -125,10 +125,12 @@ const formatCurrency = (amount) =>
   }
 };
 useEffect(() => {
-  setLoading(true);
   fetchShipments();
-}, [pricingView]);
+}, [pricingView, refreshKey]);
 
+useEffect(() => {
+  setActiveStat('ALL');
+}, [pricingView]);
   const updateShipmentStatus = async (shipment, newStatus) => {
     if (shipment.status === newStatus) return;
 
@@ -208,15 +210,16 @@ const filteredShipments = useMemo(() => {
   const query = search.trim().toLowerCase();
 
   return shipments.filter(shipment => {
-    const matchesSearch =
-      !query ||
-      shipment.trackingId?.toLowerCase().includes(query) ||
-      shipment.docketNumber?.toLowerCase().includes(query) ||
-      shipment.customer?.name?.toLowerCase().includes(query) ||
-      shipment.customer?.email?.toLowerCase().includes(query) ||
-      shipment.pickupPincode?.includes(query) ||
-      shipment.deliveryPincode?.includes(query);
-
+   const matchesSearch =
+  !query ||
+  shipment.id?.toLowerCase().includes(query) ||
+  shipment.trackingId?.toLowerCase().includes(query) ||
+  shipment.docketNumber?.toLowerCase().includes(query) ||
+  shipment.customer?.name?.toLowerCase().includes(query) ||
+  shipment.customer?.email?.toLowerCase().includes(query) ||
+  shipment.pickupPincode?.toString().includes(query) ||
+  shipment.deliveryPincode?.toString().includes(query);
+  
     const matchesStatus =
       activeStat === 'ALL' ||
       shipment.status === activeStat;

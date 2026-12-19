@@ -218,6 +218,8 @@ ownerRiskCharge        Decimal           @default(0) @db.Decimal(12, 2)
   draft                  ShipmentDraft    @relation(fields: [draftId], references: [id])
   invoice                ShipmentInvoice?
   supportTickets         SupportTicket[]
+  parcels                ShipmentParcel[]
+  ewayBills              EWayBill[]
 
   @@index([customerId])
   @@index([status])
@@ -255,6 +257,7 @@ model ShipmentDraft {
   shippingMode           ShippingMode?
   itemCategory           String?
   itemDescription        String?
+  additionalShipments    Json?
   itemName               String?
   deliveryEmail          String?
 deliveryState          String?
@@ -510,6 +513,7 @@ model PickupLocation {
   updatedAt    DateTime @updatedAt
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   ekartRegistrations EkartPickupRegistration[]
+  delhiveryRegistrations DelhiveryPickupRegistration[]
 
   @@index([userId])
 }
@@ -1067,7 +1071,7 @@ model ShopifyOAuthState {
 model EkartPickupRegistration {
   id               String   @id @default(uuid())
   pickupLocationId String
-  accountType      String   // B2C or B2B
+  accountType      String
   alias            String?
   status           String   @default("PENDING")
   error            String?
@@ -1079,5 +1083,74 @@ model EkartPickupRegistration {
   pickupLocation   PickupLocation @relation(fields: [pickupLocationId], references: [id], onDelete: Cascade)
 
   @@unique([pickupLocationId, accountType])
+  @@index([status])
+}
+
+model ShipmentParcel {
+  id                 String   @id @default(uuid())
+  shipmentId         String
+
+  shipmentType       ShipmentType @default(DOCUMENT)
+  itemName           String?
+  itemCategory       String?
+  itemDescription    String?
+  quantity           Int      @default(1)
+
+  weightGrams        Int
+  productValue       Decimal  @db.Decimal(12, 2)
+  riskType           String   @default("OWNER_RISK")
+
+  shippingCharge     Decimal  @default(0) @db.Decimal(12, 2)
+  ownerRiskCharge    Decimal  @default(0) @db.Decimal(12, 2)
+
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  shipment           Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+
+  @@index([shipmentId])
+}
+model DelhiveryPickupRegistration {
+  id               String    @id @default(uuid())
+  pickupLocationId String
+  accountType      String // B2C or B2C_HEAVY
+  warehouseName    String?
+  status           String    @default("PENDING")
+  error            String?
+  registeredAt     DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  pickupLocation PickupLocation @relation(fields: [pickupLocationId], references: [id], onDelete: Cascade)
+
+  @@unique([pickupLocationId, accountType])
+  @@index([status])
+}
+
+model EWayBill {
+  id                String   @id @default(uuid())
+  shipmentId        String
+  ewayBillNumber    String   @unique
+  documentUrl       String?
+  originalName     String?
+mimeType         String?
+fileSize         Int?
+encryptedData    Bytes?
+encryptionIv     String?
+authTag          String?
+  validFrom         DateTime?
+  validUntil        DateTime?
+  invoiceNumber     String?
+  invoiceDate       DateTime?
+  status            String   @default("SUBMITTED")
+  verificationStatus String  @default("NOT_VERIFIED")
+  submittedAt       DateTime @default(now())
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  shipment          Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+
+  @@index([shipmentId])
   @@index([status])
 }

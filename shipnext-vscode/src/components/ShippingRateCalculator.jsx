@@ -94,14 +94,20 @@ function calculateCustomerCharges({
   paymentMode,
   codAmount = 0,
   courier,
+  riskCharge = 0,
 }) {
   const shipping = Number(shippingCharge);
   const mode = String(paymentMode || '').toUpperCase();
   const selectedCourier = String(courier || '').toUpperCase();
   const cod = Number(codAmount);
+  const risk = roundMoney(Number(riskCharge || 0));
 
   if (!Number.isFinite(shipping) || shipping <= 0) {
     throw new Error('Invalid shipping charge.');
+  }
+
+  if (!Number.isFinite(risk) || risk < 0) {
+    throw new Error('Invalid risk protection charge.');
   }
 
   if (!['PREPAID', 'COD'].includes(mode)) {
@@ -125,7 +131,10 @@ function calculateCustomerCharges({
       gstAmount,
       codFee: 0,
       codAmount: 0,
-      totalPayable: roundMoney(shipping + gstAmount),
+      ownerRiskCharge: risk,
+      totalPayable: roundMoney(
+        shipping + gstAmount + risk
+      ),
     };
   }
 
@@ -133,8 +142,10 @@ function calculateCustomerCharges({
     throw new Error('Please enter a valid COD amount.');
   }
 
-  // COD fee: ₹35 up to ₹2,000; 1.5% above ₹2,000.
-  const codFee = cod <= 2000 ? 35 : roundMoney(cod * 0.015);
+  const codFee = cod <= 2000
+    ? 35
+    : roundMoney(cod * 0.015);
+
   const roundedCodFee = roundMoney(codFee);
 
   return {
@@ -144,8 +155,9 @@ function calculateCustomerCharges({
     gstAmount,
     codFee: roundedCodFee,
     codAmount: roundMoney(cod),
+    ownerRiskCharge: risk,
     totalPayable: roundMoney(
-      shipping + gstAmount + roundedCodFee
+      shipping + gstAmount + roundedCodFee + risk
     ),
   };
 }
@@ -520,6 +532,7 @@ if (quoteRequests.length === 0) {
           );
 
           const data = await response.json();
+          
            console.log('COURIER QUOTE RESPONSE:', data);
           if (!response.ok || !data.success) {
             throw new Error(data.message || 'Quote unavailable');
@@ -768,8 +781,69 @@ return {
                     required
                   />
                 </div>
-              </div>
-             {/* COMPACT SHIPMENT RISK */}
+                           </div>
+
+              {/* PACKAGE DIMENSIONS - REQUIRED ABOVE 20 KG */}
+              {Number(shipmentWeight) > 20 && (
+                <div className="sn-package-dimensions">
+                  <div className="sn-package-dimensions-heading">
+                    <strong>Package Dimensions</strong>
+                   
+                  </div>
+
+                  <div className="sn-calc-pin-grid">
+                    <div className="sn-calc-field">
+                      <label htmlFor="calc-length">Length (cm)</label>
+                      <input
+                        id="calc-length"
+                        type="number"
+                        min="1"
+                        value={packageLength}
+                        onChange={(e) => {
+                          setPackageLength(e.target.value);
+                          setRateResults([]);
+                          setRateError('');
+                        }}
+                        required
+                      />
+                    </div>
+
+                    <div className="sn-calc-field">
+                      <label htmlFor="calc-width">Width (cm)</label>
+                      <input
+                        id="calc-width"
+                        type="number"
+                        min="1"
+                        value={packageWidth}
+                        onChange={(e) => {
+                          setPackageWidth(e.target.value);
+                          setRateResults([]);
+                          setRateError('');
+                        }}
+                        required
+                      />
+                    </div>
+
+                    <div className="sn-calc-field">
+                      <label htmlFor="calc-height">Height (cm)</label>
+                      <input
+                        id="calc-height"
+                        type="number"
+                        min="1"
+                        value={packageHeight}
+                        onChange={(e) => {
+                          setPackageHeight(e.target.value);
+                          setRateResults([]);
+                          setRateError('');
+                        }}
+                        required
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* COMPACT SHIPMENT RISK */}
 
 
                     {/* COMPACT SHIPMENT RISK DROPDOWN */}
@@ -788,7 +862,7 @@ return {
     }}
   >
     <option value="OWNER_RISK">Owner Risk</option>
-    <option value="COURIER_RISK">Courier Risk</option>
+    <option value="COURIER_RISK">Carrier Risk</option>
   </select>
 
   {riskType === 'COURIER_RISK' && (
@@ -987,7 +1061,10 @@ return {
                           pickupPincode,
                           deliveryPincode,
                           weight: shipmentWeight,
-                          shipmentValue,
+length: packageLength,
+width: packageWidth,
+height: packageHeight,
+shipmentValue,
                           selectedCourier: rate.courier,
                           selectedMode: rate.mode,
                           estimatedRate: Number(rate.totalPayable ?? rate.total),
@@ -1037,8 +1114,11 @@ paymentMode,
                           fromRateCalculator: false,
                           pickupPincode,
                           deliveryPincode,
-                          weight: shipmentWeight,
-                          shipmentValue,
+                         weight: shipmentWeight,
+length: packageLength,
+width: packageWidth,
+height: packageHeight,
+shipmentValue,
                           riskType,
 ownerRiskCharge: courierRiskCharge,
                           selectedCourier: 'EKART',

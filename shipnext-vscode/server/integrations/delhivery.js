@@ -168,12 +168,97 @@ async function checkServiceability(pincode) {
   );
 }
 
+
+async function registerDelhiveryPickupLocation(
+  {
+    name,
+    phone,
+    pincode,
+    address,
+    city,
+    email,
+    registeredName,
+    returnAddress,
+    returnCity,
+    returnPincode,
+    returnState,
+  },
+  accountType = 'B2C'
+) {
+  if (!name || !phone || !pincode || !address || !returnAddress) {
+    throw new Error('Required Delhivery warehouse details are missing.');
+  }
+
+  if (!/^\d{10}$/.test(String(phone).trim())) {
+    throw new Error('Invalid pickup phone number.');
+  }
+
+  if (!/^\d{6}$/.test(String(pincode).trim())) {
+    throw new Error('Invalid pickup pincode.');
+  }
+
+  const payload = {
+    name: String(name).trim(),
+    phone: String(phone).trim(),
+    pin: String(pincode).trim(),
+    address: String(address).trim(),
+    city: String(city || '').trim(),
+    country: 'India',
+    return_address: String(returnAddress).trim(),
+    return_city: String(returnCity || city || '').trim(),
+    return_pin: String(returnPincode || pincode).trim(),
+    return_state: String(returnState || '').trim(),
+    return_country: 'India',
+    ...(email ? { email: String(email).trim() } : {}),
+    ...(registeredName
+      ? { registered_name: String(registeredName).trim() }
+      : {}),
+  };
+
+  if (accountType === 'B2C_HEAVY') {
+    return delhiveryRequestWithToken(
+      DELHIVERY_HEAVY_BASE_URL,
+      '/api/backend/clientwarehouse/create/',
+      process.env.DELHIVERY_HEAVY_API_TOKEN,
+      'Token',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      }
+    );
+  }
+
+  if (accountType !== 'B2C') {
+    throw new Error('Invalid Delhivery pickup account type.');
+  }
+
+  return delhiveryRequest(
+    '/api/backend/clientwarehouse/create/',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+
 // CREATE DELHIVERY SHIPMENT
-async function createDelhiveryShipment(shipment) {
+
+async function createDelhiveryShipment(shipment, pickupWarehouseName) {
+  if (!pickupWarehouseName) {
+    throw new Error('Delhivery pickup warehouse name is required.');
+  }
+
   const payload = {
     shipments: [shipment],
     pickup_location: {
-      name: 'SHIPNEXT C2C',
+      name: pickupWarehouseName,
     },
   };
 
@@ -190,20 +275,19 @@ async function createDelhiveryShipment(shipment) {
     body: body.toString(),
   });
 }
-console.log('HEAVY API CONFIG CHECK:', {
-  warehouse: process.env.DELHIVERY_HEAVY_PICKUP_WAREHOUSE,
-  tokenConfigured: Boolean(process.env.DELHIVERY_HEAVY_API_TOKEN),
-  baseUrl: DELHIVERY_HEAVY_BASE_URL,
-});
 
-async function createDelhiveryHeavyShipment(shipment) {
+async function createDelhiveryHeavyShipment(shipment, pickupWarehouseName) {
+  if (!pickupWarehouseName) {
+    throw new Error('Delhivery pickup warehouse name is required.');
+  }
+
   const payload = {
     shipments: [shipment],
     pickup_location: {
-      name: 'SHIPNEXTHEAVY C2C',
+      name: pickupWarehouseName,
     },
   };
-  
+
   const body = new URLSearchParams({
     format: 'json',
     data: JSON.stringify(payload),
@@ -223,6 +307,8 @@ async function createDelhiveryHeavyShipment(shipment) {
     }
   );
 }
+  
+
 
 
  
@@ -359,6 +445,6 @@ module.exports = {
   createDelhiveryShipment,
   trackDelhiveryShipment,
   generateDelhiveryLabel,
-  
-createDelhiveryHeavyShipment,
+  createDelhiveryHeavyShipment,
+  registerDelhiveryPickupLocation,
 };

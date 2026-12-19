@@ -23,6 +23,12 @@ const settingsItems = [
   icon: Plug,
 },
   { id: 'tax', title: 'Tax Configuration', description: 'Manage GST and tax preferences.', icon: Receipt },
+  {
+  id: 'ewaybill',
+  title: 'E-Way Bill Management',
+  description: 'Manage E-Way Bills, shipment documents and validity details.',
+  icon: FileText,
+},
   { id: 'users', title: 'Users', description: 'Manage team members and their permissions.', icon: Users },
 ];
 
@@ -77,6 +83,20 @@ const [taxSettings, setTaxSettings] = useState({
 const [taxLoading, setTaxLoading] = useState(false);
 const [taxSaving, setTaxSaving] = useState(false);
 const [taxMessage, setTaxMessage] = useState('');
+// E-Way Bill Management
+const [ewayBills, setEwayBills] = useState([]);
+const [ewayShipments, setEwayShipments] = useState([]);
+const [ewayBillLoading, setEwayBillLoading] = useState(false);
+const [ewayBillSaving, setEwayBillSaving] = useState(false);
+const [ewayBillMessage, setEwayBillMessage] = useState('');
+const [ewayBillError, setEwayBillError] = useState('');
+
+const [ewayBillForm, setEwayBillForm] = useState({
+  shipmentId: '',
+  ewayBillNumber: '',
+  validUntil: '',
+  document: null,
+});
 const defaultInvoiceSettings = {
   invoiceTitle: 'TAX INVOICE',
   templateStyle: 'STANDARD',
@@ -121,6 +141,33 @@ const emptyPickupForm = {
 };
 
 const [pickupForm, setPickupForm] = useState(emptyPickupForm);
+// Fetch customer's E-Way Bills
+const getEwayBills = async () => {
+  try {
+    setEwayBillLoading(true);
+    setEwayBillError('');
+
+    const token = sessionStorage.getItem('shipnextToken');
+
+    const response = await fetch(`${API_URL}/api/eway-bills`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    const data = await response.json();
+
+    if (!response.ok || !data.success) {
+      throw new Error(data.message || 'Unable to load E-Way Bills.');
+    }
+
+    setEwayBills(data.ewayBills || []);
+  } catch (error) {
+    setEwayBillError(error.message);
+  } finally {
+    setEwayBillLoading(false);
+  }
+};
   const activeItem = settingsItems.find(
     item => item.id === activeSection
   );
@@ -673,6 +720,12 @@ useEffect(() => {
 useEffect(() => {
   if (activeSection === 'api') {
     getApiKeys();
+  }
+}, [activeSection]);
+
+useEffect(() => {
+  if (activeSection === 'ewaybill') {
+    getEwayBills();
   }
 }, [activeSection]);
 
@@ -1563,6 +1616,47 @@ const connectShopify = async (e) => {
     </div>
   </div>
   
+) : activeSection === 'ewaybill' ? (
+
+  <div className="ewaybill-settings-wrapper">
+    <div className="ewaybill-intro">
+      <h3>E-Way Bill Management</h3>
+      <p>
+        Submit your government-generated E-Way Bill details and securely
+        store the PDF against your ShipNext shipment.
+      </p>
+
+      <a
+        href="https://ewaybillgst.gov.in/"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Open Official E-Way Bill Portal ↗
+      </a>
+    </div>
+
+    <div className="ewaybill-form-card">
+      <h3>Submit E-Way Bill</h3>
+      <p>Link your E-Way Bill to an existing shipment.</p>
+
+      {/* Submission form will be added in the next step. */}
+    </div>
+
+    <div className="ewaybill-list-card">
+      <h3>Your Submitted E-Way Bills</h3>
+
+      {ewayBillLoading ? (
+        <p>Loading E-Way Bills...</p>
+      ) : ewayBillError ? (
+        <p>{ewayBillError}</p>
+      ) : ewayBills.length === 0 ? (
+        <p>No E-Way Bills submitted yet.</p>
+      ) : (
+        <p>{ewayBills.length} E-Way Bill record(s) found.</p>
+      )}
+    </div>
+  </div>
+
 ) : activeSection === 'channels' ? (
   <div className="channels-settings-wrapper">
 

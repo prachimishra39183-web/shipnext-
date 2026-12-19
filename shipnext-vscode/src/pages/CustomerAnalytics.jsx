@@ -1302,9 +1302,7 @@ const statusRows = [
     <p>Track your shipment performance and delivery operations.</p>
   </div>
 
-  <button className="ca-export-btn" onClick={exportShipments}>
-    Export Shipments
-  </button>
+  
 </header>
       <div className="ca-toolbar">
         <div className="ca-date-filter">
@@ -1628,116 +1626,187 @@ const statusRows = [
           <Section title="Shipment Location Map">
             <ShipmentMap shipments={filtered} />
           </Section>
+{/* RTO STATE PERFORMANCE AND INDIA HEATMAP */}
+<div className="ca-rto-map-city-row">
 
-          {/* EXISTING RTO CITY AND STATE MAP */}
-          <div className="ca-rto-map-city-row">
-            <Section title="RTO Performance by Delivery City">
-              <div className="ca-table-wrap ca-rto-section">
-                <table className="ca-rto-table">
-                  <thead>
-                    <tr>
-                      <th>Delivery City</th><th>Total</th><th>RTO</th><th>RTO %</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rtoCityData.length ? rtoCityData.map((item) => (
-                      <tr key={item.city} className={selectedRtoCity === item.city ? 'ca-rto-selected' : ''}>
-                        <td>
-                          <button type="button" className="ca-rto-city-btn" onClick={() => setSelectedRtoCity(item.city)}>
-                            {item.city}
-                          </button>
-                        </td>
-                        <td>{item.totalShipments}</td>
-                        <td>{item.rtoShipments}</td>
-                        <td>{item.rtoPercentage.toFixed(2)}%</td>
-                      </tr>
-                    )) : (
-                      <tr><td colSpan="4">No delivery location data available.</td></tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </Section>
+  {/* LEFT: STATE PERFORMANCE */}
+  <Section title="RTO Performance by Delivery State">
+    <div className="ca-table-wrap ca-rto-section">
+      <table className="ca-rto-table">
+        <thead>
+          <tr>
+            <th>Delivery State</th>
+            <th>Total Shipments</th>
+            <th>RTO Shipments</th>
+            <th>RTO %</th>
+          </tr>
+        </thead>
 
-            <Section title="India RTO Performance Heatmap">
-              <RtoIndiaMap
-                stateData={rtoStateData}
-                selectedState={selectedRtoState}
-                onSelectState={setSelectedRtoState}
-              />
-              {selectedRtoState && (
-                <div className="ca-rto-state-details">
-                  <h3>{selectedRtoState}</h3>
-                  {(() => {
-                    const item = rtoStateData.find((state) =>
-                      normalizeLocation(state.state) === normalizeLocation(selectedRtoState)
-                    );
-                    return item ? (
-                      <>
-                        <p>Total Shipments: {item.totalShipments}</p>
-                        <p>RTO Shipments: {item.rtoShipments}</p>
-                        <p>RTO Percentage: {item.rtoPercentage.toFixed(2)}%</p>
-                      </>
-                    ) : <p>No shipment data matched this state.</p>;
-                  })()}
-                  <button type="button" onClick={() => setSelectedRtoState('')}>
-                    Clear State Selection
+        <tbody>
+          {rtoStateData.length ? (
+            rtoStateData.map((item) => (
+              <tr
+                key={item.state}
+                className={
+                  selectedRtoState === item.state
+                    ? 'ca-rto-selected'
+                    : ''
+                }
+              >
+                <td>
+                  <button
+                    type="button"
+                    className="ca-rto-city-btn"
+                    onClick={() => setSelectedRtoState(item.state)}
+                  >
+                    {item.state}
                   </button>
-                </div>
-              )}
-            </Section>
-          </div>
-
-          {selectedRtoCity && (
-            <Section
-              title={`RTO Shipment Details — ${selectedRtoCity}`}
-              action={
-                <button type="button" className="ca-rto-clear" onClick={() => setSelectedRtoCity('')}>
-                  Clear Selection
-                </button>
-              }
-            >
-              <div className="ca-table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Tracking ID</th><th>Shipment Status</th>
-                      <th>RTO Record Status</th><th>RTO Records</th><th>Booking Date</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filtered.filter((shipment) => {
-                      const city = shipment.deliveryCity?.trim() ||
-                        shipment.deliveryAddress?.trim() ||
-                        'Location Not Available';
-                      return city === selectedRtoCity &&
-                        (getRtoRecords(shipment).length > 0 || getStatus(shipment).includes('RTO'));
-                    }).map((shipment) => {
-                      const records = getRtoRecords(shipment);
-                      return (
-                        <tr key={shipment.id}>
-                          <td>{shipment.trackingId || shipment.courierAwb || '—'}</td>
-                          <td>{getStatus(shipment).replace(/_/g, ' ')}</td>
-                          <td>{records.length ? records.map((record) => normalize(record.status).replace(/_/g, ' ')).join(', ') : 'No RTO record'}</td>
-                          <td>{records.length}</td>
-                          <td>{formatDate(getDate(shipment))}</td>
-                        </tr>
-                      );
-                    })}
-                    {!filtered.some((shipment) => {
-                      const city = shipment.deliveryCity?.trim() ||
-                        shipment.deliveryAddress?.trim() ||
-                        'Location Not Available';
-                      return city === selectedRtoCity &&
-                        (getRtoRecords(shipment).length > 0 || getStatus(shipment).includes('RTO'));
-                    }) && (
-                      <tr><td colSpan="5">No RTO shipments found for this location.</td></tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </Section>
+                </td>
+                <td>{item.totalShipments}</td>
+                <td>{item.rtoShipments}</td>
+                <td>{item.rtoPercentage.toFixed(2)}%</td>
+              </tr>
+            ))
+          ) : (
+            <tr>
+              <td colSpan="4">No delivery state data available.</td>
+            </tr>
           )}
+        </tbody>
+      </table>
+    </div>
+  </Section>
+
+  {/* RIGHT: INDIA STATE HEATMAP */}
+  <Section title="India RTO Performance Heatmap">
+    <RtoIndiaMap
+      stateData={rtoStateData}
+      selectedState={selectedRtoState}
+      onSelectState={setSelectedRtoState}
+    />
+
+    {selectedRtoState && (
+      <div className="ca-rto-state-details">
+        <h3>{selectedRtoState}</h3>
+
+        {(() => {
+          const item = rtoStateData.find(
+            (state) =>
+              normalizeLocation(state.state) ===
+              normalizeLocation(selectedRtoState)
+          );
+
+          return item ? (
+            <>
+              <p>Total Shipments: {item.totalShipments}</p>
+              <p>RTO Shipments: {item.rtoShipments}</p>
+              <p>RTO Percentage: {item.rtoPercentage.toFixed(2)}%</p>
+            </>
+          ) : (
+            <p>No shipment data matched this state.</p>
+          );
+        })()}
+
+        <button
+          type="button"
+          onClick={() => setSelectedRtoState('')}
+        >
+          Clear State Selection
+        </button>
+      </div>
+    )}
+  </Section>
+</div>
+
+{/* SELECTED STATE SHIPMENT DETAILS */}
+{selectedRtoState && (
+  <Section
+    title={`RTO Shipment Details — ${selectedRtoState}`}
+    action={
+      <button
+        type="button"
+        className="ca-rto-clear"
+        onClick={() => setSelectedRtoState('')}
+      >
+        Clear Selection
+      </button>
+    }
+  >
+    <div className="ca-table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Tracking ID</th>
+            <th>Shipment Status</th>
+            <th>RTO Record Status</th>
+            <th>RTO Records</th>
+            <th>Booking Date</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          {filtered
+            .filter((shipment) => {
+              const state = shipment.deliveryState?.trim();
+
+              return (
+                state &&
+                normalizeLocation(state) ===
+                  normalizeLocation(selectedRtoState) &&
+                (
+                  getRtoRecords(shipment).length > 0 ||
+                  getStatus(shipment).includes('RTO')
+                )
+              );
+            })
+            .map((shipment) => {
+              const records = getRtoRecords(shipment);
+
+              return (
+                <tr key={shipment.id}>
+                  <td>
+                    {shipment.trackingId || shipment.courierAwb || '—'}
+                  </td>
+                  <td>{getStatus(shipment).replace(/_/g, ' ')}</td>
+                  <td>
+                    {records.length
+                      ? records
+                          .map((record) =>
+                            normalize(record.status).replace(/_/g, ' ')
+                          )
+                          .join(', ')
+                      : 'No RTO record'}
+                  </td>
+                  <td>{records.length}</td>
+                  <td>{formatDate(getDate(shipment))}</td>
+                </tr>
+              );
+            })}
+
+          {!filtered.some((shipment) => {
+            const state = shipment.deliveryState?.trim();
+
+            return (
+              state &&
+              normalizeLocation(state) ===
+                normalizeLocation(selectedRtoState) &&
+              (
+                getRtoRecords(shipment).length > 0 ||
+                getStatus(shipment).includes('RTO')
+              )
+            );
+          }) && (
+            <tr>
+              <td colSpan="5">
+                No RTO shipments found for this state.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  </Section>
+)}
         </>
       )}
 
@@ -2241,50 +2310,53 @@ const statusRows = [
 <div className="ca-rto-map-city-row">
 
   {/* LEFT: CITY PERFORMANCE */}
-  <Section title="RTO Performance by Delivery City">
-    <div className="ca-table-wrap ca-rto-section">
-      <table className="ca-rto-table">
-        <thead>
-          <tr>
-            <th>Delivery Location</th>
-            <th>Total Shipments</th>
-            <th>RTO Shipments</th>
-            <th>RTO %</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rtoCityData.length > 0 ? (
-            rtoCityData.map((item) => (
-              <tr
-                key={item.city}
-                className={
-                  selectedRtoCity === item.city ? 'ca-rto-selected' : ''
-                }
-              >
-                <td>
-                  <button
-                    type="button"
-                    className="ca-rto-city-btn"
-                    onClick={() => setSelectedRtoCity(item.city)}
-                  >
-                    {item.city}
-                  </button>
-                </td>
-                <td>{item.totalShipments}</td>
-                <td>{item.rtoShipments}</td>
-                <td>{item.rtoPercentage.toFixed(2)}%</td>
-              </tr>
-            ))
-          ) : (
-            <tr>
-              <td colSpan="4">No delivery location data available.</td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-    </div>
-  </Section>
+ {/* LEFT: STATE PERFORMANCE */}
+<Section title="RTO Performance by Delivery State">
+  <div className="ca-table-wrap ca-rto-section">
+    <table className="ca-rto-table">
+      <thead>
+        <tr>
+          <th>Delivery State</th>
+          <th>Total Shipments</th>
+          <th>RTO Shipments</th>
+          <th>RTO %</th>
+        </tr>
+      </thead>
 
+      <tbody>
+        {rtoStateData.length > 0 ? (
+          rtoStateData.map((item) => (
+            <tr
+              key={item.state}
+              className={
+                selectedRtoState === item.state
+                  ? 'ca-rto-selected'
+                  : ''
+              }
+            >
+              <td>
+                <button
+                  type="button"
+                  className="ca-rto-city-btn"
+                  onClick={() => setSelectedRtoState(item.state)}
+                >
+                  {item.state}
+                </button>
+              </td>
+              <td>{item.totalShipments}</td>
+              <td>{item.rtoShipments}</td>
+              <td>{item.rtoPercentage.toFixed(2)}%</td>
+            </tr>
+          ))
+        ) : (
+          <tr>
+            <td colSpan="4">No delivery state data available.</td>
+          </tr>
+        )}
+      </tbody>
+    </table>
+  </div>
+</Section>
   {/* RIGHT: INDIA RTO HEATMAP */}
   <Section title="India RTO Heatmap">
     <RtoIndiaMap
@@ -2328,14 +2400,15 @@ const statusRows = [
 </div>
 
 {/* SELECTED CITY DETAILS — BELOW BOTH COLUMNS */}
-{selectedRtoCity && (
+{/* SELECTED STATE DETAILS — BELOW BOTH COLUMNS */}
+{selectedRtoState && (
   <Section
-    title={`RTO Shipment Details — ${selectedRtoCity}`}
+    title={`RTO Shipment Details — ${selectedRtoState}`}
     action={
       <button
         type="button"
         className="ca-rto-clear"
-        onClick={() => setSelectedRtoCity('')}
+        onClick={() => setSelectedRtoState('')}
       >
         Clear Selection
       </button>
@@ -2352,16 +2425,18 @@ const statusRows = [
             <th>Booking Date</th>
           </tr>
         </thead>
+
         <tbody>
           {filtered
             .filter((shipment) => {
-              const city =
-                shipment.deliveryCity?.trim() ||
+              const state =
+                shipment.deliveryState?.trim() ||
                 shipment.deliveryAddress?.trim() ||
                 'Location Not Available';
 
               return (
-                city === selectedRtoCity &&
+                normalizeLocation(state) ===
+                  normalizeLocation(selectedRtoState) &&
                 (
                   getRtoRecords(shipment).length > 0 ||
                   getStatus(shipment).includes('RTO')
@@ -2379,9 +2454,11 @@ const statusRows = [
                   <td>{getStatus(shipment).replace(/_/g, ' ')}</td>
                   <td>
                     {records.length
-                      ? records.map((record) =>
-                          normalize(record.status).replace(/_/g, ' ')
-                        ).join(', ')
+                      ? records
+                          .map((record) =>
+                            normalize(record.status).replace(/_/g, ' ')
+                          )
+                          .join(', ')
                       : 'No RTO record'}
                   </td>
                   <td>{records.length}</td>
@@ -2391,13 +2468,14 @@ const statusRows = [
             })}
 
           {!filtered.some((shipment) => {
-            const city =
-              shipment.deliveryCity?.trim() ||
+            const state =
+              shipment.deliveryState?.trim() ||
               shipment.deliveryAddress?.trim() ||
               'Location Not Available';
 
             return (
-              city === selectedRtoCity &&
+              normalizeLocation(state) ===
+                normalizeLocation(selectedRtoState) &&
               (
                 getRtoRecords(shipment).length > 0 ||
                 getStatus(shipment).includes('RTO')
@@ -2406,7 +2484,7 @@ const statusRows = [
           }) && (
             <tr>
               <td colSpan="5">
-                No RTO shipments found for this location.
+                No RTO shipments found for this state.
               </td>
             </tr>
           )}

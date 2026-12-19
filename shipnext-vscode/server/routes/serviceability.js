@@ -40,6 +40,9 @@ const {
 
 const {
   checkServiceability: checkDelhiveryServiceability,
+  registerDelhiveryPickupLocation,
+  createDelhiveryShipment,
+  createDelhiveryHeavyShipment,
 } = require('../integrations/delhivery');
 
 const {
@@ -50,6 +53,64 @@ const {
 
 const router = express.Router();
 
+function validateAdditionalShipments(shipments) {
+  if (!Array.isArray(shipments)) {
+    return {
+      error: 'Invalid additional parcel list.',
+      data: [],
+    };
+  }
+
+  if (shipments.length > 20) {
+    return {
+      error: 'You can add a maximum of 20 additional parcels.',
+      data: [],
+    };
+  }
+
+  const normalized = [];
+
+  for (let i = 0; i < shipments.length; i++) {
+    const parcel = shipments[i];
+
+    const weight = Number(parcel?.weight);
+    const productValue = Number(parcel?.productValue);
+    const quantity = Number(parcel?.quantity ?? 1);
+
+    if (!Number.isFinite(weight) || weight < 0.5) {
+      return {
+        error: `Additional parcel ${i + 1}: minimum weight is 0.5 kg.`,
+        data: [],
+      };
+    }
+
+    if (!Number.isFinite(productValue) || productValue <= 0) {
+      return {
+        error: `Additional parcel ${i + 1}: enter a valid product value.`,
+        data: [],
+      };
+    }
+
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      return {
+        error: `Additional parcel ${i + 1}: invalid quantity.`,
+        data: [],
+      };
+    }
+
+    normalized.push({
+      ...parcel,
+      weight,
+      productValue,
+      quantity,
+    });
+  }
+
+  return {
+    error: null,
+    data: normalized,
+  };
+}
 const VALID_MODES = ['AIR', 'SURFACE'];
 
 const COURIERS = [
@@ -1748,6 +1809,30 @@ if (
           message: 'Minimum shipment weight is 500 grams.',
         });
       }
+      // Validate and prepare additional parcels.
+const additionalValidation = validateAdditionalShipments(
+  req.body.additionalShipments || []
+);
+
+if (additionalValidation.error) {
+  return res.status(400).json({
+    success: false,
+    message: additionalValidation.error,
+  });
+}
+
+// Main parcel + additional parcels.
+const parcels = [
+  {
+    shipmentType: req.body.shipmentType || 'NON_DOCUMENT',
+    weight: weightKg,
+    productValue: Number(
+      req.body.shipmentValue ?? req.body.productValue ?? 0
+    ),
+    riskType: req.body.riskType || 'OWNER_RISK',
+  },
+  ...additionalValidation.data,
+];
 
       const isAirMode = mode === 'AIR';
 
@@ -1779,8 +1864,9 @@ if (
           blockedPincodes: courierBlocked,
         });
       }
-
-      // Verify courier PIN coverage.
+// Verify courier PIN coverage.
+let pickup;
+let delivery;
 
 if (courier === 'SHADOWFAX') {
   // Check Shadowfax using its live serviceability API.
@@ -1808,11 +1894,11 @@ if (courier === 'SHADOWFAX') {
       },
     });
 
-  const pickup = locationRecords.find(
+  pickup = locationRecords.find(
     item => item.pincode === pickupPincode
   );
 
-  const delivery = locationRecords.find(
+  delivery = locationRecords.find(
     item => item.pincode === deliveryPincode
   );
 
@@ -1826,21 +1912,20 @@ if (courier === 'SHADOWFAX') {
     });
   }
 }
-      // Skyking Air requires First Mile pickup
-      // and Last Mile delivery.
-      if (
-        isAirMode &&
-        (
-          pickup?.firstMile !== true ||
-          delivery?.lastMile !== true
-        )
-      ) {
-        return res.status(404).json({
-          success: false,
-          message: 'Skyking Air requires First Mile pickup and Last Mile delivery.',
-        });
-      }
 
+// Skyking Air requires First Mile pickup and Last Mile delivery.
+if (
+  isAirMode &&
+  (
+    pickup?.firstMile !== true ||
+    delivery?.lastMile !== true
+  )
+) {
+  return res.status(404).json({
+    success: false,
+    message: 'Skyking Air requires First Mile pickup and Last Mile delivery.',
+  });
+}
       // Verify Delhivery PIN codes using its live API.
       if (courier === 'DELHIVERY') {
         const [pickupStatus, deliveryStatus] =
@@ -1927,70 +2012,84 @@ if (!customerRateAssignment) {
 
   // Use the existing normal courier pricing engine.
  
-const rateResult = calculateCourierRate({
+
+  // Calculate normal courier pricing for every parcel.
+  let shippingCharge = 0;
+  const parcelCharges = [];
+
+  for (let i = 0; i < parcels.length; i++) {
+    const parcel = parcels[i];
+
+    const rateResult = calculateCourierRate({
+      courier,
+      weight: Number(parcel.weight),
+      zone: deliveryZone,
+      pickupZone,
+      deliveryZone,
+      shipmentType: parcel.shipmentType || 'NON_DOCUMENT',
+      mode,
+
+      // Dimensions are currently collected only for the main parcel.
+      length: i === 0 ? length : 0,
+      breadth: i === 0 ? breadth : 0,
+      height: i === 0 ? height : 0,
+    });
+
+    const parcelShippingCharge =
+      typeof rateResult === 'number'
+        ? rateResult
+        : Number(
+            rateResult?.total ??
+            rateResult?.shippingCharge ??
+            0
+          );
+
+    if (
+      !Number.isFinite(parcelShippingCharge) ||
+      parcelShippingCharge <= 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: `Unable to calculate a valid shipping rate for parcel ${i + 1}.`,
+      });
+    }
+
+    shippingCharge += parcelShippingCharge;
+
+    parcelCharges.push({
+      parcelNumber: i + 1,
+      weight: Number(parcel.weight),
+      shippingCharge: Number(parcelShippingCharge.toFixed(2)),
+    });
+  }
+
+  shippingCharge = Number(shippingCharge.toFixed(2));
+  const customerCharges = calculateCustomerCharges({
+  shippingCharge,
+  paymentMode,
+  codAmount,
   courier,
-  weight: weightKg,
-  zone: deliveryZone,
-  pickupZone,
-  deliveryZone,
-  shipmentType,
-  mode,
-  length,
-  breadth,
-  height,
+
+  riskParcels: parcels.map(parcel => ({
+    riskType: parcel.riskType,
+    productValue: Number(parcel.productValue || 0),
+  })),
 });
 
-// Support both numeric and object-based rate results.
-const shippingCharge =
-  typeof rateResult === 'number'
-    ? rateResult
-    : Number(
-        rateResult?.total ??
-        rateResult?.shippingCharge ??
-        0
-      );
-
-if (
-  !Number.isFinite(shippingCharge) ||
-  shippingCharge <= 0
-) {
-  console.error('Courier pricing calculation failed:', {
-    courier,
-    weightKg,
-    pickupZone,
-    deliveryZone,
-    rateResult,
-  });
-
-  return res.status(400).json({
-    success: false,
-    message: `Unable to calculate a valid shipping rate for ${courier}.`,
-  });
-}
-
-  // Apply existing GST and COD calculations.
-  const customerCharges = calculateCustomerCharges({
-    shippingCharge,
-    paymentMode,
-    codAmount,
-    courier,
-  });
-
-  return res.json({
-    success: true,
-    courier,
-    mode,
-    weight: weightKg,
-    total: customerCharges.totalPayable,
-    base: customerCharges.shippingCharge,
-    ...customerCharges,
-    additionalSlabs: 0,
-    additionalCharge: 0,
-    pricingBasis: 'NORMAL_PRICING',
-    pickupZone,
-    deliveryZone,
-    message: 'Your shipping rate was calculated successfully.',
-  });
+return res.json({
+  success: true,
+  courier,
+  mode,
+  weight: weightKg,
+  total: customerCharges.totalPayable,
+  base: customerCharges.shippingCharge,
+  ...customerCharges,
+  parcelCharges,
+  pricingBasis: 'NORMAL_RATE',
+  pickupZone,
+  deliveryZone,
+  message: 'Shipping charges calculated successfully.',
+});
 
 } else {
   const assignedCouriers = new Set(

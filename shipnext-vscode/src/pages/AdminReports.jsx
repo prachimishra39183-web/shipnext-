@@ -45,7 +45,7 @@ function getReportDates(period, startDate, endDate) {
 }
 
 function AdminReports() {
-  const { pricingView } = useOutletContext();
+  const { pricingView, refreshKey } = useOutletContext();
   const [period, setPeriod] = useState('monthly');
   const [selectedReport, setSelectedReport] = useState('wallet');
   const [startDate, setStartDate] = useState('');

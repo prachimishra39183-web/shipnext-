@@ -8,7 +8,7 @@ import {
   ChevronDown, IndianRupee, Package, Activity, Clock,
   Filter, Eye, Save, RefreshCw
 } from 'lucide-react';
-
+import * as XLSX from 'xlsx';
 import API_URL from '../config/api';
 
 import './AdminRateMaster.css';
@@ -96,7 +96,7 @@ const money = value =>
   })}`;
 
 export default function AdminRateMaster() {
-  const { pricingView } = useOutletContext();
+  const { pricingView, refreshKey } = useOutletContext();
   const navigate = useNavigate();
   const fileRef = useRef(null);
 
@@ -106,7 +106,7 @@ export default function AdminRateMaster() {
   const [assignments, setAssignments] = useState([]);
   const [selectedCouriers, setSelectedCouriers] = useState([]);
   const [history, setHistory] = useState([]);
-  const [historyLoading, setHistoryLoading] = useState(false);
+const [historyLoading, setHistoryLoading] = useState(false);
 const [historyError, setHistoryError] = useState('');
   const [form, setForm] = useState(createEmptyCard());
   const [selectedZone, setSelectedZone] = useState('A');
@@ -148,6 +148,41 @@ useEffect(() => {
   loadRateCards();
   loadHistory();
 }, [pricingView]);
+
+
+useEffect(() => {
+  const fetchHistory = async () => {
+    setHistoryLoading(true);
+    setHistoryError('');
+
+    try {
+     const token = sessionStorage.getItem('shipnextToken');
+
+      const response = await fetch(
+        `${API_URL}/api/admin/rate-master/history`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || 'Failed to load rate history.');
+      }
+
+      setHistory(data.history || []);
+    } catch (error) {
+      setHistoryError(error.message);
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  fetchHistory();
+}, []);
 
   async function loadCustomers() {
     setLoadingCustomers(true);
@@ -253,10 +288,9 @@ async function loadHistory() {
     setHistoryLoading(false);
   }
 }
-
 function renderHistory() {
   if (historyLoading) {
-    return <EmptyState text="Loading rate-card activity..." />;
+    return <EmptyState text="Loading assignment history..." />;
   }
 
   if (historyError) {
@@ -264,38 +298,50 @@ function renderHistory() {
   }
 
   if (!history.length) {
-    return <EmptyState text="No rate-card activity yet." />;
+    return <EmptyState text="No rate cards assigned yet." />;
   }
 
   return (
-    <div className="rm-activity-list">
-      {history.map((item) => (
-        <div className="rm-activity-row" key={item.id}>
-          <span className="rm-activity-icon">
+    <div className="rm-history-list">
+      {history.map(item => (
+        <div className="rm-history-row" key={item.id}>
+          <span className="rm-history-icon">
             <History size={16} />
           </span>
 
-          <div>
-            <strong>{item.action || 'Rate card activity'}</strong>
-            <p>
-              {item.rateMaster?.name ||
-                item.details?.name ||
-                'Rate card'}
-            </p>
-            <small>Admin ID: {item.adminId || '—'}</small>
-          </div>
+          <div className="rm-history-main">
+            <strong>
+              {item.rateMaster?.name || 'Rate card unavailable'}
+            </strong>
 
-          <small>
-            {item.createdAt
-              ? new Date(item.createdAt).toLocaleString('en-IN')
-              : '—'}
-          </small>
+            <p>
+              Assigned to: {item.customer?.companyName ||
+                item.customer?.name ||
+                'Customer unavailable'}
+            </p>
+
+            <div className="rm-history-meta">
+              <span>
+                {item.customer?.email || 'Email unavailable'}
+              </span>
+
+              <small>
+                Assigned on:{' '}
+                {item.assignedAt
+                  ? new Date(item.assignedAt).toLocaleString('en-IN')
+                  : 'Date unavailable'}
+              </small>
+
+              <small>
+                Couriers: {item.courierPartners?.join(', ') || '—'}
+              </small>
+            </div>
+          </div>
         </div>
       ))}
     </div>
   );
 }
-
 function updateCodRule(index, field, value) {
   setForm(previous => ({
     ...previous,
@@ -607,12 +653,12 @@ async function saveCard(event) {
   }
 
   // Check overlapping slabs
-  const overlapping = [...form.slabs]
-    .sort((a, b) => Number(a.from) - Number(b.from))
-    .some((slab, index, list) =>
-      index > 0 &&
-      Number(slab.from) <= Number(list[index - 1].to)
-    );
+const overlapping = [...form.slabs]
+  .sort((a, b) => Number(a.from) - Number(b.from))
+  .some((slab, index, list) =>
+    index > 0 &&
+    Number(slab.from) < Number(list[index - 1].to)
+  );
 
   if (overlapping) {
     notify('Weight slabs must not overlap.', 'error');
@@ -1039,7 +1085,6 @@ function parseCSV(text) {
       };
     });
 }
-
 async function handleCSV(event) {
   const file = event.target.files?.[0];
 
@@ -1050,12 +1095,102 @@ async function handleCSV(event) {
   setCsvErrors([]);
 
   try {
-    if (!file.name.toLowerCase().endsWith('.csv')) {
-      throw new Error('Please select a CSV file.');
+    const extension = file.name.split('.').pop().toLowerCase();
+
+    let rows = [];
+
+    if (extension === 'csv') {
+      const text = await file.text();
+      rows = parseCSV(text);
+
+    } else if (extension === 'xlsx' || extension === 'xls') {
+      const buffer = await file.arrayBuffer();
+
+      const workbook = XLSX.read(buffer, { type: 'array' });
+
+      const firstSheetName = workbook.SheetNames[0];
+
+      if (!firstSheetName) {
+        throw new Error('Excel workbook contains no worksheets.');
+      }
+
+      const worksheet = workbook.Sheets[firstSheetName];
+
+      const sheetRows = XLSX.utils.sheet_to_json(worksheet, {
+        header: 1,
+        defval: '',
+        raw: false,
+      });
+
+      if (sheetRows.length < 2) {
+        throw new Error('Excel file must contain headers and at least one data row.');
+      }
+
+      const headers = sheetRows[0].map(header =>
+        String(header).trim().toLowerCase()
+      );
+
+      const required = [
+        'rate_card_name',
+        'weight_from_grams',
+        'weight_to_grams',
+        'zone_a',
+        'zone_b',
+        'zone_c',
+        'zone_d',
+        'zone_e',
+      ];
+
+      const missing = required.filter(header => !headers.includes(header));
+
+      if (missing.length) {
+        throw new Error(`Missing Excel columns: ${missing.join(', ')}`);
+      }
+
+      const getValue = (values, column) => {
+        const index = headers.indexOf(column);
+
+        return index === -1
+          ? ''
+          : String(values[index] ?? '').trim();
+      };
+
+      rows = sheetRows
+        .slice(1)
+        .map((values, index) => {
+          const rates = {};
+
+          for (const zone of ZONES) {
+            const value = getValue(values, `zone_${zone.toLowerCase()}`);
+
+            rates[zone] = value === '' ? null : Number(value);
+          }
+
+          const fromValue = getValue(values, 'weight_from_grams');
+          const toValue = getValue(values, 'weight_to_grams');
+
+          return {
+            rowNumber: index + 2,
+            rate_card_name: getValue(values, 'rate_card_name'),
+            description: getValue(values, 'description'),
+            weight_from_grams: fromValue === '' ? NaN : Number(fromValue),
+            weight_to_grams: toValue === '' ? NaN : Number(toValue),
+            rates,
+          };
+        })
+        .filter(row =>
+          row.rate_card_name ||
+          Number.isFinite(row.weight_from_grams) ||
+          Number.isFinite(row.weight_to_grams)
+        );
+
+    } else {
+      throw new Error('Please select a CSV or Excel file (.csv, .xlsx, .xls).');
     }
 
-    const text = await file.text();
-    const rows = parseCSV(text);
+    if (rows.length === 0) {
+      throw new Error('The uploaded file contains no valid data rows.');
+    }
 
     const errors = [];
     const first = rows[0];
@@ -1071,7 +1206,7 @@ async function handleCSV(event) {
         row.rate_card_name.trim().toLowerCase() !==
         first.rate_card_name.trim().toLowerCase()
       ) {
-        errors.push(`Row ${row.rowNumber}: Only one rate card is allowed per CSV.`);
+        errors.push(`Row ${row.rowNumber}: Only one rate card is allowed per file.`);
       }
 
       if (
@@ -1103,7 +1238,10 @@ async function handleCSV(event) {
     );
 
     for (let i = 1; i < sorted.length; i++) {
-      if (sorted[i].weight_from_grams <= sorted[i - 1].weight_to_grams) {
+      if (
+        sorted[i].weight_from_grams <
+        sorted[i - 1].weight_to_grams
+      ) {
         errors.push(
           `Row ${sorted[i].rowNumber}: Weight slabs overlap.`
         );
@@ -1122,10 +1260,10 @@ async function handleCSV(event) {
     setCsvErrors(errors);
 
   } catch (error) {
+    console.error('Rate file parsing error:', error);
     setCsvErrors([error.message]);
   }
 }
-
 async function importCSV() {
   if (csvErrors.length > 0 || csvRows.length === 0) {
     notify('Please fix CSV validation errors first.', 'error');
@@ -1605,8 +1743,8 @@ function renderOverview() {
           <div className="rm-panel-heading">
             <div>
               <span className="rm-eyebrow">BULK OPERATIONS</span>
-              <h2>Bulk Rate Import</h2>
-              <p>Upload a CSV file and validate the data before importing.</p>
+             <h2>Bulk Rate Import</h2>
+<p>Upload a CSV or Excel file and validate the data before importing.</p>
             </div>
             <button className="rm-secondary-btn" onClick={downloadTemplate}>
               <Download size={16} /> Download Template
@@ -1624,11 +1762,7 @@ function renderOverview() {
                 <option value="UPDATE">Update existing records</option>
               </select>
             </label>
-            <p>
-             
-  Upload one complete rate card. Review the preview before importing it
-  into the database.
-</p>
+          
             
           </div>
 
@@ -1647,14 +1781,22 @@ function renderOverview() {
               }
             }}
           >
-            <span className="rm-upload-icon"><Upload size={25} /></span>
-            <strong>Choose a CSV file or drag it here</strong>
-            <p>Upload a complete rate card with weight slabs and Zone A–E rates.</p>
-            <span className="rm-upload-link">Browse CSV File</span>
+           <span className="rm-upload-icon">
+  <Upload size={25} />
+</span>
+
+<strong>Choose a CSV or Excel file</strong>
+
+<p>
+  Supported formats: CSV (.csv), Excel (.xlsx, .xls).
+  Upload one complete rate card with weight slabs and Zone A–E rates.
+</p>
+
+
             <input
               ref={fileRef}
               type="file"
-              accept=".csv,text/csv"
+             accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
               onChange={handleCSV}
               hidden
             />
@@ -1756,41 +1898,88 @@ function renderOverview() {
       </>
     );
   }
-
   function renderHistory() {
-    return (
-      <section className="rm-panel">
-        <div className="rm-panel-heading">
-          <div>
-            <span className="rm-eyebrow">AUDIT TRAIL</span>
-            <h2>Rate Change History</h2>
-            <p>Review activity recorded during this frontend session.</p>
-          </div>
-        </div>
-
-        {history.length === 0 ? (
-          <EmptyState text="No changes recorded yet." />
-        ) : (
-          <div className="rm-history-list">
-            {history.map(item => (
-              <div className="rm-history-row" key={item.id}>
-                <span className="rm-history-icon"><History size={17} /></span>
-                <div className="rm-history-main">
-                  <strong>{item.action}</strong>
-                  <p>{item.cardName}</p>
-                </div>
-                <div className="rm-history-meta">
-                  <span>{item.user}</span>
-                  <small><Clock size={13} /> {item.date}</small>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-    );
+  if (historyLoading) {
+    return <EmptyState text="Loading rate-card history..." />;
   }
 
+  if (historyError) {
+    return <EmptyState text={historyError} />;
+  }
+
+  if (!history.length) {
+    return <EmptyState text="No rate-card activity yet." />;
+  }
+
+  const actionLabels = {
+    ASSIGNED: 'Rate card assigned',
+    UNASSIGNED: 'Rate card unassigned',
+    CREATED: 'Rate card created',
+    UPDATED: 'Rate card updated',
+    ACTIVATED: 'Rate card activated',
+    DEACTIVATED: 'Rate card deactivated',
+    DELETED: 'Rate card deleted',
+    CSV_IMPORTED: 'Rate card imported',
+    CSV_UPDATED: 'Rate card updated through import'
+  };
+
+  return (
+    <div className="rm-history-list">
+      {history.map(item => (
+        <div className="rm-history-row" key={item.id}>
+          <span className="rm-history-icon">
+            <History size={16} />
+          </span>
+
+          <div className="rm-history-main">
+            <strong>
+              {actionLabels[item.action] || item.action}
+            </strong>
+
+            <p>{item.rateCardName}</p>
+
+            {item.customer && (
+              <div className="rm-history-meta">
+                <span>
+                  Customer: {item.customer.companyName ||
+                    item.customer.name ||
+                    'Customer'}
+                </span>
+                <small>
+                  {item.customer.email || 'Email unavailable'}
+                </small>
+              </div>
+            )}
+
+            {item.courierPartners?.length > 0 && (
+              <small>
+                Couriers: {item.courierPartners.join(', ')}
+              </small>
+            )}
+
+            {item.details && Object.entries(item.details).map(
+              ([key, value]) => (
+                <small key={key}>
+                  {key}: {Array.isArray(value)
+                    ? value.join(', ')
+                    : typeof value === 'object' && value !== null
+                      ? JSON.stringify(value)
+                      : String(value ?? '—')}
+                </small>
+              )
+            )}
+
+            <small>
+              {item.createdAt
+                ? new Date(item.createdAt).toLocaleString('en-IN')
+                : 'Date unavailable'}
+            </small>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
   function renderEditor() {
     if (!showEditor) return null;
 
@@ -2135,7 +2324,7 @@ function renderOverview() {
               disabled={!rule.enabled}
             >
               <option value="OWNER">Owner Risk</option>
-              <option value="COURIER">Courier Risk</option>
+              <option value="COURIER">Carrier Risk</option>
             </select>
           </label>
 

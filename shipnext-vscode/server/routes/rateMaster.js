@@ -121,9 +121,9 @@ function validateCard(data) {
       return 'Invalid weight slab range.';
     }
 
-    if (i > 0 && slab.from <= sorted[i - 1].to) {
-      return 'Weight slabs must not overlap.';
-    }
+    if (i > 0 && slab.from < sorted[i - 1].to) {
+  return 'Weight slabs must not overlap.';
+}
   }
 
   // Validate additional charges
@@ -961,14 +961,16 @@ router.post(
         });
       }
 
-      const payload = {
+     const payload = {
   name: card.name,
   description: card.description || null,
   slabCalculationMethod: card.slabCalculationMethod || 'MATCHING',
   isActive: true,
   slabs: card.slabs,
   rates: card.rates,
-  charges: card.charges || []
+  charges: card.charges || [],
+  codRules: card.codRules || [],
+  riskRules: card.riskRules || []
 };
       const validationError = validateCard(payload);
 
@@ -1020,13 +1022,21 @@ router.post(
         let saved;
 
         if (mode === 'UPDATE') {
-          await tx.rateMasterSlab.deleteMany({
-            where: { rateMasterId: existing.id }
-          });
+         await tx.rateMasterSlab.deleteMany({
+  where: { rateMasterId: existing.id }
+});
 
-          await tx.rateMasterCharge.deleteMany({
-            where: { rateMasterId: existing.id }
-          });
+await tx.rateMasterCharge.deleteMany({
+  where: { rateMasterId: existing.id }
+});
+
+await tx.rateMasterCodRule.deleteMany({
+  where: { rateMasterId: existing.id }
+});
+
+await tx.rateMasterRiskRule.deleteMany({
+  where: { rateMasterId: existing.id }
+});
 
           saved = await tx.rateMaster.update({
             where: { id: existing.id },
@@ -1034,12 +1044,18 @@ router.post(
               description: payload.description,
               slabCalculationMethod: payload.slabCalculationMethod,
               isActive: true,
-              slabs: {
-                create: prepareSlabs(payload)
-              },
-              charges: {
-                create: prepareCharges(payload)
-              }
+            slabs: {
+  create: prepareSlabs(payload)
+},
+charges: {
+  create: prepareCharges(payload)
+},
+codRules: {
+  create: prepareCodRules(payload)
+},
+riskRules: {
+  create: prepareRiskRules(payload)
+}
             },
             include: cardInclude
           });
@@ -1054,13 +1070,13 @@ router.post(
                 create: prepareSlabs(payload)
               },
               charges: {
-  create: prepareCharges(req.body)
+  create: prepareCharges(payload)
 },
 codRules: {
-  create: prepareCodRules(req.body)
+  create: prepareCodRules(payload)
 },
 riskRules: {
-  create: prepareRiskRules(req.body)
+  create: prepareRiskRules(payload)
 }
 
             },
@@ -1101,33 +1117,116 @@ riskRules: {
     }
   }
 );
+
 // GET ALL RATE MASTER HISTORY
+// GET RATE CARD ASSIGNMENT HISTORY ONLY
 router.get(
   '/history',
   authenticateToken,
   authorizeRole('ADMIN'),
   async (req, res) => {
     try {
-      const history = await prisma.rateMasterHistory.findMany({
-        orderBy: { createdAt: 'desc' },
+      // Fetch only successful assignment records
+      const records = await prisma.rateMasterHistory.findMany({
+        where: {
+  action: {
+    in: [
+      'ASSIGNED',
+      'UNASSIGNED',
+      'CREATED',
+      'UPDATED',
+      'ACTIVATED',
+      'DEACTIVATED',
+      'DELETED',
+      'CSV_IMPORTED',
+      'CSV_UPDATED'
+    ]
+  }
+},
+        orderBy: {
+          createdAt: 'desc'
+        },
         take: 200,
         include: {
           rateMaster: {
-            select: { name: true }
+            select: {
+              id: true,
+              name: true
+            }
           }
         }
       });
+
+      // Get customer IDs saved in assignment details
+      const customerIds = [
+        ...new Set(
+          records
+            .map(item => item.details?.customerId)
+            .filter(Boolean)
+        )
+      ];
+
+      // Fetch customer information
+      const customers = customerIds.length
+        ? await prisma.user.findMany({
+            where: {
+              id: { in: customerIds }
+            },
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              companyName: true
+            }
+          })
+        : [];
+
+      const customerMap = new Map(
+        customers.map(customer => [customer.id, customer])
+      );
+
+      // Prepare assignment history
+      const history = records.map(item => {
+  const details = item.details || {};
+  const customer = customerMap.get(details.customerId);
+
+  return {
+    id: item.id,
+    action: item.action,
+
+    // Recover the name even if the rate card was deleted
+    rateCardName:
+      item.rateMaster?.name ||
+      details.name ||
+      details.rateCardName ||
+      'Rate card name unavailable',
+
+    customer: details.customerId
+      ? {
+          id: details.customerId,
+          name: customer?.name || details.customerName || null,
+          companyName: customer?.companyName || null,
+          email: customer?.email || null
+        }
+      : null,
+
+    courierPartners: details.courierPartners || [],
+    details,
+    createdAt: item.createdAt
+  };
+});
 
       return res.json({
         success: true,
         history
       });
+
     } catch (error) {
-      console.error('All Rate Master history error:', error);
+      console.error('Rate card assignment history error:', error);
 
       return res.status(500).json({
         success: false,
-        message: 'Unable to load rate history.'
+        message: 'Unable to load assignment history.'
       });
     }
   }

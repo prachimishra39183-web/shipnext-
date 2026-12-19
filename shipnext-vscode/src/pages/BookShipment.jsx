@@ -31,7 +31,7 @@ const initialData = {
   pickupDate: '',
   preferredDeliveryDate: '',
   shipmentType: 'DOCUMENT',
-  riskType: 'COURIER_RISK',
+ riskType: 'COURIER_RISK',
   itemCategory: '',
   itemName: '',
   itemDescription: '',
@@ -150,8 +150,11 @@ const [formData, setFormData] = useState(() => {
       riskType: calculatorData.riskType || 'OWNER_RISK',
       pickupPincode: calculatorData.pickupPincode || '',
       deliveryPincode: calculatorData.deliveryPincode || '',
-      weight: calculatorData.weight || '',
-      productValue: calculatorData.shipmentValue || '',
+     weight: calculatorData.weight || '',
+length: calculatorData.length || calculatorData.packageLength || '',
+width: calculatorData.width || calculatorData.packageWidth || '',
+height: calculatorData.height || calculatorData.packageHeight || '',
+productValue: calculatorData.shipmentValue || '',
       paymentMode: calculatorData.paymentMode || 'PREPAID',
       codAmount:
         calculatorData.paymentMode === 'COD'
@@ -217,7 +220,41 @@ const [formData, setFormData] = useState(() => {
     productValue: String(editDraft.productValue ?? ''),
   };
 });
+const [additionalShipments, setAdditionalShipments] = useState([]);
+const createAdditionalShipment = () => ({
+  id: `parcel-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  shipmentType: 'DOCUMENT',
+  productValue: '',
+  riskType: 'OWNER_RISK',
+  itemName: '',
+  itemCategory: '',
+  itemDescription: '',
+  quantity: '1',
+  weight: '',
+});
 
+const addAdditionalShipment = () => {
+  setAdditionalShipments(prev => [
+    ...prev,
+    createAdditionalShipment(),
+  ]);
+};
+
+const updateAdditionalShipment = (id, name, value) => {
+  setAdditionalShipments(prev =>
+    prev.map(parcel =>
+      parcel.id === id
+        ? { ...parcel, [name]: value }
+        : parcel
+    )
+  );
+};
+
+const removeAdditionalShipment = (id) => {
+  setAdditionalShipments(prev =>
+    prev.filter(parcel => parcel.id !== id)
+  );
+};
   const [pickupLocations, setPickupLocations] = useState([]);
 const [selectedPickupId, setSelectedPickupId] = useState('');
 const [showPickupForm, setShowPickupForm] = useState(false);
@@ -966,7 +1003,40 @@ if (
     setRateError('Minimum shipment weight is 0.5 kg.');
     return;
   }
+// VALIDATE ADDITIONAL PARCELS
+for (let i = 0; i < additionalShipments.length; i++) {
+  const parcel = additionalShipments[i];
 
+  if (
+    !parcel.productValue ||
+    Number(parcel.productValue) <= 0
+  ) {
+    setRateError(`Enter a valid shipment value for parcel ${i + 2}.`);
+    return;
+  }
+
+  if (!parcel.weight || Number(parcel.weight) < 0.5) {
+    setRateError(`Parcel ${i + 2} must weigh at least 0.5 kg.`);
+    return;
+  }
+
+  if (
+    parcel.shipmentType === 'NON_DOCUMENT' &&
+    (!parcel.itemName.trim() || !parcel.itemCategory)
+  ) {
+    setRateError(`Complete the item details for parcel ${i + 2}.`);
+    return;
+  }
+
+  if (
+    parcel.shipmentType === 'NON_DOCUMENT' &&
+    parcel.itemCategory === 'Other' &&
+    !parcel.itemDescription.trim()
+  ) {
+    setRateError(`Enter the item description for parcel ${i + 2}.`);
+    return;
+  }
+}
 setRateError('');
 setRateResult(null);
 
@@ -1031,7 +1101,7 @@ const codCharge = formData.paymentMode === 'COD'
   : 0;
 
 const finalTotal = Number(
-  (baseTotal + ownerRiskCharge).toFixed(2)
+  (baseTotal + totalRiskCharge).toFixed(2)
 );
 
 setRateResult({
@@ -1039,7 +1109,7 @@ setRateResult({
   shippingCharge,
   gstAmount,
   codCharge,
-  ownerRiskCharge,
+ownerRiskCharge: totalRiskCharge,
   total: finalTotal,
   totalPayable: finalTotal,
   courier: 'EKART',
@@ -1068,20 +1138,33 @@ const response = await fetch(
    body: JSON.stringify({
   pickupPincode: formData.pickupPincode,
   deliveryPincode: formData.deliveryPincode,
+
   weight: Number(shipmentWeight),
+
+  additionalShipments: additionalShipments.map(parcel => ({
+    shipmentType: parcel.shipmentType,
+    weight: Number(parcel.weight),
+    productValue: Number(parcel.productValue),
+    riskType: parcel.riskType,
+    quantity: Number(parcel.quantity || 1),
+  })),
+
   mode: rateMode,
   courier,
 
-  // Customer payment details
   paymentMode: formData.paymentMode,
+
   codAmount:
     formData.paymentMode === 'COD'
       ? Number(formData.codAmount)
       : 0,
 
   shipmentType: formData.shipmentType,
+
+  shipmentValue: Number(formData.productValue),
+riskType: formData.riskType,
   length: Number(formData.length || 0),
- breadth: Number(formData.width || 0),
+  breadth: Number(formData.width || 0),
   height: Number(formData.height || 0),
 }),
   }
@@ -1109,15 +1192,16 @@ const finalTotal = Number(
     shippingCharge +
     gstAmount +
     (formData.paymentMode === 'COD' ? estimatedCodCharge : 0) +
-    ownerRiskCharge
+    totalRiskCharge
   ).toFixed(2)
 );
+
 setRateResult({
   ...data,
   shippingCharge,
   gstAmount,
   codCharge,
-  ownerRiskCharge,
+  ownerRiskCharge: totalRiskCharge,
   total: finalTotal,
   totalPayable: finalTotal,
   courier,
@@ -1208,6 +1292,29 @@ quotedShippingCharge:
   (fromRateCalculator
     ? Number(calculatorData.estimatedRate)
     : null),
+    additionalShipments: additionalShipments.map((parcel) => ({
+  shipmentType: parcel.shipmentType,
+  productValue: Number(parcel.productValue),
+  riskType: parcel.riskType,
+
+  itemName:
+    parcel.shipmentType === 'DOCUMENT'
+      ? 'Document'
+      : parcel.itemName,
+
+  itemCategory:
+    parcel.shipmentType === 'NON_DOCUMENT'
+      ? parcel.itemCategory
+      : null,
+
+  itemDescription:
+    parcel.shipmentType === 'NON_DOCUMENT'
+      ? parcel.itemDescription
+      : null,
+
+  quantity: Number(parcel.quantity || 1),
+  weight: Number(parcel.weight),
+})),
     };
   };
 
@@ -1475,6 +1582,48 @@ const ownerRiskCharge = matchingRiskRule
           ? Number((productValueAmount * 0.02).toFixed(2))
           : 0
       );
+      // CALCULATE RISK CHARGE FOR ADDITIONAL PARCELS
+const additionalRiskCharge = additionalShipments.reduce(
+  (total, parcel) => {
+    const parcelValue = Number(parcel.productValue || 0);
+
+    const parcelRiskType =
+      parcel.riskType === 'COURIER_RISK'
+        ? 'COURIER'
+        : 'OWNER';
+
+    const parcelRiskRule = assignedRiskRules.find(rule =>
+      rule.enabled !== false &&
+      rule.riskType === parcelRiskType &&
+      parcelValue >= Number(rule.minOrderValue ?? 0)
+    );
+
+    const parcelRiskCharge = parcelRiskRule
+      ? (
+          parcelRiskRule.type === 'FIXED'
+            ? Number(parcelRiskRule.value || 0)
+            : (
+                parcelValue *
+                Number(parcelRiskRule.value || 0)
+              ) / 100
+        )
+      : assignedRateMaster
+        ? 0
+        : (
+            parcel.riskType === 'COURIER_RISK' &&
+            parcelValue > 500
+              ? parcelValue * 0.02
+              : 0
+          );
+
+    return total + Number(parcelRiskCharge.toFixed(2));
+  },
+  0
+);
+
+const totalRiskCharge = Number(
+  (ownerRiskCharge + additionalRiskCharge).toFixed(2)
+);
       console.log('RATE MASTER RISK CHECK:', {
   assignedRateMaster,
   assignedRiskRules,
@@ -1694,7 +1843,7 @@ return (
   matchingRiskRule && (
     <div className="risk-charge-notice">
       <strong>
-        Courier Risk Charge
+        Carrier Risk Charge
         {matchingRiskRule.type === 'PERCENTAGE'
           ? ` (${Number(matchingRiskRule.value)}%)`
           : ''}
@@ -1710,7 +1859,7 @@ return (
     </div>
 )}
              <Select {...fieldProps} label="Risk Type" name="riskType">
-  <option value="COURIER_RISK">Courier Risk</option>
+  <option value="COURIER_RISK">Carrier Risk</option>
   <option value="OWNER_RISK">Owner Risk</option>
 </Select>
 
@@ -1766,10 +1915,139 @@ return (
                 type="number"
                 min="1"
               />
+               <Field
+    {...fieldProps}
+    label="Shipment Weight (kg)"
+    name="weight"
+    type="number"
+    min="0.5"
+    step="0.01"
+  />
 
             </div>
           </section>
                  
+<button
+  type="button"
+  className="sn-wizard-next"
+  onClick={addAdditionalShipment}
+>
+  + Add More Shipment
+</button>
+
+{additionalShipments.map((parcel, index) => {
+  const parcelFieldProps = {
+    formData: parcel,
+    handleChange: (e) =>
+      updateAdditionalShipment(
+        parcel.id,
+        e.target.name,
+        e.target.value
+      ),
+  };
+
+  return (
+    <section
+      className="sn-booking-section"
+      key={parcel.id}
+    >
+      <div className="sn-booking-section-title">
+        <h2>
+          {index + 3}. SHIPMENT TYPE & RISK TYPE — PARCEL {index + 2}
+        </h2>
+
+        <button
+          type="button"
+          className="sn-booking-text-btn"
+          onClick={() => removeAdditionalShipment(parcel.id)}
+        >
+          Remove
+        </button>
+      </div>
+
+      <div className="sn-booking-grid">
+        <Select
+          {...parcelFieldProps}
+          label="Shipment Type"
+          name="shipmentType"
+        >
+          <option value="DOCUMENT">Documents</option>
+          <option value="NON_DOCUMENT">Non-Documents</option>
+        </Select>
+
+        <Field
+          {...parcelFieldProps}
+          label="Shipment Value (₹)"
+          name="productValue"
+          type="number"
+          min="1"
+          step="0.01"
+        />
+
+        <Select
+          {...parcelFieldProps}
+          label="Risk Type"
+          name="riskType"
+        >
+          <option value="COURIER_RISK">Carrier Risk</option>
+          <option value="OWNER_RISK">Owner Risk</option>
+        </Select>
+
+        <Field
+          {...parcelFieldProps}
+          label="Product / Item Name"
+          name="itemName"
+        />
+
+        {parcel.shipmentType === 'NON_DOCUMENT' && (
+          <>
+            <Select
+              {...parcelFieldProps}
+              label="Item Category"
+              name="itemCategory"
+            >
+              <option value="">Select category</option>
+              <option value="Clothes">Clothes</option>
+              <option value="Electronics">Electronics</option>
+              <option value="Accessories">Accessories</option>
+              <option value="Household Items">Household Items</option>
+              <option value="Gifts">Gifts</option>
+              <option value="Other">Other</option>
+            </Select>
+
+            <div className="sn-wizard-field">
+              <label>Item Description</label>
+              <textarea
+                name="itemDescription"
+                rows={2}
+                value={parcel.itemDescription}
+                onChange={parcelFieldProps.handleChange}
+              />
+            </div>
+          </>
+        )}
+
+        <Field
+          {...parcelFieldProps}
+          label="Quantity"
+          name="quantity"
+          type="number"
+          min="1"
+        />
+
+        <Field
+          {...parcelFieldProps}
+          label="Shipment Weight (kg)"
+          name="weight"
+          type="number"
+          min="0.5"
+          step="0.01"
+        />
+      </div>
+    </section>
+  );
+})}
+
 
           <div className="sn-booking-payment-rate-row">
 
@@ -1917,20 +2195,6 @@ return (
                       )}
                     </div>
 
-                    <div className="sn-wizard-field">
-                      <label>Shipment Weight (kg) *</label>
-                      <input
-                        type="number"
-                        min="0.5"
-                        step="0.01"
-                        value={shipmentWeight}
-                        onChange={(e) => {
-                          setShipmentWeight(e.target.value);
-                          setRateResult(null);
-                          setRateError('');
-                        }}
-                      />
-                    </div>
                   </div>
 
                   <button
@@ -1979,21 +2243,11 @@ return (
 )}
 
 <div>
-  <span>
-    {formData.riskType === 'COURIER_RISK'
-      ? 'Courier Risk Protection'
-      : 'Owner Risk Protection'}
-    {matchingRiskRule?.type === 'PERCENTAGE'
-      ? ` (${Number(matchingRiskRule.value)}%)`
-      : matchingRiskRule?.type === 'FIXED'
-        ? ' (Fixed)'
-        : ''}
-    {' — No GST'}
-  </span>
+ <span>
+  Total Risk Protection (All Parcels) — No GST
+</span>
 
-  <strong>
-    ₹{Number(ownerRiskCharge || 0).toFixed(2)}
-  </strong>
+  <strong>₹{Number(totalRiskCharge || 0).toFixed(2)}</strong>
 </div>
 
 <div className="sn-booking-total">

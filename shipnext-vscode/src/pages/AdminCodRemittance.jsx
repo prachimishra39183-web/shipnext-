@@ -11,7 +11,7 @@ const money = (value) =>
   })}`;
 
 export default function AdminCodRemittance() {
-  const { pricingView } = useOutletContext();
+ const { pricingView, refreshKey } = useOutletContext();
   const [shipments, setShipments] = useState([]);
   const [activeFilter, setActiveFilter] = useState('ALL');
   const [summary, setSummary] = useState({});

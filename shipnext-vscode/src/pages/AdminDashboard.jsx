@@ -211,17 +211,10 @@ console.log('DASHBOARD FILTER CHECK:', {
 });
 
 // Customers belonging to the selected shipment category
-const activeCustomerIds = new Set(
-  activeShipments
-    .map((shipment) => shipment.customerId)
-    .filter(Boolean)
-);
+// Show ALL registered customers, regardless of shipment activity
+const activeCustomers = allCustomers;
 
-const activeCustomers = allCustomers.filter((customer) =>
-  activeCustomerIds.has(customer.id)
-);
-
-const activeCustomerCount = activeCustomers.length;
+const activeCustomerCount = allCustomers.length;
 
 const activeDashboardStats = {
   totalCustomers: activeCustomerCount,

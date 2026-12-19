@@ -61,10 +61,18 @@ useEffect(() => {
 
   if (!shipment) return null;
 
-  const weight = shipment.weightGrams
-    ? (Number(shipment.weightGrams) / 1000).toFixed(2)
-    : Number(shipment.weight || 0).toFixed(2);
+  const primaryWeight = shipment.weightGrams
+  ? Number(shipment.weightGrams) / 1000
+  : Number(shipment.weight || 0);
 
+const additionalWeight = Array.isArray(shipment.additionalShipments)
+  ? shipment.additionalShipments.reduce(
+      (total, parcel) => total + Number(parcel.weight || 0),
+      0
+    )
+  : 0;
+
+const weight = (primaryWeight + additionalWeight).toFixed(2);
    
 const paymentMode = shipment.paymentMode || 'PREPAID';
 
