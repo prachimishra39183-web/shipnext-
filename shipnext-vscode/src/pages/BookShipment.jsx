@@ -2267,37 +2267,6 @@ return (
             </section>
           )}
 
-          {fromRateCalculator && (
-            <section className="sn-booking-section">
-              <div className="sn-booking-section-title">
-                <h2>Selected Shipping Option</h2>
-              </div>
-              <div className="sn-booking-inline-summary">
-                <span>
-                  Pickup PIN: <strong>{formData.pickupPincode}</strong>
-                </span>
-                <span>
-                  Delivery PIN: <strong>{formData.deliveryPincode}</strong>
-                </span>
-                <span>
-                  Courier: <strong>
-                    {courierNames[selectedCourier] || selectedCourier}
-                  </strong>
-                </span>
-                <span>
-                  Mode: <strong>{modeNames[rateMode] || rateMode}</strong>
-                </span>
-                <span>
-                  Weight: <strong>{formData.weight} kg</strong>
-                </span>
-                <span>
-                  Rate: <strong>
-                    ₹{Number(calculatorData.estimatedRate || 0).toFixed(2)}
-                  </strong>
-                </span>
-              </div>
-               </section>
-          )}
 
 </div>
 
@@ -2392,8 +2361,10 @@ return (
                 step="0.01"
               />
 
-              {(formData.shipmentType === 'NON_DOCUMENT' ||
-                selectedCourier === 'EKART') && (
+              {(
+  Number(formData.weight) > 20 ||
+  selectedCourier === 'EKART'
+) && (
                 <>
                   <Field
                     {...fieldProps}

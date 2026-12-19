@@ -461,16 +461,7 @@ const calculateRate = async (e) => {
         throw new Error('Please enter a valid shipment value.');
       }
 
-      if (
-        !Number(packageLength) ||
-        !Number(packageWidth) ||
-        !Number(packageHeight) ||
-        Number(packageLength) <= 0 ||
-        Number(packageWidth) <= 0 ||
-        Number(packageHeight) <= 0
-      ) {
-        throw new Error('Please enter valid package dimensions.');
-      }
+     
 
      setCalculatingRate(true);
 
@@ -782,66 +773,6 @@ return {
                   />
                 </div>
                            </div>
-
-              {/* PACKAGE DIMENSIONS - REQUIRED ABOVE 20 KG */}
-              {Number(shipmentWeight) > 20 && (
-                <div className="sn-package-dimensions">
-                  <div className="sn-package-dimensions-heading">
-                    <strong>Package Dimensions</strong>
-                   
-                  </div>
-
-                  <div className="sn-calc-pin-grid">
-                    <div className="sn-calc-field">
-                      <label htmlFor="calc-length">Length (cm)</label>
-                      <input
-                        id="calc-length"
-                        type="number"
-                        min="1"
-                        value={packageLength}
-                        onChange={(e) => {
-                          setPackageLength(e.target.value);
-                          setRateResults([]);
-                          setRateError('');
-                        }}
-                        required
-                      />
-                    </div>
-
-                    <div className="sn-calc-field">
-                      <label htmlFor="calc-width">Width (cm)</label>
-                      <input
-                        id="calc-width"
-                        type="number"
-                        min="1"
-                        value={packageWidth}
-                        onChange={(e) => {
-                          setPackageWidth(e.target.value);
-                          setRateResults([]);
-                          setRateError('');
-                        }}
-                        required
-                      />
-                    </div>
-
-                    <div className="sn-calc-field">
-                      <label htmlFor="calc-height">Height (cm)</label>
-                      <input
-                        id="calc-height"
-                        type="number"
-                        min="1"
-                        value={packageHeight}
-                        onChange={(e) => {
-                          setPackageHeight(e.target.value);
-                          setRateResults([]);
-                          setRateError('');
-                        }}
-                        required
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
 
               {/* COMPACT SHIPMENT RISK */}
 
