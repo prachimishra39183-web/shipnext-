@@ -1024,7 +1024,7 @@ paymentMode,
                         <strong>Ekart Surface</strong>
 
                         <span className="sn-rate-mode-label">
-                          Route Verification Pending
+                          Complete Shipment Details First
                         </span>
 
                         <small>
@@ -1034,7 +1034,7 @@ paymentMode,
                     </div>
 
                     <div className="sn-rate-option-price">
-                      <strong>Verification Required</strong>
+                      <strong></strong>
                       <span>No estimate calculated</span>
                     </div>
 
