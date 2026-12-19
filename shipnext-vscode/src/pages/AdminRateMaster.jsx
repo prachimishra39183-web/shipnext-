@@ -1125,35 +1125,86 @@ async function handleCSV(event) {
       if (sheetRows.length < 2) {
         throw new Error('Excel file must contain headers and at least one data row.');
       }
+    const normalizeHeader = (header) =>
+  String(header ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s\-_()]+/g, '')
+    .replace(/[^a-z0-9]/g, '');
 
-      const headers = sheetRows[0].map(header =>
-        String(header).trim().toLowerCase()
-      );
+const headers = sheetRows[0].map(normalizeHeader);
+console.log('Excel original headers:', sheetRows[0]);
+console.log('Excel normalized headers:', headers);
+const aliases = {
+  rate_card_name: [
+    'ratecardname',
+    'ratecard',
+    'cardname',
+    'name'
+  ],
+  weight_from_grams: [
+    'weightfromgrams',
+    'fromgrams',
+    'weightfrom',
+    'fromweightgrams',
+    'from'
+  ],
+  weight_to_grams: [
+    'weighttograms',
+    'tograms',
+    'weightto',
+    'toweightgrams',
+    'to'
+  ],
+  zone_a: ['zonea', 'a', 'ratea'],
+  zone_b: ['zoneb', 'b', 'rateb'],
+  zone_c: ['zonec', 'c', 'ratec'],
+  zone_d: ['zoned', 'd', 'rated'],
+  zone_e: ['zonee', 'e', 'ratee'],
+};
 
-      const required = [
-        'rate_card_name',
-        'weight_from_grams',
-        'weight_to_grams',
-        'zone_a',
-        'zone_b',
-        'zone_c',
-        'zone_d',
-        'zone_e',
-      ];
+const findColumn = (field) =>
+  headers.findIndex(header =>
+    aliases[field].includes(header)
+  );
 
-      const missing = required.filter(header => !headers.includes(header));
+const columnIndexes = Object.fromEntries(
+  Object.keys(aliases).map(field => [
+    field,
+    findColumn(field)
+  ])
+);
 
-      if (missing.length) {
-        throw new Error(`Missing Excel columns: ${missing.join(', ')}`);
-      }
+const required = [
+  'rate_card_name',
+  'weight_from_grams',
+  'weight_to_grams'
+];
+
+const missing = required.filter(
+  field => columnIndexes[field] === -1
+);
+
+if (missing.length) {
+  throw new Error(
+    `Missing required Excel columns: ${missing.join(', ')}`
+  );
+}
+
+if (
+  !['zone_a', 'zone_b', 'zone_c', 'zone_d', 'zone_e']
+    .some(field => columnIndexes[field] !== -1)
+) {
+  throw new Error('At least one zone rate column (A-E) is required.');
+}
 
       const getValue = (values, column) => {
-        const index = headers.indexOf(column);
+  const index = columnIndexes[column];
 
-        return index === -1
-          ? ''
-          : String(values[index] ?? '').trim();
-      };
+  return index === -1
+    ? ''
+    : String(values[index] ?? '').trim();
+};
 
       rows = sheetRows
         .slice(1)
