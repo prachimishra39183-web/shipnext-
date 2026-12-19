@@ -859,8 +859,10 @@ enum DocumentVerificationStatus {
   APPROVED
   REJECTED
 }
+
 enum ShipmentStatus {
   PENDING
+  BOOKING_FAILED
   CONFIRMED
   PICKED_UP
   IN_TRANSIT

@@ -1059,30 +1059,87 @@ riskRules: {
             },
             include: cardInclude
           });
-        } else {
-          saved = await tx.rateMaster.create({
-            data: {
-              name: payload.name.trim(),
-              description: payload.description,
-              slabCalculationMethod: payload.slabCalculationMethod,
-              isActive: true,
-              slabs: {
-                create: prepareSlabs(payload)
-              },
-              charges: {
-  create: prepareCharges(payload)
-},
-codRules: {
-  create: prepareCodRules(payload)
-},
-riskRules: {
-  create: prepareRiskRules(payload)
-}
+       } else {
+  // 1. Create the parent rate card first
+  saved = await tx.rateMaster.create({
+    data: {
+      name: payload.name.trim(),
+      description: payload.description,
+      slabCalculationMethod: payload.slabCalculationMethod,
+      isActive: true
+    }
+  });
 
-            },
-            include: cardInclude
-          });
-        }
+  // 2. Create each weight slab separately
+  for (let index = 0; index < payload.slabs.length; index++) {
+    const slab = payload.slabs[index];
+
+    const createdSlab = await tx.rateMasterSlab.create({
+      data: {
+        rateMasterId: saved.id,
+        label: String(slab.label || `${slab.from}-${slab.to} g`),
+        startsAfterWeightGrams: Number(slab.from),
+        endsAtWeightGrams: Number(slab.to)
+      }
+    });
+
+    // 3. Create zone rates using the actual saved slab ID
+    const zoneRates = ZONES
+      .filter(zone => {
+        const rate = payload.rates[zone]?.[index];
+
+        return rate !== '' && rate !== null && rate !== undefined;
+      })
+      .map(zone => ({
+        slabId: createdSlab.id,
+        zone,
+        rate: Number(payload.rates[zone][index])
+      }));
+
+    if (zoneRates.length > 0) {
+      await tx.rateMasterZoneRate.createMany({
+        data: zoneRates
+      });
+    }
+  }
+
+  // 4. Create additional charges and pricing rules
+  const charges = prepareCharges(payload);
+  if (charges.length) {
+    await tx.rateMasterCharge.createMany({
+      data: charges.map(charge => ({
+        ...charge,
+        rateMasterId: saved.id
+      }))
+    });
+  }
+
+  const codRules = prepareCodRules(payload);
+  if (codRules.length) {
+    await tx.rateMasterCodRule.createMany({
+      data: codRules.map(rule => ({
+        ...rule,
+        rateMasterId: saved.id
+      }))
+    });
+  }
+
+  const riskRules = prepareRiskRules(payload);
+  if (riskRules.length) {
+    await tx.rateMasterRiskRule.createMany({
+      data: riskRules.map(rule => ({
+        ...rule,
+        rateMasterId: saved.id
+      }))
+    });
+  }
+
+  // 5. Reload complete rate card
+  saved = await tx.rateMaster.findUnique({
+    where: { id: saved.id },
+    include: cardInclude
+  });
+}
 
         await recordHistory(
           tx,
@@ -1096,8 +1153,11 @@ riskRules: {
           }
         );
 
-        return saved;
-      });
+       return saved;
+}, {
+  maxWait: 10000,
+  timeout: 60000
+});
 
       return res.status(mode === 'CREATE' ? 201 : 200).json({
         success: true,
