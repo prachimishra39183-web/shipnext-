@@ -7,12 +7,13 @@ const { createRefrensInvoice } = require('../services/refrensService');
 const { trackSkykingShipment } = require('./skyking');
 
 const {
-  checkServiceability: checkShadowfaxServiceability,
+  checkServiceability,
   getAvailableServices,
-  createShipment: createShadowfaxShipment,
-  trackShipment: trackShadowfaxShipment,
+  createShipment,
+  generateLabel,
+  trackShipment,
+  cancelShipment,
   testShadowfaxPickup,
-  generateShadowfaxLabel,
 } = require('../integrations/shadowfax');
 
 const {
@@ -4521,11 +4522,10 @@ console.log('LIVE COURIER BOOKING CHECK:', {
     status: 'CONFIRMED',
   },
 });
-    try {
-  const shadowfaxLabel = await generateShadowfaxLabel(
+try {
+  const shadowfaxLabel = await generateLabel(
     String(shadowfaxResult.awb_number)
   );
-
   console.log('Shadowfax label generated successfully');
 } catch (labelError) {
   console.error(
@@ -6990,18 +6990,37 @@ router.get(
 
         return res.send(pdf);
       }
-
       // SHADOWFAX
-      if (courier === 'SHADOWFAX') {
-        const labelUrl = await generateShadowfaxLabel(awb);
+// SHADOWFAX
+if (courier === 'SHADOWFAX') {
+  const labelResult = await generateLabel(awb);
+  const labelUrl = labelResult?.label_url;
 
-        if (!labelUrl || typeof labelUrl !== 'string') {
-          throw new Error('Shadowfax did not return a valid label URL.');
-        }
+  if (!labelUrl || typeof labelUrl !== 'string') {
+    throw new Error('Shadowfax did not return a valid label URL.');
+  }
 
-        return res.redirect(labelUrl);
-      }
+  // Download PDF through backend
+  const response = await fetch(labelUrl);
 
+  if (!response.ok) {
+    throw new Error(`Shadowfax PDF download failed: ${response.status}`);
+  }
+
+  const pdfBuffer = Buffer.from(await response.arrayBuffer());
+
+  if (!pdfBuffer.length) {
+    throw new Error('Shadowfax returned an empty PDF.');
+  }
+
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="ShipNext-${shipment.trackingId}-label.pdf"`
+  );
+
+  return res.send(pdfBuffer);
+}
       // SKYKING
       if (courier === 'SKYKING') {
         return res.status(501).json({

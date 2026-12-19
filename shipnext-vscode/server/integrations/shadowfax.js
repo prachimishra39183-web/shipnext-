@@ -164,7 +164,7 @@ async function createShipment(payload) {
 
   return result.data;
 }
-async function generateShadowfaxLabel(awbNumber) {
+async function generateLabel(awbNumber) {
   if (!awbNumber) {
     throw new Error('Shadowfax AWB number is required');
   }
